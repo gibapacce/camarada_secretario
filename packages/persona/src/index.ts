@@ -31,4 +31,11 @@ export {
   type MessageFormat,
   type ResultTask,
 } from './results.ts';
-export { reminderMessage, type ReminderInput, type ReminderType } from './reminders.ts';
+export {
+  reminderActionReply,
+  reminderMessage,
+  type ReminderActionInput,
+  type ReminderActionView,
+  type ReminderInput,
+  type ReminderType,
+} from './reminders.ts';

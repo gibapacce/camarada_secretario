@@ -273,6 +273,20 @@ do Supabase; o navegador nunca a recebe.
 - **Texto:** `reminderMessage` (`packages/persona/src/reminders.ts`) escolhe a variante pela chave
   (FNV-1a), então um retry usa a mesma frase; "hoje"/"amanhã" e os dias de atraso são calculados
   no momento do envio. O lembrete leva o botão "Abrir tarefa".
+- **Botões do lembrete:** todo lembrete leva "✅ Concluir", "⏰ Adiar 1 h" e "📅 Amanhã"
+  (`callback_data` `r:<c|h|t>:<id do envio>`). O webhook recebe `callback_query` (o
+  `telegram:webhook set` inclui `callback_query` em `allowed_updates`) e chama `reminder_action`,
+  que trava a tarefa e roda tudo na mesma transação. Só quem recebeu o aviso age. Se a tarefa já
+  foi concluída ou cancelada, teve o prazo alterado ou deixou de ser da pessoa, nada é feito e o
+  aviso informa o motivo (`stale`). Concluir usa `complete_task`; um segundo toque cai em "já
+  concluída", então uma série não gera outra ocorrência. Adiar não mexe no prazo nem na
+  recorrência: cria um envio `snoozed` para a pessoa (1 h depois, ou 09:00 do dia seguinte, a
+  hora do lembrete de atraso da casa), com chave `snooze:<envio>:<ação>`, então o mesmo botão
+  tocado de novo não duplica. Um novo adiamento substitui o pendente. Enquanto o adiado espera
+  (ou se o horário dos avisos automáticos é anterior a ele), os avisos automáticos da mesma tarefa
+  e pessoa ficam em silêncio (`_reminder_candidates_unmuted`). O adiado respeita o silêncio da
+  casa, perde a validade se a tarefa mudar (`reminder_deliveries.task_due_at`) e usa o texto de
+  "no prazo" ou de "atraso" conforme o prazo já passou.
 - **Avisos com antecedência por tarefa:** `tasks.remind_before_minutes` guarda até 3
   antecedências distintas (5 min a 7 dias antes do prazo), definidas ao criar ou editar a tarefa
   (`remindBeforeMinutes` na API, no formulário do painel e pelo bot: "me avisa 1 hora antes"). Cada uma gera um lembrete `before`

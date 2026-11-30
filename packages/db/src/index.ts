@@ -48,7 +48,10 @@ export {
 } from './photos.ts';
 export { createAssistantStateStore, type AssistantStateStore } from './assistant-state.ts';
 export {
+  REMINDER_ACTIONS,
   createReminderService,
+  type ReminderAction,
+  type ReminderActionResult,
   type ReminderJob,
   type ReminderOutcome,
   type ReminderService,

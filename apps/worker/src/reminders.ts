@@ -1,6 +1,11 @@
 import type { ReminderJob, ReminderOutcome, ReminderService } from '@camarada/db';
 import { reminderMessage } from '@camarada/persona';
-import { TelegramSendError, type TelegramPort } from './telegram.ts';
+import {
+  TelegramSendError,
+  reminderActionRow,
+  taskLinkRow,
+  type TelegramPort,
+} from './telegram.ts';
 
 export interface ReminderDeps {
   reminders: ReminderService;
@@ -50,14 +55,9 @@ export async function runReminders(deps: ReminderDeps, now?: Date): Promise<Remi
     let outcome: ReminderOutcome = 'sent';
     let error: string | undefined;
     try {
-      const personal = job.task.module === 'personal';
-      const button = deps.panelUrl
-        ? {
-            text: personal ? 'Abrir compromisso' : 'Abrir tarefa',
-            url: `${deps.panelUrl}/${personal ? 'agenda' : 'tarefas'}/${job.task.id}`,
-          }
-        : undefined;
-      await deps.telegram.sendMessage(job.chat_id, textOf(job), button);
+      const link = taskLinkRow(deps.panelUrl, job.task);
+      const keyboard = [reminderActionRow(job.id), ...(link.length > 0 ? [link] : [])];
+      await deps.telegram.sendMessage(job.chat_id, textOf(job), keyboard);
     } catch (e) {
       outcome = outcomeOf(e);
       error = e instanceof TelegramSendError ? `telegram_${e.status}` : 'send_error';
