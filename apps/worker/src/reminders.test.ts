@@ -3,7 +3,7 @@ import { createReminderService, type ReminderService } from '@camarada/db';
 import { PgliteDbClient, createFixture, createTestDb, type Fixture } from '@camarada/db/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { runReminders } from './reminders.ts';
-import { TelegramSendError, type TelegramPort } from './telegram.ts';
+import { TelegramSendError, type InlineKeyboard, type TelegramPort } from './telegram.ts';
 
 const PANEL = 'https://camarada.example.dev';
 const at = (local: string) => new Date(`${local.replace(' ', 'T')}:00-03:00`);
@@ -17,14 +17,16 @@ let pg: PGlite;
 let reminders: ReminderService;
 let f: Fixture;
 let taskId: string;
-let sent: { chatId: number; text: string; button?: { text: string; url: string } }[];
+let sent: { chatId: number; text: string; keyboard?: InlineKeyboard }[];
 let failWith: number | null;
 
 const telegram: TelegramPort = {
-  async sendMessage(chatId, text, button) {
+  async sendMessage(chatId, text, keyboard) {
     if (failWith !== null) throw new TelegramSendError(failWith);
-    sent.push({ chatId, text, ...(button && { button }) });
+    sent.push({ chatId, text, ...(keyboard && { keyboard }) });
   },
+  async answerCallbackQuery() {},
+  async setKeyboard() {},
 };
 
 beforeAll(async () => {
@@ -65,16 +67,31 @@ const CARD_TEXT = [
 ].join('\n');
 
 describe('runReminders', () => {
-  it('envia o lembrete em cartão e o botão da tarefa, uma única vez', async () => {
+  it('envia o lembrete em cartão com os botões de ação e o da tarefa, uma única vez', async () => {
     expect(await run('2026-11-20 15:00')).toEqual({ sent: 1, retry: 0, failed: 0 });
+    const delivery = await pg.query<{ id: string }>('select id from reminder_deliveries');
+    const id = must(delivery.rows[0]).id;
     expect(sent).toEqual([
       {
         chatId: 55,
         text: CARD_TEXT,
-        button: { text: 'Abrir tarefa', url: `${PANEL}/tarefas/${taskId}` },
+        keyboard: [
+          [
+            { text: '✅ Concluir', callback_data: `r:c:${id}` },
+            { text: '⏰ Adiar 1 h', callback_data: `r:h:${id}` },
+            { text: '📅 Amanhã', callback_data: `r:t:${id}` },
+          ],
+          [{ text: 'Abrir tarefa', url: `${PANEL}/tarefas/${taskId}` }],
+        ],
       },
     ]);
     expect(await run('2026-11-20 15:05')).toEqual({ sent: 0, retry: 0, failed: 0 });
+  });
+
+  it('sem painel publicado, o lembrete leva só os botões de ação', async () => {
+    await runReminders({ reminders, telegram }, at('2026-11-20 15:00'));
+    expect(sent[0]?.keyboard).toHaveLength(1);
+    expect(sent[0]?.keyboard?.[0]).toHaveLength(3);
   });
 
   it('compromisso da Agenda: cartão próprio com local e levar/preparar, e botão para /agenda', async () => {
@@ -99,8 +116,9 @@ describe('runReminders', () => {
         `└${'─'.repeat(22)}`,
       ].join('\n'),
     );
-    expect(message.button).toMatchObject({ text: 'Abrir compromisso' });
-    expect(message.button?.url).toMatch(new RegExp(`^${PANEL}/agenda/[0-9a-f-]{36}$`));
+    const link = message.keyboard?.[1]?.[0];
+    expect(link).toMatchObject({ text: 'Abrir compromisso' });
+    expect((link as { url: string }).url).toMatch(new RegExp(`^${PANEL}/agenda/[0-9a-f-]{36}$`));
   });
 
   it('falha temporária tenta de novo depois, com o mesmo texto', async () => {

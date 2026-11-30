@@ -22,6 +22,7 @@ export const DB_FUNCTIONS = [
   'claim_reminders',
   'finish_reminder',
   'cleanup_reminders',
+  'reminder_action',
   'cleanup_tutorial_tasks',
 ] as const;
 export type DbFunction = (typeof DB_FUNCTIONS)[number];
