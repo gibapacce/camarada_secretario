@@ -226,7 +226,7 @@ export function parseRules(text: string, ctx: RuleContext): Intent | null {
     return { type: 'list_tasks', view: 'today' };
   }
   if (
-    /^(?:\/?pendentes|o que falta(?: fazer)?|o que tem (?:pra|para) fazer|tarefas|lista|plano|missoes|\/lista)$/.test(
+    /^(?:\/?pendentes|o que falta(?: fazer)?|o que tem (?:pra|para) fazer|\/?tarefas|lista|plano|missoes|\/lista)$/.test(
       n,
     )
   ) {
