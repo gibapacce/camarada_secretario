@@ -24,6 +24,8 @@ function loadVars() {
 const COMMANDS = [
   { command: 'ajuda', description: 'Ver exemplos do que eu entendo' },
   { command: 'pendentes', description: 'O que falta fazer' },
+  { command: 'hoje', description: 'Casa: o que vence hoje e o que está atrasado' },
+  { command: 'agenda', description: 'Seus compromissos pessoais (só você vê)' },
   { command: 'resumo', description: 'Resumo da semana' },
   { command: 'desfazer', description: 'Desfazer a última ação' },
   { command: 'treino', description: 'Missão de Treino (2 minutos)' },

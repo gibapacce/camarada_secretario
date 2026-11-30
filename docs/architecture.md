@@ -236,7 +236,7 @@ do Supabase; o navegador nunca a recebe.
   no momento do envio. O lembrete leva o botão "Abrir tarefa".
 - **Avisos com antecedência por tarefa:** `tasks.remind_before_minutes` guarda até 3
   antecedências distintas (5 min a 7 dias antes do prazo), definidas ao criar ou editar a tarefa
-  (`remindBeforeMinutes` na API e no formulário do painel; ainda não pelo bot). Cada uma gera um lembrete `before`
+  (`remindBeforeMinutes` na API, no formulário do painel e pelo bot: "me avisa 1 hora antes"). Cada uma gera um lembrete `before`
   (`reminder_deliveries.offset_minutes`), enviado aos mesmos destinatários, independentemente das
   preferências `remind_*` de cada pessoa. O horário segue o fuso e o silêncio da casa: se cair no
   silêncio, vai para o limite mais próximo que ainda seja anterior ao prazo, senão para o fim do

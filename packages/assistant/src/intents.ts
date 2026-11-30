@@ -19,19 +19,28 @@ export const LIST_VIEWS = [
   'member',
   'completed_by',
   'with_photos',
+  /** Agenda pessoal: só os itens do próprio membro. */
+  'agenda',
+  /** Casa: o que vence hoje e o que está atrasado. */
+  'today',
 ] as const;
+
+const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 
 export const intentSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('create_task'),
     title: z.string().trim().min(1).max(200),
     date: z.iso.date().optional(),
-    time: z
-      .string()
-      .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
-      .optional(),
+    time: time.optional(),
     assignee: assignee.optional(),
     priority: z.enum(['low', 'normal', 'high']).optional(),
+    /** `personal` cria na Agenda (privada); ausente = casa. */
+    module: z.enum(['home', 'personal']).optional(),
+    /** Em dúvida entre Agenda e casa: o bot pergunta antes de gravar. */
+    ask: z.boolean().optional(),
+    /** Avisos antes do prazo, em minutos (5 a 10080, até 3). */
+    remindBefore: z.array(z.number().int().min(5).max(10080)).max(3).optional(),
   }),
   z.object({
     type: z.literal('list_tasks'),
@@ -47,10 +56,7 @@ export const intentSchema = z.discriminatedUnion('type', [
     ref,
     title: z.string().trim().min(1).max(200).optional(),
     date: z.iso.date().optional(),
-    time: z
-      .string()
-      .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
-      .optional(),
+    time: time.optional(),
     clearDue: z.boolean().optional(),
     assignee: assignee.optional(),
     priority: z.enum(['low', 'normal', 'high']).optional(),
@@ -59,7 +65,9 @@ export const intentSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('undo') }),
   z.object({
     type: z.literal('help'),
-    topic: z.enum(['criar', 'consultar', 'concluir', 'fotos', 'lembretes', 'treino']).optional(),
+    topic: z
+      .enum(['criar', 'consultar', 'concluir', 'fotos', 'lembretes', 'treino', 'agenda'])
+      .optional(),
   }),
   z.object({
     type: z.literal('training'),
