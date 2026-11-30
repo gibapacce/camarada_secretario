@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { DomainError, type DbClient } from './client.ts';
 import type { PersonaIntensity } from './members.ts';
+import type { TaskModule } from './tasks.ts';
 
 export type ReminderType = 'before_24h' | 'due' | 'overdue';
 export type ReminderOutcome = 'sent' | 'retry' | 'failed';
@@ -17,7 +18,7 @@ export interface ReminderJob {
   chat_id: number;
   intensity: PersonaIntensity;
   timezone: string;
-  task: { id: string; title: string; due_at: string; shared: boolean };
+  task: { id: string; title: string; due_at: string; module: TaskModule; shared: boolean };
 }
 
 const claimSchema = z.object({

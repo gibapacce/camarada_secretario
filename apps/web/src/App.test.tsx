@@ -25,6 +25,8 @@ function task(over: Partial<Task> = {}): Task {
     priority: 'normal',
     effort: null,
     is_tutorial: false,
+    module: 'home',
+    owner_member_id: null,
     category: null,
     room: null,
     assigned_to_member_id: ME,

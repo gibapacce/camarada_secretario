@@ -281,6 +281,7 @@ const routes: Route[] = [
         const r = await deps.tasks.getTask({
           householdId: member.member.household_id,
           taskId: params[0] ?? '',
+          viewerMemberId: member.member.id,
         });
         if (!r.ok || !r.photos) {
           return result(r);

@@ -77,6 +77,23 @@ novas para continuar compatível com o Supabase.
 - Índice único `(regra, prazo)` e bloqueio da regra garantem que retries não dupliquem ocorrências.
 - Cancelar com `stop_recurrence` encerra a série.
 
+### Módulos Casa e Pessoal
+
+- `tasks.module` é `home` (tarefa da casa, comportamento original) ou `personal` (item privado
+  de uma pessoa, com `owner_member_id`). Tarefas existentes viraram `home` na migração.
+- Itens pessoais nunca têm responsável nem são de treino (checks no banco). A recorrência herda
+  módulo e dono.
+- O isolamento é feito nas funções SQL, já que a RLS nega tudo e o Worker usa a service role:
+  criar, concluir, reabrir, cancelar, editar e anexar/remover fotos de um item pessoal de outra
+  pessoa devolvem `task_not_found` (`photo_not_found` para fotos), sem revelar que o item existe.
+- `list_tasks` devolve só `home` por padrão (resumos e contadores da casa não incluem itens
+  pessoais). `p_module = 'personal'` exige `p_viewer_member_id` e lista só os itens dele.
+  `get_task` oculta itens pessoais sem `p_viewer_member_id` igual ao dono.
+- Lembretes de item pessoal vão só ao dono; o job traz `task.module` e `shared` só vale para
+  tarefa coletiva da casa.
+- O "desfazer" continua sendo por pessoa; como só o dono age no item pessoal, ele nunca desfaz
+  ações de outra pessoa.
+
 ### Desfazer
 
 - Reverte a última ação da própria pessoa (criar, editar, concluir, reabrir, cancelar) em até
