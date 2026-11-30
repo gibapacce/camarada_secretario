@@ -380,6 +380,12 @@ fieldset {
   gap: 0.5rem;
 }
 
+.page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
 .filters {
   display: flex;
   flex-wrap: wrap;
