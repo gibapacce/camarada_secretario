@@ -24,7 +24,8 @@ Telegram ──POST /telegram/webhook (cabeçalho com o segredo)──> Worker
   15 minutos, serve uma vez e só o hash fica no banco. A pessoa envia `/start CÓDIGO` ao bot (ou
   toca no link `t.me/<bot>?start=<código>`).
 - **Fotos:** por enquanto o bot só entende texto; para fotos ele orienta a usar o painel.
-- **Casa e Agenda:** o bot cuida dos dois módulos sem misturá-los.
+- **Casa e Agenda:** o bot cuida dos dois módulos sem misturá-los. As respostas saem em cartão com
+  cabeçalho que diz o que é (`📋 TAREFA · criada`, `📅 COMPROMISSO · criado`).
   - **Agenda (pessoal, só você vê):** "me lembra de ir ao dentista quinta às 15h", "agendar reunião
     sexta às 14h" ou "… na minha agenda". Dá para pedir avisos: "me avisa 1 dia antes e 1 hora
     antes" (até 3, de 5 min a 7 dias; exigem data). `/agenda` lista só os seus compromissos.
@@ -78,8 +79,9 @@ Sem vinculação, o Worker tentará responder ao Telegram de verdade e o envio f
 
 - Só chat privado (grupos ficam para depois; com o modo de privacidade o bot só veria comandos).
 - Sem fotos, sem áudio.
-- Lembretes: no prazo, de atraso e 24 h antes, configuráveis por pessoa no painel (veja
+- Lembretes: no prazo, de atraso, 24 h antes e avisos antes do prazo por tarefa (até 3, pedidos no
+  painel ou pelo bot), configuráveis por pessoa no painel (veja
   "Lembretes (Fase 8)" em [architecture.md](architecture.md)). Exigem `telegram_chat_id`, gravado
-  na vinculação.
+  na vinculação. Saem em cartão (`⏰ LEMBRETE · TAREFA` ou `· COMPROMISSO`).
 - Mensagens repetidas pelo Telegram após uma falha podem gerar a mesma resposta duas vezes; os
   dados nunca duplicam.

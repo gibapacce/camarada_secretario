@@ -15,6 +15,8 @@ Planos e preços mudam: reconfira antes de cada publicação.
 | D5  | Persona e Modo Aprendiz 100% por catálogo e regras                                      | Não gasta cota de IA e funciona com a IA fora do ar                                    |
 | D6  | Adaptador de mensageria isolado                                                         | Permite adicionar WhatsApp no futuro sem reescrever regras                             |
 | D7  | Sem custos: nenhum recurso que exija cartão (ex.: R2, Workers Paid, Supabase Pro)       | Condição de aprovação do usuário                                                       |
+| D8  | Casa e Secretário pessoal são **módulos lógicos** (`tasks.module`), não apps separados  | Reaproveita Worker, bot, Auth, banco e lembretes; o isolamento fica nas funções SQL    |
+| D9  | Mensagens do bot em **cartão de texto puro**, sem `parse_mode` nem borda direita        | O título é dado de usuário e o Telegram usa fonte proporcional                         |
 
 ## Fluxo
 
@@ -78,6 +80,42 @@ novas para continuar compatível com o Supabase.
 - Cancelar com `stop_recurrence` encerra a série.
 
 ### Módulos Casa e Pessoal
+
+**Decisão D8 (30/11/2026).** A casa (tarefas compartilhadas) e a Agenda pessoal (compromissos e
+lembretes de uma pessoa) vivem no mesmo projeto, banco, Worker, bot e painel, separados pela
+coluna `tasks.module`. Detalhes dos dois módulos:
+
+|                 | Casa (`home`)                             | Agenda (`personal`)                  |
+| --------------- | ----------------------------------------- | ------------------------------------ |
+| Quem vê         | Toda a casa                               | Só o dono (`owner_member_id`)        |
+| Responsável     | Pessoa ou coletiva                        | Nunca tem                            |
+| Campos próprios | Cômodo, categoria, esforço                | Local, "levar/preparar", observações |
+| Lembretes       | Responsável ou todas as pessoas           | Só o dono; texto de secretário       |
+| Onde aparece    | `/tarefas`, resumo, `/pendentes`, `/hoje` | `/agenda`, `/agenda` no bot          |
+| Calendário      | Sim (borda dourada)                       | Sim (borda azul, 📅), com filtro     |
+
+- **Alternativa descartada:** apps e tabelas separados. Duplicaria bot, Worker, autenticação,
+  idempotência, lembretes e desfazer, para duas pessoas que usam os dois módulos juntas.
+- **Modelo de privacidade:** a RLS nega tudo a clientes e o Worker usa a service role, então a
+  privacidade **não** vem do banco por usuário: vem das funções SQL, que sempre filtram
+  `module = 'home' or owner_member_id = <quem age>`. O Worker nunca confia em dados do navegador
+  para decidir o dono.
+- **Regra para código novo:** qualquer função, consulta ou rota que leia `tasks` precisa decidir o
+  módulo (o padrão é só a casa) e, para a Agenda, exigir a pessoa que consulta. Itens de outra
+  pessoa devem se comportar como inexistentes (`task_not_found`), sem revelar que existem.
+- **Como é testado:** `packages/db/src/modules.test.ts` (isolamento entre pessoas em consultas,
+  comandos, fotos, recorrência, desfazer e lembretes), `apps/worker/src/api.test.ts` (rotas) e
+  `packages/assistant/src/engine.test.ts` (bot: por nome, por número e por pergunta de módulo).
+- **Bot:** regras primeiro. "me lembra de…", "agendar…" e "… na minha agenda" criam item pessoal;
+  "nova tarefa:" cria na casa; assunto com cara de compromisso sem módulo dito pergunta "Agenda ou
+  casa?" antes de gravar. O resumo, `/pendentes` e `/hoje` nunca incluem a Agenda, e `/agenda`
+  só lista os itens de quem pergunta.
+- **Mensagens (D9):** o bot responde com cartões (`📋 TAREFA`, `📅 COMPROMISSO`,
+  `⏰ LEMBRETE`); ver [persona.md](persona.md).
+- **Migrations do épico:** `20261130100000_task_modules`, `20261130110000_remind_before`,
+  `20261130130000_appointment_fields` e `20261130140000_reminder_details`.
+
+Regras de dados:
 
 - `tasks.module` é `home` (tarefa da casa, comportamento original) ou `personal` (item privado
   de uma pessoa, com `owner_member_id`). Tarefas existentes viraram `home` na migração.
