@@ -390,6 +390,62 @@ describe('App', () => {
     expect(api.updateTask.mock.calls[0]?.[1]).toEqual({ remindBeforeMinutes: [60, 1440] });
   });
 
+  it('calendário mistura Casa e Agenda com legenda, marca a Agenda e linka cada item ao seu módulo', async () => {
+    const api = fakeApi('off');
+    renderApp({ auth: fakeAuth(true), api }, '/calendario?data=2026-10-27');
+    const home = await screen.findByRole('link', { name: 'Lavar a louça' });
+    expect(home.getAttribute('href')).toBe('/tarefas/00000000-0000-4000-8000-0000000000a1');
+    const agenda = screen.getByRole('link', { name: /Consulta no dentista/ });
+    expect(agenda.getAttribute('href')).toBe('/agenda/00000000-0000-4000-8000-0000000000c1');
+    expect(agenda.textContent).toContain('Agenda: ');
+    expect(home.textContent).not.toContain('Agenda');
+    expect(agenda.closest('li')?.className).toContain('is-agenda');
+    expect(home.closest('li')?.className).toContain('is-home');
+
+    const legend = screen.getByRole('list', { name: 'Legenda e filtro' });
+    expect(within(legend).getByRole('button', { name: 'Casa' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+    expect(
+      within(legend)
+        .getByRole('button', { name: 'Agenda (só você vê)' })
+        .getAttribute('aria-pressed'),
+    ).toBe('true');
+    const modules = api.listTasks.mock.calls.map((c) => (c[0] as { module?: string }).module);
+    expect(modules.sort()).toEqual(['home', 'home', 'personal', 'personal']);
+  });
+
+  it('a legenda filtra por módulo, guarda na URL e nunca esconde os dois', async () => {
+    const api = fakeApi('off');
+    renderApp({ auth: fakeAuth(true), api }, '/calendario?data=2026-10-27');
+    await screen.findByRole('link', { name: 'Lavar a louça' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Casa' }));
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'Lavar a louça' })).toBeNull());
+    expect(screen.getByRole('link', { name: /Consulta no dentista/ })).toBeDefined();
+    expect(window.location.search).toBe('?data=2026-10-27&ver=agenda');
+    expect(screen.getByRole('button', { name: 'Casa' }).getAttribute('aria-pressed')).toBe('false');
+
+    // O último módulo visível não pode ser escondido.
+    fireEvent.click(screen.getByRole('button', { name: 'Agenda (só você vê)' }));
+    expect(window.location.search).toBe('?data=2026-10-27&ver=agenda');
+
+    api.listTasks.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Casa' }));
+    expect(await screen.findByRole('link', { name: 'Lavar a louça' })).toBeDefined();
+    expect(window.location.search).toBe('?data=2026-10-27');
+  });
+
+  it('com ?ver=casa o calendário nem busca a Agenda', async () => {
+    const api = fakeApi('off');
+    renderApp({ auth: fakeAuth(true), api }, '/calendario?data=2026-10-27&ver=casa');
+    await screen.findByRole('link', { name: 'Lavar a louça' });
+    expect(screen.queryByRole('link', { name: /Consulta no dentista/ })).toBeNull();
+    expect(
+      api.listTasks.mock.calls.every((c) => (c[0] as { module?: string }).module === 'home'),
+    ).toBe(true);
+  });
+
   it('conclui pela lista e permite desfazer', async () => {
     const api = fakeApi('full');
     renderApp({ auth: fakeAuth(true), api }, '/tarefas');

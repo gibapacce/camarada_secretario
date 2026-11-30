@@ -9,6 +9,8 @@
   --muted: #6b5547;
   --line: #e6d5c3;
   --ok: #1f6b3a;
+  --agenda: #1d5f8a;
+  --agenda-100: #e1eef7;
   --radius: 10px;
   color-scheme: light;
   font-family:
@@ -403,6 +405,10 @@ fieldset {
   border-radius: var(--radius);
 }
 
+.task-row.is-agenda {
+  border-left-color: var(--agenda);
+}
+
 .task-row.is-overdue {
   border-left-color: var(--red-700);
 }
@@ -448,6 +454,11 @@ fieldset {
 .badge-completed {
   background: #dcefe2;
   color: var(--ok);
+}
+
+.badge-agenda {
+  background: var(--agenda-100);
+  color: var(--agenda);
 }
 
 .badge-cancelled {
@@ -617,8 +628,70 @@ fieldset {
   white-space: nowrap;
 }
 
+.cal-item.is-agenda {
+  border-left-color: var(--agenda);
+  background: var(--agenda-100);
+}
+
+/* Atrasado: fundo avermelhado, para não esconder a cor do módulo na borda. */
 .cal-item.is-overdue {
-  border-left-color: var(--red-700);
+  background: var(--red-100);
+}
+
+/* Legenda e filtro do calendário */
+.cal-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  font-size: 0.85rem;
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0.2rem 0.75rem;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.legend-item[aria-pressed='false'] {
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+
+.legend-swatch {
+  display: inline-block;
+  width: 0.9rem;
+  height: 0.9rem;
+  border-radius: 3px;
+  border-left: 4px solid var(--gold);
+  background: #fff;
+}
+
+.is-agenda > .legend-swatch {
+  border-left-color: var(--agenda);
+  background: var(--agenda-100);
+}
+
+.legend-swatch.is-overdue {
+  border-left-color: var(--gold);
+  background: var(--red-100);
+}
+
+.legend-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--muted);
 }
 
 .calendar-week .cal-item {

@@ -23,6 +23,7 @@ export function priorityLabel(p: Task['priority']) {
 export function TaskBadges({ task }: { task: Task }) {
   return (
     <>
+      {task.module === 'personal' && <span className="badge badge-agenda">📅 Agenda</span>}
       {task.is_overdue && <span className="badge badge-overdue">Atrasada</span>}
       {task.priority === 'high' && <span className="badge badge-high">Prioridade alta</span>}
       {task.recurrence_rule_id && <span className="badge">Recorrente</span>}
@@ -56,7 +57,9 @@ function TaskRow({ task }: { task: Task }) {
   const { api, tz, memberName, runAction, pending } = useApp();
   const open = task.status === 'pending' || task.status === 'in_progress';
   return (
-    <li className={`task-row${task.is_overdue ? ' is-overdue' : ''}${open ? '' : ' is-closed'}`}>
+    <li
+      className={`task-row${task.module === 'personal' ? ' is-agenda' : ''}${task.is_overdue ? ' is-overdue' : ''}${open ? '' : ' is-closed'}`}
+    >
       <div className="task-main">
         <Link to={`${basePath(task.module)}/${task.id}`} className="task-title">
           {task.title}
