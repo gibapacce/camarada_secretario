@@ -95,8 +95,15 @@ function dueLabel(dueAt: string, ref: string, tz: string): string {
 
 function lateLabel(dueAt: string, ref: string, tz: string, personal: boolean): string {
   const days = dayDiff(dayKey(dueAt, tz), dayKey(ref, tz));
-  if (personal) return days <= 1 ? 'Passou ontem' : `Passou há ${days} dias`;
-  return days <= 1 ? 'Venceu ontem' : `Está atrasada há ${days} dias`;
+  // Aviso adiado de uma tarefa que venceu há poucas horas chega no mesmo dia do prazo.
+  if (days <= 0) return personal ? 'Passou hoje' : 'Venceu hoje';
+  return days === 1
+    ? personal
+      ? 'Passou ontem'
+      : 'Venceu ontem'
+    : personal
+      ? `Passou há ${days} dias`
+      : `Está atrasada há ${days} dias`;
 }
 
 function offsetLabel(minutes: number): string {
@@ -139,4 +146,64 @@ export function reminderMessage(input: ReminderInput): string {
   if (level === 'off') return overdue ? `${card}\n${OVERDUE_HINT}` : card;
   const kindKey = input.type === 'before_24h' ? 'before' : input.type;
   return `${card}\n${pick(FLAVOR[level][kindKey], input.key)}`;
+}
+
+/** O que a pessoa tocou em um botão do lembrete (já resolvido pelo banco). */
+export type ReminderActionView =
+  | { result: 'completed'; title: string; module?: 'home' | 'personal'; nextDueAt?: string | null }
+  | { result: 'snoozed'; until: string; replayed?: boolean }
+  | { result: 'stale'; reason: 'completed' | 'cancelled' | 'changed' }
+  | { result: 'not_found' };
+
+export interface ReminderActionInput {
+  view: ReminderActionView;
+  intensity: PersonaIntensity;
+  timezone: string;
+  /** Instante do toque; "hoje" e "amanhã" no texto são relativos a ele. */
+  now: string;
+}
+
+const TOAST_TITLE_MAX = 80;
+
+/**
+ * Resposta curta ao toque (cabe no aviso do Telegram, 200 caracteres). `alert` pede um alerta
+ * que a pessoa precisa fechar, usado quando o lembrete já não vale.
+ */
+export function reminderActionReply(input: ReminderActionInput): { text: string; alert: boolean } {
+  const { view } = input;
+  switch (view.result) {
+    case 'completed': {
+      const personal = view.module === 'personal';
+      const level = personal || isSensitive(view.title) ? 'off' : input.intensity;
+      const title =
+        view.title.length > TOAST_TITLE_MAX
+          ? `${view.title.slice(0, TOAST_TITLE_MAX)}…`
+          : view.title;
+      const next = view.nextDueAt
+        ? ` Próxima: ${dueLabel(view.nextDueAt, input.now, input.timezone)}.`
+        : '';
+      const flavor = level === 'full' ? ' 🐱🚩' : '';
+      return {
+        text: `✅ ${personal ? 'Concluído' : 'Concluída'}: "${title}".${next}${flavor}`,
+        alert: false,
+      };
+    }
+    case 'snoozed': {
+      const when = dueLabel(view.until, input.now, input.timezone);
+      const prefix = view.replayed ? 'Já está adiado: aviso' : '⏰ Aviso adiado para';
+      return { text: `${prefix} ${when}. O prazo continua o mesmo.`, alert: false };
+    }
+    case 'stale':
+      return {
+        text:
+          view.reason === 'completed'
+            ? 'Essa tarefa já foi concluída.'
+            : view.reason === 'cancelled'
+              ? 'Essa tarefa foi cancelada.'
+              : 'Essa tarefa mudou desde este lembrete. Confira no painel ou peça "pendentes".',
+        alert: true,
+      };
+    case 'not_found':
+      return { text: 'Esse lembrete não vale mais.', alert: true };
+  }
 }

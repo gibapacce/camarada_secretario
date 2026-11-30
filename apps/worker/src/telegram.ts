@@ -1,14 +1,23 @@
 import type { Assistant } from '@camarada/assistant';
-import type { MemberService } from '@camarada/db';
+import type { MemberService, ReminderAction, ReminderService, Task } from '@camarada/db';
+import { reminderActionReply, type ReminderActionView } from '@camarada/persona';
+
+export type InlineButton = { text: string; url: string } | { text: string; callback_data: string };
+export type InlineKeyboard = InlineButton[][];
 
 /** Porta para o provedor de mensagens: só o Telegram sabe como enviar. */
 export interface TelegramPort {
-  sendMessage(chatId: number, text: string, button?: { text: string; url: string }): Promise<void>;
+  sendMessage(chatId: number, text: string, keyboard?: InlineKeyboard): Promise<void>;
+  /** Fecha o "carregando" do botão e mostra um aviso curto (`alert`: caixa que precisa fechar). */
+  answerCallbackQuery(callbackId: string, text?: string, alert?: boolean): Promise<void>;
+  /** Troca os botões de uma mensagem já enviada (sem `keyboard`, remove todos). */
+  setKeyboard(chatId: number, messageId: number, keyboard?: InlineKeyboard): Promise<void>;
 }
 
 export interface TelegramDeps {
   members: MemberService;
   assistant: Assistant;
+  reminders: ReminderService;
   telegram: TelegramPort;
   webhookSecret: string;
   /** Endereço público do painel; sem ele o bot diz que o painel ainda não foi publicado. */
@@ -25,35 +34,77 @@ export class TelegramSendError extends Error {
   }
 }
 
+/** Botões do lembrete: o código de cada um cabe nos 64 bytes do `callback_data`. */
+const REMINDER_BUTTONS: { code: string; action: ReminderAction; text: string }[] = [
+  { code: 'c', action: 'complete', text: '✅ Concluir' },
+  { code: 'h', action: 'snooze_1h', text: '⏰ Adiar 1 h' },
+  { code: 't', action: 'snooze_tomorrow', text: '📅 Amanhã' },
+];
+const REMINDER_CALLBACK =
+  /^r:([cht]):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
+
+export function reminderActionRow(deliveryId: string): InlineButton[] {
+  return REMINDER_BUTTONS.map((b) => ({
+    text: b.text,
+    callback_data: `r:${b.code}:${deliveryId}`,
+  }));
+}
+
+/** Botão que abre a tarefa (ou o compromisso) no painel. */
+export function taskLinkRow(panelUrl: string | undefined, task: Pick<Task, 'id' | 'module'>) {
+  if (!panelUrl) return [];
+  const personal = task.module === 'personal';
+  return [
+    {
+      text: personal ? 'Abrir compromisso' : 'Abrir tarefa',
+      url: `${panelUrl}/${personal ? 'agenda' : 'tarefas'}/${task.id}`,
+    },
+  ];
+}
+
 export function createTelegramClient(options: {
   token: string;
   fetch?: typeof fetch;
 }): TelegramPort {
   const doFetch = options.fetch ?? ((input, init) => fetch(input, init));
+
+  async function call(method: string, body: Record<string, unknown>): Promise<void> {
+    let res: Response;
+    try {
+      res = await doFetch(`https://api.telegram.org/bot${options.token}/${method}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    } catch {
+      // O erro original pode conter a URL com o token.
+      throw new TelegramSendError(0);
+    }
+    if (!res.ok) {
+      throw new TelegramSendError(res.status);
+    }
+  }
+
   return {
-    async sendMessage(chatId, text, button) {
-      const body = {
+    sendMessage: (chatId, text, keyboard) =>
+      call('sendMessage', {
         chat_id: chatId,
         text: text.slice(0, TELEGRAM_LIMIT),
         // Sem parse_mode: o texto das tarefas é de usuário e nunca é interpretado como formatação.
         link_preview_options: { is_disabled: true },
-        ...(button && { reply_markup: { inline_keyboard: [[button]] } }),
-      };
-      let res: Response;
-      try {
-        res = await doFetch(`https://api.telegram.org/bot${options.token}/sendMessage`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(body),
-        });
-      } catch {
-        // O erro original pode conter a URL com o token.
-        throw new TelegramSendError(0);
-      }
-      if (!res.ok) {
-        throw new TelegramSendError(res.status);
-      }
-    },
+        ...(keyboard && keyboard.length > 0 && { reply_markup: { inline_keyboard: keyboard } }),
+      }),
+    answerCallbackQuery: (callbackId, text, alert) =>
+      call('answerCallbackQuery', {
+        callback_query_id: callbackId,
+        ...(text && { text: text.slice(0, 200), show_alert: alert === true }),
+      }),
+    setKeyboard: (chatId, messageId, keyboard) =>
+      call('editMessageReplyMarkup', {
+        chat_id: chatId,
+        message_id: messageId,
+        reply_markup: { inline_keyboard: keyboard ?? [] },
+      }),
   };
 }
 
@@ -63,6 +114,47 @@ interface IncomingMessage {
   chatId: number;
   userId: number;
   text: string | null;
+}
+
+interface IncomingCallback {
+  id: string;
+  messageId: number;
+  chatId: number;
+  userId: number;
+  data: string;
+}
+
+/** Toque em botão, só em conversa privada e de pessoa (não bot). */
+export function parseCallback(body: unknown): IncomingCallback | null {
+  const q = (
+    body as {
+      callback_query?: {
+        id?: unknown;
+        data?: unknown;
+        from?: { id?: unknown; is_bot?: unknown };
+        message?: { message_id?: unknown; chat?: { id?: unknown; type?: unknown } };
+      };
+    } | null
+  )?.callback_query;
+  if (
+    !q ||
+    typeof q.id !== 'string' ||
+    typeof q.data !== 'string' ||
+    typeof q.from?.id !== 'number' ||
+    q.from.is_bot === true ||
+    typeof q.message?.message_id !== 'number' ||
+    q.message.chat?.type !== 'private' ||
+    typeof q.message.chat.id !== 'number'
+  ) {
+    return null;
+  }
+  return {
+    id: q.id,
+    messageId: q.message.message_id,
+    chatId: q.message.chat.id,
+    userId: q.from.id,
+    data: q.data,
+  };
 }
 
 /** Aceita só mensagens de pessoas em conversa privada; o resto é ignorado em silêncio. */
@@ -148,17 +240,24 @@ export async function handleTelegramWebhook(
     return new Response('payload too large', { status: 413 });
   }
   let incoming: IncomingMessage | null;
+  let callback: IncomingCallback | null;
   try {
-    incoming = parseUpdate(JSON.parse(raw));
+    const body: unknown = JSON.parse(raw);
+    callback = parseCallback(body);
+    incoming = callback ? null : parseUpdate(body);
   } catch {
     return new Response('bad request', { status: 400 });
   }
-  if (!incoming) {
+  if (!incoming && !callback) {
     return ok();
   }
 
   try {
-    await respond(incoming, deps);
+    if (callback) {
+      await respondCallback(callback, deps);
+    } else if (incoming) {
+      await respond(incoming, deps);
+    }
   } catch (error) {
     // Falha de envio ou do banco: 5xx faz o Telegram repetir; o assistente é idempotente por chave.
     console.error('telegram_error', error instanceof Error ? error.name : 'unknown');
@@ -167,10 +266,76 @@ export async function handleTelegramWebhook(
   return ok();
 }
 
+const ACTION_OF_CODE = new Map(REMINDER_BUTTONS.map((b) => [b.code, b.action]));
+
+/** Falha ao avisar a pessoa não pode repetir o toque: a ação já foi gravada (e é idempotente). */
+async function bestEffort(task: Promise<void>): Promise<void> {
+  try {
+    await task;
+  } catch (error) {
+    console.error(
+      'telegram_callback_reply_failed',
+      error instanceof Error ? error.name : 'unknown',
+    );
+  }
+}
+
+async function respondCallback(cb: IncomingCallback, deps: TelegramDeps): Promise<void> {
+  const parsed = REMINDER_CALLBACK.exec(cb.data);
+  const action = parsed?.[1] ? ACTION_OF_CODE.get(parsed[1]) : undefined;
+  const deliveryId = parsed?.[2];
+  const member = action && deliveryId ? await deps.members.getContextByTelegram(cb.userId) : null;
+  if (!action || !deliveryId || !member) {
+    await bestEffort(deps.telegram.answerCallbackQuery(cb.id));
+    return;
+  }
+
+  const now = new Date();
+  const result = await deps.reminders.act({
+    deliveryId,
+    telegramUserId: cb.userId,
+    action,
+    now,
+  });
+  let view: ReminderActionView;
+  let task: Task | undefined;
+  if (!result.ok) {
+    view = { result: 'not_found' };
+  } else if (result.result === 'completed') {
+    task = result.task;
+    view = {
+      result: 'completed',
+      title: result.task.title,
+      module: result.task.module,
+      nextDueAt: result.next_task?.due_at ?? null,
+    };
+  } else if (result.result === 'snoozed') {
+    view = { result: 'snoozed', until: result.until, ...(result.replayed && { replayed: true }) };
+  } else {
+    task = result.task;
+    view = { result: 'stale', reason: result.reason };
+  }
+
+  const reply = reminderActionReply({
+    view,
+    intensity: member.member.persona_intensity,
+    timezone: member.household.timezone,
+    now: now.toISOString(),
+  });
+  await bestEffort(deps.telegram.answerCallbackQuery(cb.id, reply.text, reply.alert));
+  // Concluída ou sem validade: os botões de ação saem, e só o link da tarefa fica.
+  if (task && (view.result === 'completed' || view.result === 'stale')) {
+    const link = taskLinkRow(deps.panelUrl, task);
+    await bestEffort(
+      deps.telegram.setKeyboard(cb.chatId, cb.messageId, link.length > 0 ? [link] : undefined),
+    );
+  }
+}
+
 async function respond(incoming: IncomingMessage, deps: TelegramDeps): Promise<void> {
   const { chatId, userId } = incoming;
   const send = (text: string, button?: { text: string; url: string }) =>
-    deps.telegram.sendMessage(chatId, text, button);
+    deps.telegram.sendMessage(chatId, text, button && [[button]]);
 
   if (incoming.text === null) {
     if (await deps.members.getContextByTelegram(userId)) await send(NON_TEXT);

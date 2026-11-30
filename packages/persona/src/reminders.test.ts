@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { reminderMessage, type ReminderInput } from './reminders.ts';
+import {
+  reminderActionReply,
+  reminderMessage,
+  type ReminderActionInput,
+  type ReminderActionView,
+  type ReminderInput,
+} from './reminders.ts';
 
 const tz = 'America/Sao_Paulo';
 const base: ReminderInput = {
@@ -106,6 +112,18 @@ describe('reminderMessage', () => {
     expect(appointment).toContain('⚠️ Passou há 4 dias');
   });
 
+  it('aviso adiado que já passou do prazo no mesmo dia diz "hoje", não "ontem"', () => {
+    const text = reminderMessage({
+      ...base,
+      type: 'overdue',
+      sentAt: '2026-11-20T21:30:00.000Z',
+    });
+    expect(text).toContain('⚠️ Venceu hoje');
+    expect(
+      reminderMessage({ ...base, type: 'overdue', module: 'personal', sentAt: base.dueAt }),
+    ).toContain('⚠️ Passou hoje');
+  });
+
   it('tema vem depois do cartão, só em tarefa da casa; a mesma chave gera sempre o mesmo texto', () => {
     const full = { ...base, intensity: 'full' as const };
     expect(reminderMessage(full)).toBe(reminderMessage(full));
@@ -125,5 +143,52 @@ describe('reminderMessage', () => {
     expect(reminderMessage({ ...base, intensity: 'full', title })).toBe(
       card('⏰ LEMBRETE · TAREFA', `"${title}"`, '📅 Vence hoje às 15:00'),
     );
+  });
+});
+
+describe('reminderActionReply', () => {
+  const ctx: Omit<ReminderActionInput, 'view'> = {
+    intensity: 'off',
+    timezone: tz,
+    now: '2026-11-20T18:10:00.000Z',
+  };
+  const reply = (view: ReminderActionView, o: Partial<typeof ctx> = {}) =>
+    reminderActionReply({ ...ctx, ...o, view });
+
+  it('concluída: confirma o título, mostra a próxima ocorrência e respeita o tom', () => {
+    const view = {
+      result: 'completed' as const,
+      title: 'Regar',
+      nextDueAt: '2026-11-21T18:00:00.000Z',
+    };
+    expect(reply(view)).toEqual({
+      text: '✅ Concluída: "Regar". Próxima: amanhã às 15:00.',
+      alert: false,
+    });
+    expect(reply(view, { intensity: 'full' }).text).toMatch(/🐱🚩$/);
+    expect(reply({ ...view, module: 'personal' }, { intensity: 'full' }).text).toBe(
+      '✅ Concluído: "Regar". Próxima: amanhã às 15:00.',
+    );
+    expect(reply({ result: 'completed', title: 'x'.repeat(300) }).text.length).toBeLessThan(200);
+  });
+
+  it('adiada: diz quando o aviso volta e que o prazo não mudou', () => {
+    expect(reply({ result: 'snoozed', until: '2026-11-20T19:10:00.000Z' })).toEqual({
+      text: '⏰ Aviso adiado para hoje às 16:10. O prazo continua o mesmo.',
+      alert: false,
+    });
+    expect(
+      reply({ result: 'snoozed', until: '2026-11-21T12:00:00.000Z', replayed: true }).text,
+    ).toBe('Já está adiado: aviso amanhã às 09:00. O prazo continua o mesmo.');
+  });
+
+  it('lembrete antigo: avisa em alerta que a tarefa mudou, foi concluída ou cancelada', () => {
+    expect(reply({ result: 'stale', reason: 'completed' })).toEqual({
+      text: 'Essa tarefa já foi concluída.',
+      alert: true,
+    });
+    expect(reply({ result: 'stale', reason: 'cancelled' }).text).toBe('Essa tarefa foi cancelada.');
+    expect(reply({ result: 'stale', reason: 'changed' }).text).toContain('mudou');
+    expect(reply({ result: 'not_found' }).alert).toBe(true);
   });
 });

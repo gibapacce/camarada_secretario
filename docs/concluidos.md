@@ -14,6 +14,18 @@ lista vertical, fecha ao navegar e com Esc (o foco volta ao botão); no desktop 
 640px, os botões de criar ocupam a largura em uma linha, Semana/Mês e ‹ Hoje › ficam juntos e o
 período fica centralizado abaixo. Branch `fix/menu-mobile`.
 ([topo](../apps/web/src/App.tsx), [estilos](../apps/web/src/styles.css))
+## 30/11/2026 — Botões no lembrete do Telegram
+
+Todo lembrete leva "✅ Concluir", "⏰ Adiar 1 h" e "📅 Amanhã". Concluir resolve a tarefa com um
+toque; adiar só adia o aviso da pessoa (1 h depois ou 09:00 do dia seguinte), sem mudar o prazo nem
+a recorrência, e os avisos automáticos da mesma tarefa ficam em silêncio até lá. Toque repetido não
+duplica nada; um lembrete antigo informa que a tarefa já foi concluída, foi cancelada ou mudou, e
+só o link da tarefa fica na mensagem. Ainda corrige "Venceu ontem" em aviso de atraso no mesmo dia
+do prazo. Branch `feat/lembrete-botoes-telegram`. **Depois do deploy, rode
+`npm run telegram:webhook -- set <url>` para o bot receber o toque nos botões.** Migração
+`20261130160000_reminder_actions`. ([banco](../supabase/migrations/20261130160000_reminder_actions.sql),
+[webhook](../apps/worker/src/telegram.ts), [envio](../apps/worker/src/reminders.ts),
+[testes](../packages/db/src/reminder-actions.test.ts))
 
 ## 30/11/2026 — Totais corretos no resumo do painel e do bot
 

@@ -66,12 +66,21 @@ export function buildDeps(env: Env): ApiDeps | null {
 }
 
 export function buildTelegramDeps(env: Env, api: ApiDeps | null): TelegramDeps | null {
-  if (!api || !env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_WEBHOOK_SECRET) {
+  if (
+    !api ||
+    !env.SUPABASE_URL ||
+    !env.SUPABASE_SECRET_KEY ||
+    !env.TELEGRAM_BOT_TOKEN ||
+    !env.TELEGRAM_WEBHOOK_SECRET
+  ) {
     return null;
   }
   return {
     members: api.members,
     assistant: api.assistant,
+    reminders: createReminderService(
+      new PostgrestDbClient({ url: env.SUPABASE_URL, serviceKey: env.SUPABASE_SECRET_KEY }),
+    ),
     telegram: createTelegramClient({ token: env.TELEGRAM_BOT_TOKEN }),
     webhookSecret: env.TELEGRAM_WEBHOOK_SECRET,
     ...(env.PANEL_URL?.startsWith('https://') && { panelUrl: env.PANEL_URL }),

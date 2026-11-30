@@ -3,16 +3,21 @@ import { createAssistant } from '@camarada/assistant';
 import {
   createAssistantStateStore,
   createMemberService,
+  createReminderService,
   createTaskService,
   type MemberService,
+  type ReminderService,
   type TaskService,
 } from '@camarada/db';
 import { PgliteDbClient, createFixture, createTestDb, type Fixture } from '@camarada/db/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { runReminders } from './reminders.ts';
 import {
   createTelegramClient,
   handleTelegramWebhook,
+  parseCallback,
   parseUpdate,
+  type InlineKeyboard,
   type TelegramDeps,
   type TelegramPort,
 } from './telegram.ts';
@@ -24,8 +29,11 @@ const PANEL = 'https://camarada.example.dev';
 let pg: PGlite;
 let members: MemberService;
 let tasks: TaskService;
+let reminders: ReminderService;
 let f: Fixture;
-let sent: { chatId: number; text: string; button?: { text: string; url: string } }[];
+let sent: { chatId: number; text: string; keyboard?: InlineKeyboard }[];
+let answers: { id: string; text?: string; alert?: boolean }[];
+let keyboards: { chatId: number; messageId: number; keyboard?: InlineKeyboard }[];
 let deps: TelegramDeps;
 let nextUpdate = 1;
 
@@ -34,6 +42,7 @@ beforeAll(async () => {
   const db = new PgliteDbClient(pg);
   tasks = createTaskService(db);
   members = createMemberService(db);
+  reminders = createReminderService(db);
 });
 afterAll(async () => {
   await pg.close();
@@ -42,14 +51,27 @@ beforeEach(async () => {
   await pg.query('update household_members set telegram_user_id = null, telegram_chat_id = null');
   f = await createFixture(pg);
   sent = [];
+  answers = [];
+  keyboards = [];
   const telegram: TelegramPort = {
-    async sendMessage(chatId, text, button) {
-      sent.push({ chatId, text, ...(button && { button }) });
+    async sendMessage(chatId, text, keyboard) {
+      sent.push({ chatId, text, ...(keyboard && { keyboard }) });
+    },
+    async answerCallbackQuery(id, text, alert) {
+      answers.push({
+        id,
+        ...(text !== undefined && { text }),
+        ...(alert !== undefined && { alert }),
+      });
+    },
+    async setKeyboard(chatId, messageId, keyboard) {
+      keyboards.push({ chatId, messageId, ...(keyboard && { keyboard }) });
     },
   };
   deps = {
     members,
     assistant: createAssistant({ tasks, members, state: createAssistantStateStore(db()) }),
+    reminders,
     telegram,
     webhookSecret: SECRET,
     panelUrl: PANEL,
@@ -216,10 +238,10 @@ describe('conversa', () => {
 
   it('/painel e "painel" mandam o link com botão; /start vira ajuda com botão', async () => {
     await post(update('/painel'));
-    expect(sent[0]?.button).toEqual({ text: 'Abrir painel', url: PANEL });
+    expect(sent[0]?.keyboard).toEqual([[{ text: 'Abrir painel', url: PANEL }]]);
     await post(update('/start'));
     expect(sent[1]?.text).toContain('Exemplos');
-    expect(sent[1]?.button?.url).toBe(PANEL);
+    expect(sent[1]?.keyboard).toEqual([[{ text: 'Abrir painel', url: PANEL }]]);
   });
 
   it('/start CODIGO de quem já está vinculado só mostra a ajuda', async () => {
@@ -232,7 +254,7 @@ describe('conversa', () => {
     delete semPainel.panelUrl;
     await post(update('/painel'), {}, semPainel);
     expect(sent[0]?.text).toContain('ainda não foi publicado');
-    expect(sent[0]?.button).toBeUndefined();
+    expect(sent[0]?.keyboard).toBeUndefined();
   });
 
   it('foto ou outro conteúdo sem texto: orienta a usar o painel', async () => {
@@ -247,6 +269,8 @@ describe('conversa', () => {
         sendMessage: async () => {
           throw new Error('token 123:ABC na url');
         },
+        answerCallbackQuery: async () => undefined,
+        setKeyboard: async () => undefined,
       },
     };
     const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -272,7 +296,7 @@ describe('parseUpdate e cliente', () => {
   it('envia texto puro (sem parse_mode), com botão opcional, e esconde o token nos erros', async () => {
     const fetchMock = vi.fn(async () => new Response('{}', { status: 200 }));
     const client = createTelegramClient({ token: '123:SECRET', fetch: fetchMock as never });
-    await client.sendMessage(5, 'olá', { text: 'Abrir', url: PANEL });
+    await client.sendMessage(5, 'olá', [[{ text: 'Abrir', url: PANEL }]]);
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, { body: string }];
     expect(url).toBe('https://api.telegram.org/bot123:SECRET/sendMessage');
     const body = JSON.parse(init.body) as Record<string, unknown>;
@@ -304,5 +328,209 @@ describe('parseUpdate e cliente', () => {
     );
     const init = (fetchMock.mock.calls[0] as unknown as [string, { body: string }])[1];
     expect((JSON.parse(init.body) as { text: string }).text).toHaveLength(4096);
+  });
+
+  it('responde ao toque no botão e troca os botões da mensagem pelos endpoints certos', async () => {
+    const fetchMock = vi.fn(async () => new Response('{}'));
+    const client = createTelegramClient({ token: 't', fetch: fetchMock as never });
+    await client.answerCallbackQuery('cb1', 'x'.repeat(300), true);
+    await client.answerCallbackQuery('cb2');
+    await client.setKeyboard(5, 9, [[{ text: 'Abrir', url: PANEL }]]);
+    await client.setKeyboard(5, 9);
+    const calls = (fetchMock.mock.calls as unknown as [string, { body: string }][]).map(
+      ([url, init]) => [url.split('/').pop(), JSON.parse(init.body) as Record<string, unknown>],
+    );
+    expect(calls).toEqual([
+      [
+        'answerCallbackQuery',
+        { callback_query_id: 'cb1', text: 'x'.repeat(200), show_alert: true },
+      ],
+      ['answerCallbackQuery', { callback_query_id: 'cb2' }],
+      [
+        'editMessageReplyMarkup',
+        {
+          chat_id: 5,
+          message_id: 9,
+          reply_markup: { inline_keyboard: [[{ text: 'Abrir', url: PANEL }]] },
+        },
+      ],
+      [
+        'editMessageReplyMarkup',
+        { chat_id: 5, message_id: 9, reply_markup: { inline_keyboard: [] } },
+      ],
+    ]);
+  });
+});
+
+describe('botões do lembrete', () => {
+  const MESSAGE_ID = 77;
+  let taskId: string;
+  let buttons: Record<'complete' | 'snooze_1h' | 'snooze_tomorrow', string>;
+
+  const tap = (
+    data: string,
+    o: { userId?: number; type?: string; isBot?: boolean; omitMessage?: boolean } = {},
+  ) => {
+    const userId = o.userId ?? ANA_TG;
+    return {
+      update_id: nextUpdate++,
+      callback_query: {
+        id: `cb${nextUpdate}`,
+        from: { id: userId, is_bot: o.isBot ?? false },
+        data,
+        ...(!o.omitMessage && {
+          message: { message_id: MESSAGE_ID, chat: { id: userId, type: o.type ?? 'private' } },
+        }),
+      },
+    };
+  };
+  const status = async () =>
+    (await pg.query<{ status: string }>('select status from tasks where id = $1', [taskId])).rows[0]
+      ?.status;
+  const snoozedCount = async () =>
+    (
+      await pg.query(
+        `select 1 from reminder_deliveries where reminder_type = 'snoozed' and task_id = $1`,
+        [taskId],
+      )
+    ).rows.length;
+
+  beforeEach(async () => {
+    await linkAna();
+    const res = await pg.query<{ id: string }>(
+      `insert into tasks (household_id, title, due_at, assigned_to_member_id, created_at)
+       values ($1, 'Levar o lixo', $2, $3, $4) returning id`,
+      [
+        f.householdId,
+        new Date('2026-11-20T15:00:00-03:00').toISOString(),
+        f.ownerId,
+        new Date('2026-11-01T08:00:00-03:00').toISOString(),
+      ],
+    );
+    taskId = res.rows[0]?.id ?? '';
+    await runReminders(
+      { reminders, telegram: deps.telegram, panelUrl: PANEL },
+      new Date('2026-11-20T15:00:00-03:00'),
+    );
+    const row = sent.at(-1)?.keyboard?.[0] ?? [];
+    const data = row.map((b) => ('callback_data' in b ? b.callback_data : ''));
+    buttons = { complete: data[0] ?? '', snooze_1h: data[1] ?? '', snooze_tomorrow: data[2] ?? '' };
+    sent = [];
+  });
+
+  it('Concluir: conclui a tarefa, confirma no aviso e deixa só o link; toque repetido não repete', async () => {
+    expect((await post(tap(buttons.complete))).status).toBe(200);
+    expect(await status()).toBe('completed');
+    expect(answers).toEqual([
+      expect.objectContaining({ text: expect.stringContaining('Concluída: "Levar o lixo"') }),
+    ]);
+    expect(answers[0]?.alert).toBe(false);
+    expect(keyboards).toEqual([
+      {
+        chatId: ANA_TG,
+        messageId: MESSAGE_ID,
+        keyboard: [[{ text: 'Abrir tarefa', url: `${PANEL}/tarefas/${taskId}` }]],
+      },
+    ]);
+
+    await post(tap(buttons.complete));
+    expect(answers[1]).toMatchObject({ text: 'Essa tarefa já foi concluída.', alert: true });
+    const events = await pg.query(
+      `select 1 from task_events where task_id = $1 and event_type = 'completed'`,
+      [taskId],
+    );
+    expect(events.rows).toHaveLength(1);
+    expect(sent).toEqual([]);
+  });
+
+  it('Adiar 1 h e Amanhã: só adiam o aviso; o prazo fica e o toque repetido não duplica', async () => {
+    await post(tap(buttons.snooze_1h));
+    await post(tap(buttons.snooze_1h));
+    expect(answers[0]?.text).toMatch(/^⏰ Aviso adiado para .*O prazo continua o mesmo\.$/);
+    expect(answers[1]?.text).toMatch(/^Já está adiado/);
+    expect(await snoozedCount()).toBe(1);
+
+    await post(tap(buttons.snooze_tomorrow));
+    expect(answers[2]?.text).toContain('amanhã às 09:00');
+    expect(await snoozedCount()).toBe(2);
+    expect(await status()).toBe('pending');
+    const due = await pg.query<{ due_at: Date }>('select due_at from tasks where id = $1', [
+      taskId,
+    ]);
+    expect(due.rows[0]?.due_at).toEqual(new Date('2026-11-20T15:00:00-03:00'));
+    expect(keyboards).toEqual([]);
+  });
+
+  it('lembrete antigo: se a tarefa mudou, avisa e não age; os botões de ação saem', async () => {
+    await pg.query('update tasks set due_at = $2 where id = $1', [
+      taskId,
+      new Date('2026-11-25T10:00:00-03:00').toISOString(),
+    ]);
+    await post(tap(buttons.complete));
+    await post(tap(buttons.snooze_1h));
+    expect(answers.map((a) => a.alert)).toEqual([true, true]);
+    expect(answers[0]?.text).toContain('mudou');
+    expect(await status()).toBe('pending');
+    expect(await snoozedCount()).toBe(0);
+    expect(keyboards).toHaveLength(2);
+  });
+
+  it('só quem recebeu o aviso age; dados estranhos e conversas que não são privadas são ignorados', async () => {
+    const mari = 7_000_000_002;
+    await pg.query('update household_members set telegram_user_id = $2 where id = $1', [
+      f.memberId,
+      mari,
+    ]);
+    await post(tap(buttons.complete, { userId: mari }));
+    expect(answers[0]).toMatchObject({ text: 'Esse lembrete não vale mais.', alert: true });
+
+    await post(tap('r:c:nao-e-um-uuid'));
+    await post(tap('outra-coisa'));
+    await post(tap(buttons.complete, { userId: 999 }));
+    expect(answers.slice(1)).toEqual([
+      { id: expect.any(String) },
+      { id: expect.any(String) },
+      { id: expect.any(String) },
+    ]);
+    expect(await status()).toBe('pending');
+
+    for (const body of [
+      tap(buttons.complete, { type: 'group' }),
+      tap(buttons.complete, { isBot: true }),
+      tap(buttons.complete, { omitMessage: true }),
+    ]) {
+      expect((await post(body)).status).toBe(200);
+    }
+    expect(answers).toHaveLength(4);
+    expect(await status()).toBe('pending');
+  });
+
+  it('falha ao responder no Telegram não repete nem desfaz a ação já gravada', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const flaky: TelegramDeps = {
+      ...deps,
+      telegram: {
+        ...deps.telegram,
+        answerCallbackQuery: async () => {
+          throw new Error('query is too old');
+        },
+        setKeyboard: async () => {
+          throw new Error('message not found');
+        },
+      },
+    };
+    expect((await post(tap(buttons.complete), {}, flaky)).status).toBe(200);
+    expect(await status()).toBe('completed');
+    spy.mockRestore();
+  });
+
+  it('parseCallback extrai só o necessário', () => {
+    expect(parseCallback(tap('r:c:x'))).toMatchObject({
+      chatId: ANA_TG,
+      userId: ANA_TG,
+      messageId: 77,
+    });
+    expect(parseCallback(update('oi'))).toBeNull();
+    expect(parseCallback(null)).toBeNull();
   });
 });

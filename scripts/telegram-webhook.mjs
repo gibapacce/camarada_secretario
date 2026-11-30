@@ -67,7 +67,11 @@ try {
         'TELEGRAM_WEBHOOK_SECRET precisa ter de 16 a 256 caracteres (letras, números, _ ou -).',
       );
     }
-    await api('setWebhook', { url, secret_token: secret, allowed_updates: ['message'] });
+    await api('setWebhook', {
+      url,
+      secret_token: secret,
+      allowed_updates: ['message', 'callback_query'],
+    });
     await api('setMyCommands', { commands: COMMANDS });
     console.log(`Webhook configurado em ${url} e comandos do bot atualizados.`);
   } else if (action === 'info') {
