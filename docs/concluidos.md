@@ -14,6 +14,7 @@ lista vertical, fecha ao navegar e com Esc (o foco volta ao botão); no desktop 
 640px, os botões de criar ocupam a largura em uma linha, Semana/Mês e ‹ Hoje › ficam juntos e o
 período fica centralizado abaixo. Branch `fix/menu-mobile`.
 ([topo](../apps/web/src/App.tsx), [estilos](../apps/web/src/styles.css))
+
 ## 30/11/2026 — Botões no lembrete do Telegram
 
 Todo lembrete leva "✅ Concluir", "⏰ Adiar 1 h" e "📅 Amanhã". Concluir resolve a tarefa com um
