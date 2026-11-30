@@ -1,10 +1,11 @@
-import { useCallback } from 'react';
+import { useCallback, type MouseEvent } from 'react';
 import { Modal } from '../components/Modal.tsx';
 import type { Task } from '../lib/api.ts';
 import { errorText } from '../lib/api.ts';
 import { useApp, useLoad } from '../lib/app-context.ts';
 import { basePath } from '../lib/modules.ts';
 import { Link, navigate, useSearch } from '../lib/router.tsx';
+import { NewTask } from './NewTaskPage.tsx';
 import { TaskDetails } from './TaskDetailsPage.tsx';
 import {
   addDays,
@@ -27,6 +28,9 @@ interface DayItem {
 /** Filtro da legenda na URL: `ver=casa` ou `ver=agenda`; sem o parâmetro, mostra os dois. */
 type Only = 'casa' | 'agenda' | null;
 
+/** Modal de criação na URL: `novo=tarefa` (casa) ou `novo=compromisso` (Agenda). */
+type NewKind = 'tarefa' | 'compromisso';
+
 export function CalendarPage() {
   const { api, tz, text, version } = useApp();
   const search = useSearch();
@@ -39,6 +43,9 @@ export function CalendarPage() {
   const showHome = only !== 'agenda';
   const showPersonal = only !== 'casa';
   const itemId = search.get('item');
+  const novoParam = search.get('novo');
+  const novo: NewKind | null =
+    novoParam === 'tarefa' || novoParam === 'compromisso' ? novoParam : null;
 
   const start = month ? startOfWeek(startOfMonth(anchor)) : startOfWeek(anchor);
   const monthEnd = addDays(addMonths(startOfMonth(anchor), 1), -1);
@@ -74,15 +81,29 @@ export function CalendarPage() {
   const days: string[] = [];
   for (let d = start; d < end; d = addDays(d, 1)) days.push(d);
 
-  const calendarUrl = (params: { modo?: boolean; data?: string; ver?: Only; item?: string }) => {
+  const calendarUrl = (params: {
+    modo?: boolean;
+    data?: string;
+    ver?: Only;
+    item?: string;
+    novo?: NewKind;
+  }) => {
     const q = new URLSearchParams();
     if (params.modo ?? month) q.set('modo', 'mes');
     if (params.data && params.data !== today) q.set('data', params.data);
     const ver = params.ver === undefined ? only : params.ver;
     if (ver) q.set('ver', ver);
     if (params.item) q.set('item', params.item);
+    if (params.novo) q.set('novo', params.novo);
     const qs = q.toString();
     return `/calendario${qs ? `?${qs}` : ''}`;
+  };
+  const closeModal = () => navigate(calendarUrl({ data: anchor }), true);
+  // Clique simples abre o modal; com Ctrl/Cmd o navegador abre a página.
+  const openModal = (to: string) => (e: MouseEvent<HTMLAnchorElement>) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    navigate(to);
   };
   const go = (params: { modo?: boolean; data?: string; ver?: Only }) => {
     navigate(calendarUrl(params), true);
@@ -107,10 +128,18 @@ export function CalendarPage() {
       <div className="page-head">
         <h1 id="cal-title">{text.calendarTitle}</h1>
         <div className="page-actions">
-          <Link to="/tarefas/nova" className="btn btn-primary">
+          <Link
+            to="/tarefas/nova"
+            className="btn btn-primary"
+            onClick={openModal(calendarUrl({ data: anchor, novo: 'tarefa' }))}
+          >
             {text.newTask}
           </Link>
-          <Link to="/agenda/nova" className="btn btn-primary">
+          <Link
+            to="/agenda/nova"
+            className="btn btn-primary"
+            onClick={openModal(calendarUrl({ data: anchor, novo: 'compromisso' }))}
+          >
             {text.newAppointment}
           </Link>
         </div>
@@ -211,13 +240,7 @@ export function CalendarPage() {
                     >
                       <Link
                         to={`${basePath(task.module)}/${task.id}`}
-                        onClick={(e) => {
-                          // Clique simples abre o modal; com Ctrl/Cmd o navegador abre a página.
-                          if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
-                            return;
-                          e.preventDefault();
-                          navigate(calendarUrl({ data: anchor, item: task.id }));
-                        }}
+                        onClick={openModal(calendarUrl({ data: anchor, item: task.id }))}
                       >
                         {agenda && (
                           <>
@@ -237,11 +260,21 @@ export function CalendarPage() {
         })}
       </div>
       {itemId && (
+        <Modal label="Detalhes do item" onClose={closeModal}>
+          <TaskDetails id={itemId} onClose={closeModal} />
+        </Modal>
+      )}
+      {!itemId && novo && (
         <Modal
-          label="Detalhes do item"
-          onClose={() => navigate(calendarUrl({ data: anchor }), true)}
+          label={novo === 'compromisso' ? text.newAppointment : text.newTask}
+          onClose={closeModal}
         >
-          <TaskDetails id={itemId} onClose={() => navigate(calendarUrl({ data: anchor }), true)} />
+          <NewTask
+            modal
+            module={novo === 'compromisso' ? 'personal' : 'home'}
+            onCancel={closeModal}
+            onCreated={closeModal}
+          />
         </Modal>
       )}
     </section>

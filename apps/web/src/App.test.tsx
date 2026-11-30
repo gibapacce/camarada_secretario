@@ -477,6 +477,51 @@ describe('App', () => {
     confirm.mockRestore();
   });
 
+  it('os botões do calendário criam tarefa ou compromisso em modal, sem sair do calendário', async () => {
+    const api = fakeApi('off');
+    renderApp({ auth: fakeAuth(true), api }, '/calendario?data=2026-10-27');
+    await screen.findByRole('link', { name: 'Lavar a louça' });
+
+    const button = screen.getByRole('link', { name: 'Nova tarefa' });
+    button.focus();
+    fireEvent.click(button);
+    let dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('heading', { name: 'Nova tarefa' })).toBeDefined();
+    expect(window.location.search).toBe('?data=2026-10-27&novo=tarefa');
+    fireEvent.change(within(dialog).getByLabelText('Título'), { target: { value: 'Varrer' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Criar' }));
+    await waitFor(() => expect(api.createTask).toHaveBeenCalledTimes(1));
+    expect(api.createTask.mock.calls[0]?.[0]).toMatchObject({ title: 'Varrer' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(window.location.pathname).toBe('/calendario');
+    expect(window.location.search).toBe('?data=2026-10-27');
+    expect(document.activeElement).toBe(button);
+
+    fireEvent.click(screen.getByRole('link', { name: 'Novo compromisso' }));
+    dialog = await screen.findByRole('dialog');
+    expect(within(dialog).queryByLabelText('Responsável')).toBeNull();
+    fireEvent.change(within(dialog).getByLabelText('Título'), { target: { value: 'Dentista' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Criar' }));
+    await waitFor(() => expect(api.createTask).toHaveBeenCalledTimes(2));
+    expect(api.createTask.mock.calls[1]?.[0]).toMatchObject({
+      title: 'Dentista',
+      module: 'personal',
+    });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(window.location.pathname).toBe('/calendario');
+  });
+
+  it('Voltar na criação em modal só fecha o modal', async () => {
+    const api = fakeApi('off');
+    renderApp({ auth: fakeAuth(true), api }, '/calendario?data=2026-10-27');
+    fireEvent.click(await screen.findByRole('link', { name: 'Nova tarefa' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Voltar' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(window.location.search).toBe('?data=2026-10-27');
+    expect(api.createTask).not.toHaveBeenCalled();
+  });
+
   it('a legenda filtra por módulo, guarda na URL e nunca esconde os dois', async () => {
     const api = fakeApi('off');
     renderApp({ auth: fakeAuth(true), api }, '/calendario?data=2026-10-27');
