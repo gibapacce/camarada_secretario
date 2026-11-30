@@ -97,7 +97,17 @@ export function CalendarPage() {
 
   return (
     <section aria-labelledby="cal-title">
-      <h1 id="cal-title">{text.calendarTitle}</h1>
+      <div className="page-head">
+        <h1 id="cal-title">{text.calendarTitle}</h1>
+        <div className="page-actions">
+          <Link to="/tarefas/nova" className="btn btn-primary">
+            {text.newTask}
+          </Link>
+          <Link to="/agenda/nova" className="btn btn-primary">
+            {text.newAppointment}
+          </Link>
+        </div>
+      </div>
       <div className="cal-toolbar">
         <div className="segmented" role="group" aria-label="Visualização">
           <button

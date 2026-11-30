@@ -415,6 +415,18 @@ describe('App', () => {
     expect(modules.sort()).toEqual(['home', 'home', 'personal', 'personal']);
   });
 
+  it('o calendário tem atalhos para criar tarefa (casa) e compromisso (Agenda)', async () => {
+    const api = fakeApi('off');
+    renderApp({ auth: fakeAuth(true), api }, '/calendario?data=2026-10-27');
+    await screen.findByRole('link', { name: 'Lavar a louça' });
+    expect(screen.getByRole('link', { name: 'Nova tarefa' }).getAttribute('href')).toBe(
+      '/tarefas/nova',
+    );
+    expect(screen.getByRole('link', { name: 'Novo compromisso' }).getAttribute('href')).toBe(
+      '/agenda/nova',
+    );
+  });
+
   it('a legenda filtra por módulo, guarda na URL e nunca esconde os dois', async () => {
     const api = fakeApi('off');
     renderApp({ auth: fakeAuth(true), api }, '/calendario?data=2026-10-27');
