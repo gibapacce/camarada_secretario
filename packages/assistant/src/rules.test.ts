@@ -89,6 +89,7 @@ describe('parseRules', () => {
 
   it('não confunde "tarefas" (lista) com criação', () => {
     expect(parseRules('tarefas', ctx)).toEqual({ type: 'list_tasks', view: 'open' });
+    expect(parseRules('/tarefas', ctx)).toEqual({ type: 'list_tasks', view: 'open' });
   });
 
   it('texto livre fica para a IA ou para as sugestões', () => {
