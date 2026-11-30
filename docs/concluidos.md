@@ -7,6 +7,14 @@ Registro do que já foi entregue, do mais novo para o mais antigo. O que ainda f
 branch (ou PR) e uma ou duas linhas do que mudou, mais links. O detalhe longo mora em
 [architecture.md](architecture.md), [persona.md](persona.md) e [telegram.md](telegram.md), não aqui.
 
+## 30/11/2026 — Criar tarefa e compromisso em modal no calendário
+
+Os botões **Nova tarefa** (casa) e **Novo compromisso** (Agenda) do calendário abrem o formulário
+num modal (`?novo=tarefa|compromisso`), sem sair da página: ao criar, o modal fecha, o calendário
+recarrega e o aviso com "Desfazer" aparece; "Voltar", Esc e o × só fecham. Ctrl/Cmd+clique ainda
+abre a página de criação. ([calendário](../apps/web/src/pages/CalendarPage.tsx),
+[criação](../apps/web/src/pages/NewTaskPage.tsx))
+
 ## 30/11/2026 — Detalhes do calendário em modal
 
 Clicar em uma tarefa ou compromisso do calendário abre um modal na mesma página, com os dados, as
