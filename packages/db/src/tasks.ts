@@ -23,6 +23,7 @@ export interface Task {
   assigned_to_member_id: string | null;
   created_by_member_id: string | null;
   due_at: string | null;
+  remind_before_minutes: number[];
   recurrence_rule_id: string | null;
   completed_by_member_id: string | null;
   completed_at: string | null;
@@ -81,6 +82,12 @@ const idempotencyKey = z
 
 const actorScope = { householdId: id, actorMemberId: id, idempotencyKey };
 
+/** Até 3 antecedências distintas, de 5 minutos a 7 dias antes do prazo. */
+export const remindBefore = z
+  .array(z.number().int().min(5).max(10080))
+  .max(3)
+  .refine((a) => new Set(a).size === a.length, 'antecedências repetidas');
+
 export const recurrenceSchema = z
   .object({
     frequency: z.enum(['daily', 'weekly', 'monthly']),
@@ -107,6 +114,7 @@ export const createTaskSchema = z
     isTutorial: z.boolean().optional(),
     recurrence: recurrenceSchema.optional(),
     module: z.enum(['home', 'personal']).optional(),
+    remindBeforeMinutes: remindBefore.optional(),
   })
   .refine((t) => !(t.dueAt && t.recurrence), 'use dueAt ou recurrence, não ambos')
   .refine(
@@ -129,6 +137,7 @@ export const updateTaskSchema = z.object({
       effort: z.number().int().min(1).max(3).nullable(),
       category: nullableText(40),
       room: nullableText(40),
+      remindBeforeMinutes: remindBefore,
     })
     .partial()
     .strict(),
@@ -172,6 +181,7 @@ const CHANGE_COLUMNS = {
   effort: 'effort',
   category: 'category',
   room: 'room',
+  remindBeforeMinutes: 'remind_before_minutes',
 } as const;
 
 /** Serviço de tarefas: valida a entrada e delega às funções transacionais do banco. */
@@ -204,6 +214,7 @@ export function createTaskService(db: DbClient) {
         },
         p_idempotency_key: t.idempotencyKey,
         p_module: t.module,
+        p_remind_before_minutes: t.remindBeforeMinutes,
       });
     },
 

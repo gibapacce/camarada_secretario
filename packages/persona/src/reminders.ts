@@ -2,7 +2,7 @@ import { addDays, dayKey, formatDayLabel, utcToZonedInput } from '@camarada/shar
 import type { PersonaIntensity } from './index.ts';
 import { isSensitive } from './panel.ts';
 
-export type ReminderType = 'before_24h' | 'due' | 'overdue';
+export type ReminderType = 'before_24h' | 'before' | 'due' | 'overdue';
 
 export interface ReminderInput {
   type: ReminderType;
@@ -20,11 +20,12 @@ export interface ReminderInput {
 // {t} = título entre aspas (+ "coletiva"), {due} = "hoje às 18:00", {late} = "venceu ontem".
 const NEUTRAL: Record<ReminderType, string> = {
   before_24h: 'Lembrete: {t} vence {due}.',
+  before: 'Lembrete: {t} vence {due}.',
   due: 'Lembrete: {t} vence {due}.',
   overdue: 'Tarefa atrasada: {t} {late}. Conclua ou defina uma nova data.',
 };
 
-const LIGHT: Record<ReminderType, string[]> = {
+const LIGHT: Record<Exclude<ReminderType, 'before'>, string[]> = {
   before_24h: [
     '🚩 Comunicado do Comitê Central: {t} vence {due}.',
     '⏰ Aviso do Comitê: {t} vence {due}.',
@@ -36,7 +37,7 @@ const LIGHT: Record<ReminderType, string[]> = {
   ],
 };
 
-const FULL: Record<ReminderType, string[]> = {
+const FULL: Record<Exclude<ReminderType, 'before'>, string[]> = {
   before_24h: [
     '🚩 Comunicado do Comitê Central Felino: {t} vence {due}. Procrastinar é coisa da burguesia.',
     '⏰ Camarada, {t} vence {due}. O Plano Quinquenal conta com as suas patas. 🐱',
@@ -100,10 +101,12 @@ function lateLabel(dueAt: string, ref: string, tz: string): string {
 /** Texto do lembrete: fato primeiro (título e prazo exatos), tempero depois. */
 export function reminderMessage(input: ReminderInput): string {
   const level = isSensitive(input.title) ? 'off' : input.intensity;
+  // Avisos com antecedência personalizada usam os mesmos textos do aviso de 24 h.
+  const variant = input.type === 'before' ? 'before_24h' : input.type;
   const template =
     level === 'off'
       ? NEUTRAL[input.type]
-      : pick(level === 'light' ? LIGHT[input.type] : FULL[input.type], input.key);
+      : pick(level === 'light' ? LIGHT[variant] : FULL[variant], input.key);
   const suffix = input.shared ? (level === 'off' ? ' (compartilhada)' : ' (coletiva)') : '';
   const values: Record<string, string> = {
     t: `"${input.title}"${suffix}`,

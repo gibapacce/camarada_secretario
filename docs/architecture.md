@@ -223,6 +223,17 @@ do Supabase; o navegador nunca a recebe.
 - **Texto:** `reminderMessage` (`packages/persona/src/reminders.ts`) escolhe a variante pela chave
   (FNV-1a), então um retry usa a mesma frase; "hoje"/"amanhã" e os dias de atraso são calculados
   no momento do envio. O lembrete leva o botão "Abrir tarefa".
+- **Avisos com antecedência por tarefa:** `tasks.remind_before_minutes` guarda até 3
+  antecedências distintas (5 min a 7 dias antes do prazo), definidas ao criar ou editar a tarefa
+  (`remindBeforeMinutes` na API; ainda sem campo no painel). Cada uma gera um lembrete `before`
+  (`reminder_deliveries.offset_minutes`), enviado aos mesmos destinatários, independentemente das
+  preferências `remind_*` de cada pessoa. O horário segue o fuso e o silêncio da casa: se cair no
+  silêncio, vai para o limite mais próximo que ainda seja anterior ao prazo, senão para o fim do
+  silêncio anterior; nunca sai depois do prazo nem junto do lembrete do prazo. Valem as mesmas
+  regras de deduplicação, retry e criação (sem aviso anterior à criação da tarefa). Mudar o prazo
+  ou as antecedências, concluir ou cancelar cancela os avisos pendentes; os já enviados ficam. A
+  próxima ocorrência da série herda as antecedências, e "desfazer" as restaura. O texto reaproveita
+  o do aviso de 24 h.
 - **Ajustes da casa** (sem tela no painel por enquanto; altere por SQL): `quiet_start`,
   `quiet_end`, `overdue_reminder_time` e `overdue_reminder_days` (0 = todo dia, até 1 ano).
 

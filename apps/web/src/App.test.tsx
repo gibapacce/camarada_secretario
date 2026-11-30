@@ -27,6 +27,7 @@ function task(over: Partial<Task> = {}): Task {
     is_tutorial: false,
     module: 'home',
     owner_member_id: null,
+    remind_before_minutes: [],
     category: null,
     room: null,
     assigned_to_member_id: ME,
