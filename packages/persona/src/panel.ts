@@ -168,16 +168,58 @@ const FULL_SPICE: Partial<Record<PanelEvent, string>> = {
   photo_added: ' Arquivada no Arquivo Nacional, em segurança.',
 };
 
+/** Compromissos (Agenda) usam sempre o tom objetivo de secretário, sem tema nem tempero. */
+const APPOINTMENT_ACTION: Record<PanelEvent, string> = {
+  created: 'Compromisso criado: "{t}".',
+  updated: 'Compromisso atualizado: "{t}".',
+  completed: 'Compromisso concluído: "{t}".',
+  reopened: 'Compromisso reaberto: "{t}".',
+  cancelled: 'Compromisso cancelado: "{t}".',
+  undone: 'Ação desfeita em "{t}".',
+  photo_added: 'Foto anexada a "{t}".',
+  photo_removed: 'Foto removida de "{t}".',
+};
+
 /** Fato primeiro (título exato), tempero depois. */
 export function actionMessage(
   event: PanelEvent,
   title: string,
   intensity: PersonaIntensity,
+  module?: string,
 ): string {
+  if (module === 'personal') return APPOINTMENT_ACTION[event].replace('{t}', () => title);
   const level = isSensitive(title) ? 'off' : intensity;
   const template = level === 'off' ? NEUTRAL_ACTION[event] : THEMED_ACTION[event];
   const base = template.replace('{t}', () => title);
   return level === 'full' ? base + (FULL_SPICE[event] ?? '') : base;
+}
+
+const LIGHT_FLAVOR: Partial<Record<PanelEvent, string>> = {
+  created: '🚩 Missão registrada.',
+  completed: '✅ Vitória do proletariado.',
+  reopened: 'A luta continua.',
+};
+const FULL_FLAVOR: Partial<Record<PanelEvent, string>> = {
+  created: '🚩 Missão registrada. Que as patas do proletariado façam o seu trabalho. Miau!',
+  completed: '✅ Vitória do proletariado! A burguesia da pia treme. 🐱🚩',
+  reopened: 'A luta continua, camarada. 🐱',
+  cancelled: 'Missão cancelada.',
+  undone: 'Autocrítica aceita. 🐱',
+  photo_added: '📸 Arquivada no Arquivo Nacional, em segurança.',
+};
+
+/**
+ * Tempero depois do cartão (só tarefas da casa, nos modos leve e camarada). Compromissos e
+ * assuntos sensíveis (saúde, luto, dívidas) não recebem.
+ */
+export function actionFlavor(
+  event: PanelEvent,
+  title: string,
+  intensity: PersonaIntensity,
+  module?: string,
+): string | null {
+  if (module === 'personal' || intensity === 'off' || isSensitive(title)) return null;
+  return (intensity === 'full' ? FULL_FLAVOR : LIGHT_FLAVOR)[event] ?? null;
 }
 
 const ATTEMPT: Record<PanelEvent, { attempt: string; outcome: string }> = {
@@ -197,10 +239,32 @@ const ATTEMPT: Record<PanelEvent, { attempt: string; outcome: string }> = {
   },
 };
 
+const ATTEMPT_APPOINTMENT: Record<PanelEvent, { attempt: string; outcome: string }> = {
+  created: { attempt: 'criar o compromisso{t}', outcome: 'o compromisso{t} foi criado' },
+  updated: {
+    attempt: 'salvar as mudanças no compromisso{t}',
+    outcome: 'as mudanças no compromisso{t} foram salvas',
+  },
+  completed: { attempt: 'concluir o compromisso{t}', outcome: 'o compromisso{t} foi concluído' },
+  reopened: { attempt: 'reabrir o compromisso{t}', outcome: 'o compromisso{t} foi reaberto' },
+  cancelled: { attempt: 'cancelar o compromisso{t}', outcome: 'o compromisso{t} foi cancelado' },
+  undone: ATTEMPT.undone,
+  photo_added: {
+    attempt: 'anexar a foto ao compromisso{t}',
+    outcome: 'a foto foi anexada ao compromisso{t}',
+  },
+  photo_removed: {
+    attempt: 'remover a foto do compromisso{t}',
+    outcome: 'a foto foi removida do compromisso{t}',
+  },
+};
+
 export interface FailureOptions {
   /** O que se tentou fazer; sem ele o texto fica genérico. */
   event?: PanelEvent;
   title?: string;
+  /** `personal`: o texto fala em compromisso, não em tarefa. */
+  module?: string;
   /** Código de erro estável (ver `errorMessage`). */
   code?: string;
   /**
@@ -215,7 +279,8 @@ export interface FailureOptions {
 /** Falha sem dar a ação como feita: diz o que não deu certo e o próximo passo. */
 export function failureMessage(intensity: PersonaIntensity, o: FailureOptions = {}): string {
   const t = o.title ? ` "${o.title}"` : '';
-  const phrase = o.event ? ATTEMPT[o.event] : { attempt: 'fazer isso', outcome: 'deu certo' };
+  const table = o.module === 'personal' ? ATTEMPT_APPOINTMENT : ATTEMPT;
+  const phrase = o.event ? table[o.event] : { attempt: 'fazer isso', outcome: 'deu certo' };
   const fill = (s: string) => s.replace('{t}', () => t);
   let text: string;
   if (o.uncertain) {
@@ -237,7 +302,9 @@ export function failureMessage(intensity: PersonaIntensity, o: FailureOptions = 
       ? `Não consegui ${fill(phrase.attempt)}. ${errorMessage(o.code ?? '')} Nada foi alterado.`
       : `Não consegui ${fill(phrase.attempt)}. Nada foi alterado; pode tentar de novo.`;
   }
-  return intensity === 'full' && !(o.title && isSensitive(o.title)) ? `😿 ${text}` : text;
+  return intensity === 'full' && o.module !== 'personal' && !(o.title && isSensitive(o.title))
+    ? `😿 ${text}`
+    : text;
 }
 
 const ERROR_TEXT: Record<string, string> = {

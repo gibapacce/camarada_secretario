@@ -65,12 +65,43 @@ com a IA fora do ar. A IA só interpreta o que a pessoa escreveu; o backend vali
 2. Os textos de ação têm o título entre aspas (`"{t}"`); não remova.
 3. Rode `npm run check`. Os testes cobrem os textos usados nos fluxos principais.
 
+## Cartões: tarefa, compromisso e lembrete
+
+No bot (Telegram e conversa do painel), confirmações, detalhes e lembretes saem em um **cartão**
+com cabeçalho que diz o que é o item. O tema da persona vem em uma linha **depois** do cartão.
+
+```text
+┌──────────────────────
+│ 📋 TAREFA · criada
+├──────────────────────
+│ "Lavar a louça"
+│ 👤 Responsável: Pedro
+│ ⏰ Prazo: sex., 20/11, 20:00
+└──────────────────────
+🚩 Missão registrada. Que as patas do proletariado façam o seu trabalho. Miau!
+```
+
+- **Cabeçalhos:** `📋 TAREFA · criada`, `📅 COMPROMISSO · criado` (concordância correta),
+  `⏰ LEMBRETE · TAREFA`, `⏰ LEMBRETE · COMPROMISSO`, `⚠️ ATRASADA · TAREFA`,
+  `⚠️ ATRASADO · COMPROMISSO` e `... · detalhes`.
+- **Sem borda direita, de propósito:** o Telegram usa fonte proporcional e o texto vai sem
+  formatação (título é dado de usuário), então um quadro fechado ficaria torto. O cartão é só
+  cabeçalho, linha divisória e borda esquerda (`renderCard`, em
+  [card.ts](../packages/persona/src/card.ts)).
+- **Compromissos (Agenda):** tom sempre objetivo de secretário, sem tema, sem as palavras
+  "tarefa" e "missão", em qualquer intensidade. Os lembretes citam local e "levar/preparar".
+- **Tarefas da casa:** o tema entra só como a linha depois do cartão; assuntos sensíveis ficam
+  neutros.
+- **Painel (toasts):** continua em texto corrido (`MessageFormat.style` ausente), mas também fala
+  "compromisso" para itens da Agenda.
+
 ## Lembretes
 
-Os textos de lembrete ficam em [reminders.ts](../packages/persona/src/reminders.ts): um texto
-neutro por tipo (`off`), 2 variantes no modo leve e 5 no completo. A variante é escolhida pela
-chave do lembrete, então uma nova tentativa de envio repete a mesma frase. Título e prazo vêm
-exatos do banco; assuntos sensíveis ficam neutros; atraso é cobrado com leveza, sem zombar.
+Os textos de lembrete ficam em [reminders.ts](../packages/persona/src/reminders.ts): o cartão traz
+os fatos (título e prazo exatos do banco, antecedência, local) e o tempero é uma linha depois dele,
+com 2 variantes no modo leve e 5 no completo, por tipo. A variante é escolhida pela chave do
+lembrete, então uma nova tentativa de envio repete a mesma frase. Assuntos sensíveis ficam
+neutros; atraso é cobrado com leveza, sem zombar.
 
 ## Ainda por fazer
 

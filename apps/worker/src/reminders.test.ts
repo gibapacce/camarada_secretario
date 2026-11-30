@@ -55,17 +55,52 @@ beforeEach(async () => {
 
 const run = (local: string) => runReminders({ reminders, telegram, panelUrl: PANEL }, at(local));
 
+const CARD_TEXT = [
+  `┌${'─'.repeat(22)}`,
+  '│ ⏰ LEMBRETE · TAREFA',
+  `├${'─'.repeat(22)}`,
+  '│ "Levar o lixo"',
+  '│ 📅 Vence hoje às 15:00',
+  `└${'─'.repeat(22)}`,
+].join('\n');
+
 describe('runReminders', () => {
-  it('envia o lembrete com o texto da persona e o botão da tarefa, uma única vez', async () => {
+  it('envia o lembrete em cartão e o botão da tarefa, uma única vez', async () => {
     expect(await run('2026-11-20 15:00')).toEqual({ sent: 1, retry: 0, failed: 0 });
     expect(sent).toEqual([
       {
         chatId: 55,
-        text: 'Lembrete: "Levar o lixo" vence hoje às 15:00.',
+        text: CARD_TEXT,
         button: { text: 'Abrir tarefa', url: `${PANEL}/tarefas/${taskId}` },
       },
     ]);
     expect(await run('2026-11-20 15:05')).toEqual({ sent: 0, retry: 0, failed: 0 });
+  });
+
+  it('compromisso da Agenda: cartão próprio com local e levar/preparar, e botão para /agenda', async () => {
+    await pg.query(
+      `insert into tasks (household_id, title, due_at, created_at, module, owner_member_id,
+         location, preparation)
+       values ($1, 'Dentista', $2, $3, 'personal', $4, 'Clínica Sorriso', 'Carteirinha')`,
+      [f.householdId, at('2026-11-20 16:00').toISOString(), at('2026-11-01 08:00'), f.ownerId],
+    );
+    // O lembrete do lixo (15:00) ainda está na janela de 2 h e sai junto.
+    expect(await run('2026-11-20 16:00')).toEqual({ sent: 2, retry: 0, failed: 0 });
+    const message = must(sent.find((s) => s.text.includes('COMPROMISSO')));
+    expect(message.text).toBe(
+      [
+        `┌${'─'.repeat(22)}`,
+        '│ ⏰ LEMBRETE · COMPROMISSO',
+        `├${'─'.repeat(22)}`,
+        '│ "Dentista"',
+        '│ 📅 Hoje às 16:00',
+        '│ 📍 Local: Clínica Sorriso',
+        '│ 🎒 Levar/preparar: Carteirinha',
+        `└${'─'.repeat(22)}`,
+      ].join('\n'),
+    );
+    expect(message.button).toMatchObject({ text: 'Abrir compromisso' });
+    expect(message.button?.url).toMatch(new RegExp(`^${PANEL}/agenda/[0-9a-f-]{36}$`));
   });
 
   it('falha temporária tenta de novo depois, com o mesmo texto', async () => {
@@ -74,7 +109,7 @@ describe('runReminders', () => {
     failWith = null;
     expect((await run('2026-11-20 15:01')).sent).toBe(0);
     expect(await run('2026-11-20 15:02')).toEqual({ sent: 1, retry: 0, failed: 0 });
-    expect(sent[0]?.text).toBe('Lembrete: "Levar o lixo" vence hoje às 15:00.');
+    expect(sent[0]?.text).toBe(CARD_TEXT);
   });
 
   it('bot bloqueado (403) é falha definitiva', async () => {

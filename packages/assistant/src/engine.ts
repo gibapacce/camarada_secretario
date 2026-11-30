@@ -29,13 +29,13 @@ import { z } from 'zod';
 import { intentSchema, type Intent, type IntentOf, type TaskRef } from './intents.ts';
 import type { ChatModel } from './model.ts';
 import {
+  detailsCard,
   formatOf,
   helpReply,
   listReply,
   modeReply,
   moduleQuestion,
   outOfScopeReply,
-  taskFacts,
   taskLine,
   unknownReply,
   type ReplyContext,
@@ -126,7 +126,9 @@ interface Turn {
   tutorialTask?: boolean;
   tip?: TipKey;
   /** Gravação em andamento: se falhar sem resposta, o resultado é incerto. */
-  attempt?: { event: PanelEvent | null; title?: string } | undefined;
+  attempt?: { event: PanelEvent | null; title?: string; module?: string } | undefined;
+  /** Módulo do item em que se está agindo; entra no texto de falha ("compromisso", não "tarefa"). */
+  subject?: string | undefined;
 }
 
 const MAX_TEXT = 1000;
@@ -224,6 +226,7 @@ export function createAssistant(deps: AssistantDeps) {
     return failureMessage(turn.rc.intensity, {
       ...(a?.event && { event: a.event }),
       ...(a?.title && { title: a.title }),
+      ...(a?.module && { module: a.module }),
       code,
       uncertain,
       channel: 'chat',
@@ -237,7 +240,11 @@ export function createAssistant(deps: AssistantDeps) {
     title: string | undefined,
     fn: () => Promise<T>,
   ): Promise<T> {
-    turn.attempt = { event, ...(title !== undefined && { title }) };
+    turn.attempt = {
+      event,
+      ...(title !== undefined && { title }),
+      ...(turn.subject && { module: turn.subject }),
+    };
     const r = await fn();
     turn.attempt = undefined;
     return r;
@@ -458,6 +465,7 @@ export function createAssistant(deps: AssistantDeps) {
       return moduleQuestion(turn.rc, intent.title, options);
     }
     const personal = intent.module === 'personal';
+    turn.subject = intent.module;
     const due = dueAt(turn, intent.date, intent.time);
     const assignee = personal ? null : assigneeId(turn, intent.assignee);
     const remind = due && intent.remindBefore?.length ? intent.remindBefore : undefined;
@@ -480,6 +488,7 @@ export function createAssistant(deps: AssistantDeps) {
       return failureMessage(turn.rc.intensity, {
         event: 'created',
         title: intent.title,
+        ...(intent.module && { module: intent.module }),
         code: r.error,
       });
     }
@@ -736,6 +745,7 @@ export function createAssistant(deps: AssistantDeps) {
     confirmed = false,
   ): Promise<string> {
     const guided = turn.member.member.guidance_mode === 'guided';
+    turn.subject = task.module;
     if (
       guided &&
       !confirmed &&
@@ -774,14 +784,15 @@ export function createAssistant(deps: AssistantDeps) {
         );
       case 'details': {
         turn.next = { list: [task.id] };
-        const lines = [taskLine(turn.rc, task), taskFacts(turn.rc, task)];
-        if (task.description) lines.push(`📝 ${task.description}`);
-        if (task.completed_at) {
-          lines.push(
-            `✅ Concluída por ${turn.rc.names.get(task.completed_by_member_id ?? '') ?? '?'} em ${formatDateTime(task.completed_at, turn.rc.tz)}`,
-          );
-        }
-        return lines.join('\n');
+        return detailsCard(
+          turn.rc,
+          task,
+          task.completed_at
+            ? [
+                `✅ ${task.module === 'personal' ? 'Concluído' : 'Concluída'} por ${turn.rc.names.get(task.completed_by_member_id ?? '') ?? '?'} em ${formatDateTime(task.completed_at, turn.rc.tz)}`,
+              ]
+            : [],
+        );
       }
       case 'update': {
         const changes: Record<string, unknown> = {};
@@ -810,9 +821,11 @@ export function createAssistant(deps: AssistantDeps) {
     if (!r.ok) {
       if (event === 'undone') return errorMessage(r.error);
       const title = r.task?.title ?? before?.title;
+      const module = r.task?.module ?? before?.module;
       return failureMessage(turn.rc.intensity, {
         event,
         ...(title && { title }),
+        ...(module && { module }),
         code: r.error,
       });
     }
