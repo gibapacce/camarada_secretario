@@ -56,6 +56,19 @@ export function detailsCard(ctx: ReplyContext, t: Task, extra: string[] = []): s
   ]);
 }
 
+/** Próxima pendência em cartão: "📋 TAREFA · próxima" ou "📅 COMPROMISSO · próximo". */
+export function nextCard(ctx: ReplyContext, t: Task): string {
+  const personal = t.module === 'personal';
+  return renderCard(
+    cardHeader(personal ? 'appointment' : 'task', personal ? 'próximo' : 'próxima'),
+    [
+      `"${t.title}"`,
+      ...factLines(t, formatOf(ctx)),
+      ...(t.is_overdue ? [`⚠️ ${personal ? 'Atrasado' : 'Atrasada'}`] : []),
+    ],
+  );
+}
+
 export function taskFacts(ctx: ReplyContext, t: Task): string {
   return factLines(t, formatOf(ctx)).join('\n');
 }

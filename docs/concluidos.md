@@ -7,6 +7,13 @@ Registro do que já foi entregue, do mais novo para o mais antigo. O que ainda f
 branch (ou PR) e uma ou duas linhas do que mudou, mais links. O detalhe longo mora em
 [architecture.md](architecture.md), [persona.md](persona.md) e [telegram.md](telegram.md), não aqui.
 
+## 30/11/2026 — Próxima pendência em cartão nas listas "tarefas" e "agenda"
+
+No bot, "tarefas" (e `/pendentes`, "lista"...) abre com o cartão **📋 TAREFA · próxima** (só da
+casa) e "agenda" com **📅 COMPROMISSO · próximo** (só da pessoa); a lista numerada continua logo
+abaixo, então "feito 1" segue valendo. ([engine](../packages/assistant/src/engine.ts),
+[respostas](../packages/assistant/src/replies.ts))
+
 ## 30/11/2026 — Épico: Módulos Casa e Secretário pessoal
 
 A **Casa** (tarefas domésticas, compartilhadas) e o **Secretário pessoal** (compromissos e
