@@ -23,7 +23,7 @@ const AGENDA_SUFFIX_RE = /\s*\b(?:na|pra|para|a)\s+minha\s+agenda\b/;
 
 // Assuntos que costumam ser compromissos pessoais: sem dizer o módulo, o bot pergunta.
 const APPOINTMENT_RE =
-  /\b(?:consultas?|dentista|medic[oa]s?|exames?|reuniao|reunioes|entrevista|voo|aniversario|cabeleireir[oa]|barbeiro|psicolog[oa]|terapia|fisioterapia|dermatologista|oculista|vacina|retorno|cirurgia|casamento|batizado|formatura)\b/;
+  /\b(?:consultas?|dentista|medic[oa]s?|exames?|reuniao|reunioes|entrevista|voo|aniversario|cabeleireir[oa]|barbeiro|psicolog[oa]|terapia|fisioterapia|dermatologista|oculista|vacina|retorno|cirurgia|casamento|batizado|formatura|aulas?|curso|academia|pilates|danca|show|palestra|workshop|jantar|almoco|festa|missa|culto)\b/;
 
 export function looksLikeAppointment(title: string): boolean {
   return APPOINTMENT_RE.test(fold(title));

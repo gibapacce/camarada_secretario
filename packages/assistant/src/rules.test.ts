@@ -193,6 +193,10 @@ describe('parseRules', () => {
         ask: true,
       });
       // Com responsável, é claramente tarefa da casa.
+      expect(parseRules('tenho que ir na aula de dança sexta às 20h30', ctx)).toMatchObject({
+        title: 'Ir na aula de dança',
+        ask: true,
+      });
       expect(parseRules('anota: levar o carro pra Deise na consulta', ctx)).not.toHaveProperty(
         'ask',
       );
