@@ -77,6 +77,25 @@ novas para continuar compatível com o Supabase.
 - Índice único `(regra, prazo)` e bloqueio da regra garantem que retries não dupliquem ocorrências.
 - Cancelar com `stop_recurrence` encerra a série.
 
+### Módulos Casa e Pessoal
+
+- `tasks.module` é `home` (tarefa da casa, comportamento original) ou `personal` (item privado
+  de uma pessoa, com `owner_member_id`). Tarefas existentes viraram `home` na migração.
+- Itens pessoais têm ainda `location` (local) e `preparation` ("levar/preparar"); as observações
+  usam `description`. Itens da casa recusam esses campos (`invalid_input`, e check no banco).
+- Itens pessoais nunca têm responsável nem são de treino (checks no banco). A recorrência herda
+  módulo e dono.
+- O isolamento é feito nas funções SQL, já que a RLS nega tudo e o Worker usa a service role:
+  criar, concluir, reabrir, cancelar, editar e anexar/remover fotos de um item pessoal de outra
+  pessoa devolvem `task_not_found` (`photo_not_found` para fotos), sem revelar que o item existe.
+- `list_tasks` devolve só `home` por padrão (resumos e contadores da casa não incluem itens
+  pessoais). `p_module = 'personal'` exige `p_viewer_member_id` e lista só os itens dele.
+  `get_task` oculta itens pessoais sem `p_viewer_member_id` igual ao dono.
+- Lembretes de item pessoal vão só ao dono; o job traz `task.module` e `shared` só vale para
+  tarefa coletiva da casa.
+- O "desfazer" continua sendo por pessoa; como só o dono age no item pessoal, ele nunca desfaz
+  ações de outra pessoa.
+
 ### Desfazer
 
 - Reverte a última ação da própria pessoa (criar, editar, concluir, reabrir, cancelar) em até
@@ -115,7 +134,9 @@ do Supabase; o navegador nunca a recebe.
 - **Rotas:** `GET /api/health` (pública), `GET /api/me`, `PATCH /api/me/preferences`,
   `GET|POST /api/tasks`, `GET|PATCH /api/tasks/:id`, `POST /api/tasks/:id/(complete|reopen|cancel)`,
   `POST /api/undo`, `POST /api/tasks/:id/photos` (multipart: `file`, `caption`) e
-  `DELETE /api/photos/:id`.
+  `DELETE /api/photos/:id`. `GET /api/tasks?module=personal` lista só os itens pessoais de quem
+  está logado (sem o parâmetro, só a casa); `POST` aceita `module: "personal"` e
+  `remindBeforeMinutes`, e `PATCH` aceita `remindBeforeMinutes`.
 - **Respostas:** sempre JSON `{ok, ...}` com `cache-control: no-store`. 401 token inválido,
   403 não é membro, 404 tarefa de outra casa ou inexistente, 409 conflito de negócio,
   413/415 corpo inválido (limite de 16 KB), 503 banco ou chaves de autenticação indisponíveis.
@@ -128,7 +149,11 @@ do Supabase; o navegador nunca a recebe.
   publicável. Todo dado passa pela API do Worker.
 - **Páginas:** resumo (`/`), lista com filtros (`/tarefas`), nova tarefa (`/tarefas/nova`),
   detalhes com ações e histórico (`/tarefas/:id`), calendário semanal/mensal (`/calendario`) e
-  preferências (`/preferencias`). Roteamento próprio (History API), sem biblioteca.
+  preferências (`/preferencias`). A **Agenda** (módulo pessoal) tem lista por dia (`/agenda`),
+  novo compromisso (`/agenda/nova`) e os mesmos detalhes (`/agenda/:id`); só o dono vê os itens, e
+  o formulário não mostra responsável, esforço, categoria nem cômodo. Resumo e calendário seguem
+  só com a casa. O formulário de ambos os módulos tem "Avisar antes do prazo" (até 3
+  antecedências). Roteamento próprio (History API), sem biblioteca.
 - **Fuso:** datas exibidas e digitadas no fuso da casa (`households.timezone`), convertidas para
   UTC antes de enviar. Prazo sem hora vira 23:59 do dia; sem data, a tarefa fica sem prazo.
 - **Ações:** cada clique gera um `Idempotency-Key` novo; os botões ficam desabilitados durante a
@@ -206,6 +231,17 @@ do Supabase; o navegador nunca a recebe.
 - **Texto:** `reminderMessage` (`packages/persona/src/reminders.ts`) escolhe a variante pela chave
   (FNV-1a), então um retry usa a mesma frase; "hoje"/"amanhã" e os dias de atraso são calculados
   no momento do envio. O lembrete leva o botão "Abrir tarefa".
+- **Avisos com antecedência por tarefa:** `tasks.remind_before_minutes` guarda até 3
+  antecedências distintas (5 min a 7 dias antes do prazo), definidas ao criar ou editar a tarefa
+  (`remindBeforeMinutes` na API e no formulário do painel; ainda não pelo bot). Cada uma gera um lembrete `before`
+  (`reminder_deliveries.offset_minutes`), enviado aos mesmos destinatários, independentemente das
+  preferências `remind_*` de cada pessoa. O horário segue o fuso e o silêncio da casa: se cair no
+  silêncio, vai para o limite mais próximo que ainda seja anterior ao prazo, senão para o fim do
+  silêncio anterior; nunca sai depois do prazo nem junto do lembrete do prazo. Valem as mesmas
+  regras de deduplicação, retry e criação (sem aviso anterior à criação da tarefa). Mudar o prazo
+  ou as antecedências, concluir ou cancelar cancela os avisos pendentes; os já enviados ficam. A
+  próxima ocorrência da série herda as antecedências, e "desfazer" as restaura. O texto reaproveita
+  o do aviso de 24 h.
 - **Ajustes da casa** (sem tela no painel por enquanto; altere por SQL): `quiet_start`,
   `quiet_end`, `overdue_reminder_time` e `overdue_reminder_days` (0 = todo dia, até 1 ano).
 

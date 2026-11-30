@@ -1,5 +1,6 @@
 import type { Task } from '../lib/api.ts';
 import { useApp } from '../lib/app-context.ts';
+import { basePath } from '../lib/modules.ts';
 import { Link } from '../lib/router.tsx';
 import { formatDateTime } from '@camarada/shared';
 
@@ -57,11 +58,11 @@ function TaskRow({ task }: { task: Task }) {
   return (
     <li className={`task-row${task.is_overdue ? ' is-overdue' : ''}${open ? '' : ' is-closed'}`}>
       <div className="task-main">
-        <Link to={`/tarefas/${task.id}`} className="task-title">
+        <Link to={`${basePath(task.module)}/${task.id}`} className="task-title">
           {task.title}
         </Link>
         <div className="task-meta">
-          <span>{memberName(task.assigned_to_member_id)}</span>
+          {task.module === 'home' && <span>{memberName(task.assigned_to_member_id)}</span>}
           {task.due_at && <span>Prazo: {formatDateTime(task.due_at, tz)}</span>}
           <TaskBadges task={task} />
         </div>

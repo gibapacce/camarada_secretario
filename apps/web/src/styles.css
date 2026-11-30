@@ -327,6 +327,12 @@ fieldset {
   min-height: auto;
 }
 
+.agenda-day {
+  margin: 1.25rem 0 0.5rem;
+  font-size: 1.05rem;
+  text-transform: capitalize;
+}
+
 /* Resumo */
 .counters {
   display: grid;

@@ -111,6 +111,24 @@ describe('resultMessage', () => {
     ).toContain('✏️ Novo nome (antes: "Louça").');
   });
 
+  it('descreve local, levar/preparar e avisos alterados em compromissos', () => {
+    const r = {
+      event: 'task_updated',
+      task: base,
+      changes: {
+        location: 'Clínica Sorriso',
+        preparation: null,
+        remind_before_minutes: [60, 1440],
+      },
+    };
+    expect(resultMessage('updated', r, 'off', fmt)).toBe(
+      'Tarefa atualizada: "Lavar a louça".\n📍 Local: Clínica Sorriso.\n🎒 Levar/preparar removido.\n🔔 Avisos: 1 h antes, 1 dia antes.',
+    );
+    expect(
+      resultMessage('updated', { ...r, changes: { remind_before_minutes: [] } }, 'off', fmt),
+    ).toContain('🔔 Sem avisos antes do prazo.');
+  });
+
   it('não finge mudança quando nada mudou', () => {
     expect(resultMessage('updated', { event: 'task_unchanged', task: base }, 'full', fmt)).toBe(
       'Nada mudou em "Lavar a louça": os dados já estavam assim.',

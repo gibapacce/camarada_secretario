@@ -4,6 +4,7 @@ import { TaskBadges, priorityLabel, STATUS_LABEL } from '../components/TaskList.
 import { TaskForm } from '../components/TaskForm.tsx';
 import { errorText, type TaskEvent } from '../lib/api.ts';
 import { useApp, useLoad } from '../lib/app-context.ts';
+import { basePath, formatOffset } from '../lib/modules.ts';
 import { Link } from '../lib/router.tsx';
 import { formatDateTime } from '@camarada/shared';
 
@@ -25,6 +26,9 @@ const FIELD_LABEL: Record<string, string> = {
   effort: 'esforço',
   category: 'categoria',
   room: 'cômodo',
+  location: 'local',
+  preparation: 'levar/preparar',
+  remind_before_minutes: 'avisos',
   status: 'situação',
 };
 
@@ -51,6 +55,7 @@ export function TaskDetailsPage({ id }: { id: string }) {
   }
 
   const task = data.task;
+  const personal = task.module === 'personal';
   const open = task.status === 'pending' || task.status === 'in_progress';
   const act = (
     action: 'complete' | 'reopen' | 'cancel',
@@ -89,20 +94,53 @@ export function TaskDetailsPage({ id }: { id: string }) {
   return (
     <section aria-labelledby="task-title" className="task-details">
       <p>
-        <Link to="/tarefas">← {text.tasksTitle}</Link>
+        <Link to={basePath(task.module)}>← {personal ? text.agendaTitle : text.tasksTitle}</Link>
       </p>
       <h1 id="task-title">{task.title}</h1>
       <p className="task-meta">
         <TaskBadges task={task} />
       </p>
-      {task.description && <p className="description">{task.description}</p>}
+      {task.description && (
+        <p className="description">
+          {personal && <strong>Observações: </strong>}
+          {task.description}
+        </p>
+      )}
       <dl className="details-grid">
         <dt>Situação</dt>
         <dd>{STATUS_LABEL[task.status]}</dd>
-        <dt>Responsável</dt>
-        <dd>{memberName(task.assigned_to_member_id)}</dd>
+        {!personal && (
+          <>
+            <dt>Responsável</dt>
+            <dd>{memberName(task.assigned_to_member_id)}</dd>
+          </>
+        )}
         <dt>Prazo</dt>
         <dd>{task.due_at ? formatDateTime(task.due_at, tz) : 'Sem prazo'}</dd>
+        {task.location && (
+          <>
+            <dt>Local</dt>
+            <dd>{task.location}</dd>
+          </>
+        )}
+        {task.preparation && (
+          <>
+            <dt>Levar / preparar</dt>
+            <dd>{task.preparation}</dd>
+          </>
+        )}
+        {task.remind_before_minutes.length > 0 && (
+          <>
+            <dt>Avisos</dt>
+            <dd>
+              {task.remind_before_minutes
+                .slice()
+                .sort((a, b) => a - b)
+                .map((m) => `${formatOffset(m)} antes`)
+                .join(', ')}
+            </dd>
+          </>
+        )}
         <dt>Prioridade</dt>
         <dd>{priorityLabel(task.priority)}</dd>
         {task.effort && (

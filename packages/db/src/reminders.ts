@@ -1,8 +1,9 @@
 import { z } from 'zod';
 import { DomainError, type DbClient } from './client.ts';
 import type { PersonaIntensity } from './members.ts';
+import type { TaskModule } from './tasks.ts';
 
-export type ReminderType = 'before_24h' | 'due' | 'overdue';
+export type ReminderType = 'before_24h' | 'before' | 'due' | 'overdue';
 export type ReminderOutcome = 'sent' | 'retry' | 'failed';
 
 /** Lembrete reservado para envio. A chave define a variante de texto (retry = mesmo texto). */
@@ -14,10 +15,12 @@ export interface ReminderJob {
   scheduled_for: string;
   /** Momento desta tentativa de envio; "hoje"/"amanhã" no texto são relativos a ele. */
   attempted_at: string;
+  /** Antecedência do aviso (só no tipo `before`). */
+  offset_minutes: number | null;
   chat_id: number;
   intensity: PersonaIntensity;
   timezone: string;
-  task: { id: string; title: string; due_at: string; shared: boolean };
+  task: { id: string; title: string; due_at: string; module: TaskModule; shared: boolean };
 }
 
 const claimSchema = z.object({

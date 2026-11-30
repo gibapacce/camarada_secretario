@@ -26,6 +26,14 @@ describe('reminderMessage', () => {
     ).toBe('Lembrete: "Lavar a louça" (compartilhada) vence amanhã às 15:00.');
   });
 
+  it('aviso com antecedência usa o texto de "vence" com o prazo exato', () => {
+    expect(reminderMessage({ ...base, type: 'before', sentAt: '2026-11-20T17:00:00.000Z' })).toBe(
+      'Lembrete: "Lavar a louça" vence hoje às 15:00.',
+    );
+    const full = { ...base, type: 'before' as const, intensity: 'full' as const };
+    expect(reminderMessage(full)).toContain('"Lavar a louça" vence hoje às 15:00');
+  });
+
   it('tarefa só com data (23:59) não mostra a hora', () => {
     expect(
       reminderMessage({

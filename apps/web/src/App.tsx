@@ -19,6 +19,7 @@ import {
 import type { AuthPort } from './lib/auth.ts';
 import { Link, usePath } from './lib/router.tsx';
 import { CalendarPage } from './pages/CalendarPage.tsx';
+import { AgendaPage } from './pages/AgendaPage.tsx';
 import { ChatPage } from './pages/ChatPage.tsx';
 import { GetStartedPage } from './pages/GetStartedPage.tsx';
 import { NewTaskPage } from './pages/NewTaskPage.tsx';
@@ -300,6 +301,7 @@ function Nav() {
   const items = [
     { to: '/', label: text.nav.summary, active: path === '/' },
     { to: '/tarefas', label: text.nav.tasks, active: path.startsWith('/tarefas') },
+    { to: '/agenda', label: text.nav.agenda, active: path.startsWith('/agenda') },
     { to: '/calendario', label: text.nav.calendar, active: path.startsWith('/calendario') },
     { to: '/conversar', label: text.nav.chat, active: path.startsWith('/conversar') },
     {
@@ -329,8 +331,10 @@ function Routes() {
   if (path === '/') return <SummaryPage />;
   if (path === '/tarefas') return <TasksPage />;
   if (path === '/tarefas/nova') return <NewTaskPage />;
-  const task = /^\/tarefas\/([0-9a-f-]{36})$/i.exec(path);
+  const task = /^\/(?:tarefas|agenda)\/([0-9a-f-]{36})$/i.exec(path);
   if (task?.[1]) return <TaskDetailsPage key={task[1]} id={task[1]} />;
+  if (path === '/agenda') return <AgendaPage />;
+  if (path === '/agenda/nova') return <NewTaskPage module="personal" />;
   if (path === '/calendario') return <CalendarPage />;
   if (path === '/conversar') return <ChatPage />;
   if (path === '/primeiros-passos') return <GetStartedPage />;

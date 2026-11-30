@@ -62,8 +62,17 @@ const CHANGE_ORDER = [
   'effort',
   'category',
   'room',
+  'location',
+  'preparation',
+  'remind_before_minutes',
   'description',
 ] as const;
+
+function offsetLabel(minutes: number): string {
+  if (minutes % 1440 === 0) return minutes === 1440 ? '1 dia' : `${minutes / 1440} dias`;
+  if (minutes % 60 === 0) return `${minutes / 60} h`;
+  return `${minutes} min`;
+}
 
 /** Uma linha por campo alterado, com o valor novo (as chaves são as colunas do banco). */
 export function changeLines(
@@ -107,6 +116,19 @@ export function changeLines(
         break;
       case 'room':
         lines.push(set ? `🏠 Cômodo: ${String(value)}.` : '🏠 Cômodo removido.');
+        break;
+      case 'location':
+        lines.push(set ? `📍 Local: ${String(value)}.` : '📍 Local removido.');
+        break;
+      case 'preparation':
+        lines.push(set ? '🎒 Levar/preparar atualizado.' : '🎒 Levar/preparar removido.');
+        break;
+      case 'remind_before_minutes':
+        lines.push(
+          Array.isArray(value) && value.length > 0
+            ? `🔔 Avisos: ${value.map((m) => `${offsetLabel(Number(m))} antes`).join(', ')}.`
+            : '🔔 Sem avisos antes do prazo.',
+        );
         break;
       case 'description':
         lines.push(set ? '📝 Descrição atualizada.' : '📝 Descrição removida.');

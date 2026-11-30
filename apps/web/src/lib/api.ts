@@ -40,6 +40,8 @@ export interface ListParams {
   from?: string;
   to?: string;
   limit?: number;
+  /** `personal` lista só os itens privados de quem está logado; sem valor, a casa. */
+  module?: Task['module'];
 }
 
 export interface RecurrenceInput {
@@ -59,6 +61,10 @@ export interface CreateTaskInput {
   category?: string;
   room?: string;
   recurrence?: RecurrenceInput;
+  remindBeforeMinutes?: number[];
+  module?: Task['module'];
+  location?: string;
+  preparation?: string;
 }
 
 export interface TaskChanges {
@@ -70,6 +76,9 @@ export interface TaskChanges {
   effort?: number | null;
   category?: string | null;
   room?: string | null;
+  remindBeforeMinutes?: number[];
+  location?: string | null;
+  preparation?: string | null;
 }
 
 export type TaskAction = 'complete' | 'reopen' | 'cancel';
@@ -160,6 +169,7 @@ export function createApi(
       if (p.from) q.set('from', p.from);
       if (p.to) q.set('to', p.to);
       if (p.limit) q.set('limit', String(p.limit));
+      if (p.module === 'personal') q.set('module', 'personal');
       return request('GET', `/api/tasks?${q.toString()}`);
     },
     getTask: (id) => request('GET', `/api/tasks/${enc(id)}`),

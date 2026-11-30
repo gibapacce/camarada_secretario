@@ -4,6 +4,8 @@ import type { TaskPhoto } from './photos.ts';
 
 export type TaskStatus = 'pending' | 'in_progress' | 'completed' | 'cancelled';
 export type TaskPriority = 'low' | 'normal' | 'high';
+/** `home`: tarefa da casa; `personal`: item privado do dono (`owner_member_id`). */
+export type TaskModule = 'home' | 'personal';
 
 export interface Task {
   id: string;
@@ -14,11 +16,16 @@ export interface Task {
   priority: TaskPriority;
   effort: number | null;
   is_tutorial: boolean;
+  module: TaskModule;
+  owner_member_id: string | null;
   category: string | null;
   room: string | null;
+  location: string | null;
+  preparation: string | null;
   assigned_to_member_id: string | null;
   created_by_member_id: string | null;
   due_at: string | null;
+  remind_before_minutes: number[];
   recurrence_rule_id: string | null;
   completed_by_member_id: string | null;
   completed_at: string | null;
@@ -77,6 +84,12 @@ const idempotencyKey = z
 
 const actorScope = { householdId: id, actorMemberId: id, idempotencyKey };
 
+/** Até 3 antecedências distintas, de 5 minutos a 7 dias antes do prazo. */
+export const remindBefore = z
+  .array(z.number().int().min(5).max(10080))
+  .max(3)
+  .refine((a) => new Set(a).size === a.length, 'antecedências repetidas');
+
 export const recurrenceSchema = z
   .object({
     frequency: z.enum(['daily', 'weekly', 'monthly']),
@@ -100,10 +113,18 @@ export const createTaskSchema = z
     effort: z.number().int().min(1).max(3).optional(),
     category: optionalText(40),
     room: optionalText(40),
+    location: optionalText(200),
+    preparation: optionalText(500),
     isTutorial: z.boolean().optional(),
     recurrence: recurrenceSchema.optional(),
+    module: z.enum(['home', 'personal']).optional(),
+    remindBeforeMinutes: remindBefore.optional(),
   })
-  .refine((t) => !(t.dueAt && t.recurrence), 'use dueAt ou recurrence, não ambos');
+  .refine((t) => !(t.dueAt && t.recurrence), 'use dueAt ou recurrence, não ambos')
+  .refine(
+    (t) => t.module !== 'personal' || (!t.assignedToMemberId && !t.isTutorial),
+    'item pessoal não tem responsável nem é de treino',
+  );
 
 const taskActionSchema = z.object({ ...actorScope, taskId: id });
 
@@ -120,6 +141,9 @@ export const updateTaskSchema = z.object({
       effort: z.number().int().min(1).max(3).nullable(),
       category: nullableText(40),
       room: nullableText(40),
+      location: nullableText(200),
+      preparation: nullableText(500),
+      remindBeforeMinutes: remindBefore,
     })
     .partial()
     .strict(),
@@ -128,16 +152,23 @@ export const updateTaskSchema = z.object({
 export const TASK_VIEWS = ['open', 'overdue', 'due', 'completed', 'all'] as const;
 export type TaskView = (typeof TASK_VIEWS)[number];
 
-export const listTasksSchema = z.object({
-  householdId: id,
-  view: z.enum(TASK_VIEWS).default('open'),
-  assignedToMemberId: id.optional(),
-  onlyShared: z.boolean().optional(),
-  from: isoDateTime.optional(),
-  to: isoDateTime.optional(),
-  includeTutorial: z.boolean().optional(),
-  limit: z.number().int().min(1).max(200).optional(),
-});
+export const listTasksSchema = z
+  .object({
+    householdId: id,
+    view: z.enum(TASK_VIEWS).default('open'),
+    assignedToMemberId: id.optional(),
+    onlyShared: z.boolean().optional(),
+    from: isoDateTime.optional(),
+    to: isoDateTime.optional(),
+    includeTutorial: z.boolean().optional(),
+    limit: z.number().int().min(1).max(200).optional(),
+    module: z.enum(['home', 'personal']).optional(),
+    viewerMemberId: id.optional(),
+  })
+  .refine(
+    (t) => t.module !== 'personal' || t.viewerMemberId,
+    'módulo pessoal exige viewerMemberId',
+  );
 
 function parse<T extends z.ZodType>(schema: T, input: unknown): z.output<T> {
   const result = schema.safeParse(input);
@@ -156,6 +187,9 @@ const CHANGE_COLUMNS = {
   effort: 'effort',
   category: 'category',
   room: 'room',
+  location: 'location',
+  preparation: 'preparation',
+  remindBeforeMinutes: 'remind_before_minutes',
 } as const;
 
 /** Serviço de tarefas: valida a entrada e delega às funções transacionais do banco. */
@@ -187,6 +221,10 @@ export function createTaskService(db: DbClient) {
           starts_on: t.recurrence.startsOn,
         },
         p_idempotency_key: t.idempotencyKey,
+        p_module: t.module,
+        p_remind_before_minutes: t.remindBeforeMinutes,
+        p_location: t.location,
+        p_preparation: t.preparation,
       });
     },
 
@@ -244,12 +282,26 @@ export function createTaskService(db: DbClient) {
         p_to: t.to,
         p_include_tutorial: t.includeTutorial,
         p_limit: t.limit,
+        p_module: t.module,
+        p_viewer_member_id: t.viewerMemberId,
       });
     },
 
-    async getTask(input: { householdId: string; taskId: string }): Promise<TaskDetailsResult> {
-      const t = parse(z.object({ householdId: id, taskId: id }), input);
-      return call('get_task', { p_household_id: t.householdId, p_task_id: t.taskId });
+    /** Itens pessoais só aparecem quando `viewerMemberId` é o dono. */
+    async getTask(input: {
+      householdId: string;
+      taskId: string;
+      viewerMemberId?: string;
+    }): Promise<TaskDetailsResult> {
+      const t = parse(
+        z.object({ householdId: id, taskId: id, viewerMemberId: id.optional() }),
+        input,
+      );
+      return call('get_task', {
+        p_household_id: t.householdId,
+        p_task_id: t.taskId,
+        p_viewer_member_id: t.viewerMemberId,
+      });
     },
   };
 }
