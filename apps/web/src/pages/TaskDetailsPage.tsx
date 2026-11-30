@@ -33,8 +33,19 @@ const FIELD_LABEL: Record<string, string> = {
 };
 
 export function TaskDetailsPage({ id }: { id: string }) {
+  return <TaskDetails id={id} />;
+}
+
+/**
+ * Detalhes de um item com todas as ações. Na página ocupa a tela; no modal do calendário
+ * (`onClose` informado) usa títulos de nível 2 e fecha depois de cancelar.
+ */
+export function TaskDetails({ id, onClose }: { id: string; onClose?: () => void }) {
   const { api, tz, text, memberName, runAction, version, pending } = useApp();
   const [editing, setEditing] = useState(false);
+  const modal = onClose !== undefined;
+  const Heading = modal ? 'h2' : 'h1';
+  const Sub = modal ? 'h3' : 'h2';
 
   const load = useCallback(() => {
     void version;
@@ -46,7 +57,13 @@ export function TaskDetailsPage({ id }: { id: string }) {
     return (
       <section>
         <p role="alert">{errorText(error)}</p>
-        <Link to="/tarefas">Voltar para a lista</Link>
+        {modal ? (
+          <button type="button" className="btn" onClick={onClose}>
+            Fechar
+          </button>
+        ) : (
+          <Link to="/tarefas">Voltar para a lista</Link>
+        )}
       </section>
     );
   }
@@ -65,12 +82,13 @@ export function TaskDetailsPage({ id }: { id: string }) {
     runAction((key) => api.taskAction(task.id, action, key, stop), event, {
       undoable: true,
       title: task.title,
+      ...(modal && action === 'cancel' && { onDone: (r) => r.ok && onClose() }),
     });
 
   if (editing) {
     return (
       <section aria-labelledby="edit-title">
-        <h1 id="edit-title">Editar: {task.title}</h1>
+        <Heading id="edit-title">Editar: {task.title}</Heading>
         <TaskForm
           task={task}
           onCancel={() => setEditing(false)}
@@ -93,10 +111,12 @@ export function TaskDetailsPage({ id }: { id: string }) {
 
   return (
     <section aria-labelledby="task-title" className="task-details">
-      <p>
-        <Link to={basePath(task.module)}>← {personal ? text.agendaTitle : text.tasksTitle}</Link>
-      </p>
-      <h1 id="task-title">{task.title}</h1>
+      {!modal && (
+        <p>
+          <Link to={basePath(task.module)}>← {personal ? text.agendaTitle : text.tasksTitle}</Link>
+        </p>
+      )}
+      <Heading id="task-title">{task.title}</Heading>
       <p className="task-meta">
         <TaskBadges task={task} />
       </p>
@@ -220,10 +240,10 @@ export function TaskDetailsPage({ id }: { id: string }) {
         )}
       </div>
 
-      <h2>{text.photosTitle}</h2>
+      <Sub>{text.photosTitle}</Sub>
       <PhotoSection taskId={task.id} photos={data.photos ?? []} />
 
-      <h2>{text.historyTitle}</h2>
+      <Sub>{text.historyTitle}</Sub>
       <ol className="history">
         {(data.events ?? [])
           .slice()

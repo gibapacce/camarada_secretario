@@ -775,6 +775,45 @@ fieldset {
   border-top: 0;
 }
 
+/* Modal (detalhes no calendário) */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 2rem 1rem;
+  overflow-y: auto;
+  background: rgb(43 26 18 / 55%);
+}
+
+.modal {
+  position: relative;
+  width: min(640px, 100%);
+  padding: 1.25rem 1rem 1rem;
+  background: var(--cream);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 32px rgb(0 0 0 / 30%);
+}
+
+.modal:focus {
+  outline: none;
+}
+
+.modal-close {
+  position: absolute;
+  top: 0.25rem;
+  right: 0.25rem;
+  font-size: 1.5rem;
+}
+
+.modal h2:first-of-type {
+  margin-top: 0;
+  padding-right: 2.5rem;
+}
+
 /* Avisos */
 .toast-region {
   position: fixed;
@@ -842,6 +881,17 @@ fieldset {
 
   .task-row {
     flex-wrap: wrap;
+  }
+
+  .modal-backdrop {
+    padding: 0;
+  }
+
+  .modal {
+    width: 100%;
+    min-height: 100%;
+    border: 0;
+    border-radius: 0;
   }
 }
 

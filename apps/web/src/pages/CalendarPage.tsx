@@ -1,9 +1,11 @@
 import { useCallback } from 'react';
+import { Modal } from '../components/Modal.tsx';
 import type { Task } from '../lib/api.ts';
 import { errorText } from '../lib/api.ts';
 import { useApp, useLoad } from '../lib/app-context.ts';
 import { basePath } from '../lib/modules.ts';
 import { Link, navigate, useSearch } from '../lib/router.tsx';
+import { TaskDetails } from './TaskDetailsPage.tsx';
 import {
   addDays,
   addMonths,
@@ -36,6 +38,7 @@ export function CalendarPage() {
   const only: Only = verParam === 'casa' || verParam === 'agenda' ? verParam : null;
   const showHome = only !== 'agenda';
   const showPersonal = only !== 'casa';
+  const itemId = search.get('item');
 
   const start = month ? startOfWeek(startOfMonth(anchor)) : startOfWeek(anchor);
   const monthEnd = addDays(addMonths(startOfMonth(anchor), 1), -1);
@@ -71,14 +74,18 @@ export function CalendarPage() {
   const days: string[] = [];
   for (let d = start; d < end; d = addDays(d, 1)) days.push(d);
 
-  const go = (params: { modo?: boolean; data?: string; ver?: Only }) => {
+  const calendarUrl = (params: { modo?: boolean; data?: string; ver?: Only; item?: string }) => {
     const q = new URLSearchParams();
     if (params.modo ?? month) q.set('modo', 'mes');
     if (params.data && params.data !== today) q.set('data', params.data);
     const ver = params.ver === undefined ? only : params.ver;
     if (ver) q.set('ver', ver);
+    if (params.item) q.set('item', params.item);
     const qs = q.toString();
-    navigate(`/calendario${qs ? `?${qs}` : ''}`, true);
+    return `/calendario${qs ? `?${qs}` : ''}`;
+  };
+  const go = (params: { modo?: boolean; data?: string; ver?: Only }) => {
+    navigate(calendarUrl(params), true);
   };
   const step = (dir: 1 | -1) =>
     go({ data: month ? addMonths(startOfMonth(anchor), dir) : addDays(anchor, 7 * dir) });
@@ -202,7 +209,16 @@ export function CalendarPage() {
                       key={`${task.id}-${done ? 'd' : 'p'}`}
                       className={`cal-item${agenda ? ' is-agenda' : ' is-home'}${done ? ' is-done' : ''}${task.is_overdue ? ' is-overdue' : ''}`}
                     >
-                      <Link to={`${basePath(task.module)}/${task.id}`}>
+                      <Link
+                        to={`${basePath(task.module)}/${task.id}`}
+                        onClick={(e) => {
+                          // Clique simples abre o modal; com Ctrl/Cmd o navegador abre a página.
+                          if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
+                            return;
+                          e.preventDefault();
+                          navigate(calendarUrl({ data: anchor, item: task.id }));
+                        }}
+                      >
                         {agenda && (
                           <>
                             <span aria-hidden="true">📅 </span>
@@ -220,6 +236,14 @@ export function CalendarPage() {
           );
         })}
       </div>
+      {itemId && (
+        <Modal
+          label="Detalhes do item"
+          onClose={() => navigate(calendarUrl({ data: anchor }), true)}
+        >
+          <TaskDetails id={itemId} onClose={() => navigate(calendarUrl({ data: anchor }), true)} />
+        </Modal>
+      )}
     </section>
   );
 }
