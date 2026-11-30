@@ -427,6 +427,56 @@ describe('App', () => {
     );
   });
 
+  it('clicar em um item do calendário abre o modal na mesma página; Esc fecha e devolve o foco', async () => {
+    const api = fakeApi('off');
+    renderApp({ auth: fakeAuth(true), api }, '/calendario?data=2026-10-27&ver=casa');
+    const link = await screen.findByRole('link', { name: 'Lavar a louça' });
+    link.focus();
+    fireEvent.click(link);
+
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByRole('heading', { name: 'Lavar a louça' })).toBeDefined();
+    expect(within(dialog).getByRole('button', { name: 'Concluir' })).toBeDefined();
+    expect(within(dialog).getByRole('button', { name: 'Editar' })).toBeDefined();
+    expect(window.location.pathname).toBe('/calendario');
+    expect(window.location.search).toBe(
+      '?data=2026-10-27&ver=casa&item=00000000-0000-4000-8000-0000000000a1',
+    );
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(window.location.search).toBe('?data=2026-10-27&ver=casa');
+    expect(document.activeElement).toBe(link);
+  });
+
+  it('no modal do calendário dá para editar e cancelar, e a lista recarrega', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const api = fakeApi('off');
+    renderApp({ auth: fakeAuth(true), api }, '/calendario?data=2026-10-27');
+    fireEvent.click(await screen.findByRole('link', { name: 'Lavar a louça' }));
+    const dialog = await screen.findByRole('dialog');
+
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Editar' }));
+    fireEvent.change(within(dialog).getByLabelText('Título'), {
+      target: { value: 'Lavar a louça toda' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(api.updateTask).toHaveBeenCalledTimes(1));
+    expect(api.updateTask.mock.calls[0]?.[1]).toEqual({ title: 'Lavar a louça toda' });
+
+    const loadsBefore = api.listTasks.mock.calls.length;
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Cancelar tarefa' }));
+    await waitFor(() => expect(api.taskAction).toHaveBeenCalled());
+    expect(api.taskAction.mock.calls[0]?.slice(0, 2)).toEqual([
+      '00000000-0000-4000-8000-0000000000a1',
+      'cancel',
+    ]);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(window.location.search).toBe('?data=2026-10-27');
+    await waitFor(() => expect(api.listTasks.mock.calls.length).toBeGreaterThan(loadsBefore));
+    confirm.mockRestore();
+  });
+
   it('a legenda filtra por módulo, guarda na URL e nunca esconde os dois', async () => {
     const api = fakeApi('off');
     renderApp({ auth: fakeAuth(true), api }, '/calendario?data=2026-10-27');

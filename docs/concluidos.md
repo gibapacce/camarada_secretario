@@ -7,6 +7,16 @@ Registro do que já foi entregue, do mais novo para o mais antigo. O que ainda f
 branch (ou PR) e uma ou duas linhas do que mudou, mais links. O detalhe longo mora em
 [architecture.md](architecture.md), [persona.md](persona.md) e [telegram.md](telegram.md), não aqui.
 
+## 30/11/2026 — Detalhes do calendário em modal
+
+Clicar em uma tarefa ou compromisso do calendário abre um modal na mesma página, com os dados, as
+fotos, o histórico e as ações Concluir, Reabrir, Editar e Cancelar (o formulário é o do módulo do
+item). O item vai na URL (`?item=`), então modo, data e `?ver=` se mantêm; Esc, o × ou o clique no
+fundo fecham, o foco fica preso no modal e volta ao item; cancelar fecha o modal, e a lista recarrega
+sozinha. Em telas pequenas ocupa a tela inteira; Ctrl/Cmd+clique ainda abre a página.
+([modal](../apps/web/src/components/Modal.tsx), [calendário](../apps/web/src/pages/CalendarPage.tsx),
+[detalhes](../apps/web/src/pages/TaskDetailsPage.tsx))
+
 ## 30/11/2026 — Próxima pendência em cartão nas listas "tarefas" e "agenda"
 
 No bot, "tarefas" (e `/pendentes`, "lista"...) abre com o cartão **📋 TAREFA · próxima** (só da
