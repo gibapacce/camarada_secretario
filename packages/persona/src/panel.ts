@@ -5,12 +5,16 @@ export interface PanelText {
     summary: string;
     tasks: string;
     calendar: string;
+    agenda: string;
     chat: string;
     start: string;
     preferences: string;
   };
   summaryTitle: string;
   tasksTitle: string;
+  agendaTitle: string;
+  newAppointment: string;
+  emptyAgenda: string;
   calendarTitle: string;
   chatTitle: string;
   chatIntro: string;
@@ -32,12 +36,16 @@ const NEUTRAL: PanelText = {
     summary: 'Resumo',
     tasks: 'Tarefas',
     calendar: 'Calendário',
+    agenda: 'Agenda',
     chat: 'Conversar',
     start: 'Primeiros passos',
     preferences: 'Preferências',
   },
   summaryTitle: 'Resumo',
   tasksTitle: 'Tarefas',
+  agendaTitle: 'Agenda',
+  newAppointment: 'Novo compromisso',
+  emptyAgenda: 'Nenhum compromisso aqui.',
   calendarTitle: 'Calendário',
   chatTitle: 'Conversar',
   chatIntro:
@@ -66,12 +74,16 @@ const THEMED: PanelText = {
     summary: 'Assembleia',
     tasks: 'Plano Quinquenal',
     calendar: 'Calendário',
+    agenda: 'Agenda',
     chat: 'Falar com o Camarada',
     start: 'Círculo de Estudos',
     preferences: 'Comitê',
   },
   summaryTitle: 'Assembleia Geral',
   tasksTitle: 'Plano Quinquenal',
+  agendaTitle: 'Agenda',
+  newAppointment: 'Novo compromisso',
+  emptyAgenda: 'Nenhum compromisso aqui.',
   calendarTitle: 'Calendário da Revolução',
   chatTitle: 'Falar com o Camarada',
   chatIntro:

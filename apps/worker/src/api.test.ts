@@ -367,6 +367,66 @@ describe('tarefas', () => {
   });
 });
 
+describe('agenda (módulo pessoal)', () => {
+  const personal = (as: string, body: object = {}) =>
+    call('POST', '/api/tasks', {
+      as,
+      body: { title: 'Consulta', module: 'personal', ...body },
+    });
+
+  it('o item é privado: só o dono lista, abre e altera; a lista da casa não o inclui', async () => {
+    const created = await personal(users.ana, {
+      dueAt: '2030-01-10T15:00:00Z',
+      remindBeforeMinutes: [1440, 60],
+    });
+    expect(created.body.task).toMatchObject({
+      module: 'personal',
+      owner_member_id: f.ownerId,
+      remind_before_minutes: [60, 1440],
+    });
+    const id: string = created.body.task.id;
+
+    const mine = await call('GET', '/api/tasks?view=all&module=personal', { as: users.ana });
+    expect(mine.body.tasks.map((t: { id: string }) => t.id)).toEqual([id]);
+    const theirs = await call('GET', '/api/tasks?view=all&module=personal', { as: users.pedro });
+    expect(theirs.body.tasks).toEqual([]);
+
+    for (const as of [users.ana, users.pedro]) {
+      const home = await call('GET', '/api/tasks?view=all', { as });
+      expect(home.body.tasks).toEqual([]);
+    }
+
+    expect((await call('GET', `/api/tasks/${id}`, { as: users.ana })).status).toBe(200);
+    expect((await call('GET', `/api/tasks/${id}`, { as: users.pedro })).status).toBe(404);
+    expect((await call('POST', `/api/tasks/${id}/complete`, { as: users.pedro })).status).toBe(404);
+    const patch = await call('PATCH', `/api/tasks/${id}`, {
+      as: users.pedro,
+      body: { changes: { title: 'Invadido' } },
+    });
+    expect(patch.status).toBe(404);
+    expect((await call('GET', `/api/tasks/${id}`, { as: users.ana })).body.task.title).toBe(
+      'Consulta',
+    );
+  });
+
+  it('edita as antecedências e recusa valores inválidos ou responsável no item pessoal', async () => {
+    const id: string = (await personal(users.ana, { dueAt: '2030-01-10T15:00:00Z' })).body.task.id;
+    const edited = await call('PATCH', `/api/tasks/${id}`, {
+      as: users.ana,
+      body: { changes: { remindBeforeMinutes: [30] } },
+    });
+    expect(edited.body.task.remind_before_minutes).toEqual([30]);
+
+    const invalid = await call('PATCH', `/api/tasks/${id}`, {
+      as: users.ana,
+      body: { changes: { remindBeforeMinutes: [1] } },
+    });
+    expect(invalid.status).toBe(400);
+    expect((await personal(users.ana, { assignedToMemberId: f.memberId })).status).toBe(400);
+    expect((await call('GET', '/api/tasks?module=outro', { as: users.ana })).status).toBe(400);
+  });
+});
+
 describe('validação de requisição', () => {
   it.each<[string, string, CallOptions, number]>([
     ['JSON inválido', '/api/tasks', { rawBody: '{oops' }, 400],

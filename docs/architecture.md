@@ -132,7 +132,9 @@ do Supabase; o navegador nunca a recebe.
 - **Rotas:** `GET /api/health` (pública), `GET /api/me`, `PATCH /api/me/preferences`,
   `GET|POST /api/tasks`, `GET|PATCH /api/tasks/:id`, `POST /api/tasks/:id/(complete|reopen|cancel)`,
   `POST /api/undo`, `POST /api/tasks/:id/photos` (multipart: `file`, `caption`) e
-  `DELETE /api/photos/:id`.
+  `DELETE /api/photos/:id`. `GET /api/tasks?module=personal` lista só os itens pessoais de quem
+  está logado (sem o parâmetro, só a casa); `POST` aceita `module: "personal"` e
+  `remindBeforeMinutes`, e `PATCH` aceita `remindBeforeMinutes`.
 - **Respostas:** sempre JSON `{ok, ...}` com `cache-control: no-store`. 401 token inválido,
   403 não é membro, 404 tarefa de outra casa ou inexistente, 409 conflito de negócio,
   413/415 corpo inválido (limite de 16 KB), 503 banco ou chaves de autenticação indisponíveis.
@@ -145,7 +147,11 @@ do Supabase; o navegador nunca a recebe.
   publicável. Todo dado passa pela API do Worker.
 - **Páginas:** resumo (`/`), lista com filtros (`/tarefas`), nova tarefa (`/tarefas/nova`),
   detalhes com ações e histórico (`/tarefas/:id`), calendário semanal/mensal (`/calendario`) e
-  preferências (`/preferencias`). Roteamento próprio (History API), sem biblioteca.
+  preferências (`/preferencias`). A **Agenda** (módulo pessoal) tem lista por dia (`/agenda`),
+  novo compromisso (`/agenda/nova`) e os mesmos detalhes (`/agenda/:id`); só o dono vê os itens, e
+  o formulário não mostra responsável, esforço, categoria nem cômodo. Resumo e calendário seguem
+  só com a casa. O formulário de ambos os módulos tem "Avisar antes do prazo" (até 3
+  antecedências). Roteamento próprio (History API), sem biblioteca.
 - **Fuso:** datas exibidas e digitadas no fuso da casa (`households.timezone`), convertidas para
   UTC antes de enviar. Prazo sem hora vira 23:59 do dia; sem data, a tarefa fica sem prazo.
 - **Ações:** cada clique gera um `Idempotency-Key` novo; os botões ficam desabilitados durante a
@@ -225,7 +231,7 @@ do Supabase; o navegador nunca a recebe.
   no momento do envio. O lembrete leva o botão "Abrir tarefa".
 - **Avisos com antecedência por tarefa:** `tasks.remind_before_minutes` guarda até 3
   antecedências distintas (5 min a 7 dias antes do prazo), definidas ao criar ou editar a tarefa
-  (`remindBeforeMinutes` na API; ainda sem campo no painel). Cada uma gera um lembrete `before`
+  (`remindBeforeMinutes` na API e no formulário do painel; ainda não pelo bot). Cada uma gera um lembrete `before`
   (`reminder_deliveries.offset_minutes`), enviado aos mesmos destinatários, independentemente das
   preferências `remind_*` de cada pessoa. O horário segue o fuso e o silêncio da casa: se cair no
   silêncio, vai para o limite mais próximo que ainda seja anterior ao prazo, senão para o fim do

@@ -86,13 +86,28 @@ function fakeApi(intensity: PersonaIntensity = 'full') {
     is_overdue: true,
   });
   const ok = <T extends object>(body: T) => Promise.resolve({ ok: true as const, ...body });
+  const personal = task({
+    id: '00000000-0000-4000-8000-0000000000c1',
+    title: 'Consulta no dentista',
+    module: 'personal',
+    owner_member_id: ME,
+    assigned_to_member_id: null,
+    remind_before_minutes: [60, 1440],
+  });
   return {
     me: vi.fn(() => Promise.resolve(context(intensity))),
     updatePreferences: vi.fn((_p: unknown) => Promise.resolve({ ok: true })),
-    listTasks: vi.fn((p: { view: string }) =>
+    listTasks: vi.fn((p: { view: string; module?: string }) =>
       ok({
         view: 'open' as const,
-        tasks: p.view === 'overdue' ? [overdue] : p.view === 'completed' ? [] : [pending, overdue],
+        tasks:
+          p.module === 'personal'
+            ? [personal]
+            : p.view === 'overdue'
+              ? [overdue]
+              : p.view === 'completed'
+                ? []
+                : [pending, overdue],
       }),
     ),
     getTask: vi.fn((_id: string) =>
@@ -261,6 +276,98 @@ describe('App', () => {
       dueAt: '2026-11-05T21:30:00.000Z',
       assignedToMemberId: OTHER,
     });
+  });
+
+  it('Agenda: lista só os itens pessoais agrupados por dia, sem responsável', async () => {
+    const api = fakeApi('off');
+    renderApp({ auth: fakeAuth(true), api }, '/agenda');
+    expect(await screen.findByRole('heading', { name: 'Agenda' })).toBeDefined();
+    const link = await screen.findByRole('link', { name: 'Consulta no dentista' });
+    expect(link.getAttribute('href')).toBe('/agenda/00000000-0000-4000-8000-0000000000c1');
+    expect(screen.getByRole('heading', { name: /27 de outubro/ })).toBeDefined();
+    expect(screen.queryByText('Giba')).toBeNull();
+    expect(api.listTasks).toHaveBeenCalledWith(expect.objectContaining({ module: 'personal' }));
+    expect(screen.getByRole('link', { name: 'Agenda' }).getAttribute('aria-current')).toBe('page');
+  });
+
+  it('Agenda: o compromisso é criado como pessoal, sem campos da casa, com avisos antes do prazo', async () => {
+    const api = fakeApi('off');
+    renderApp({ auth: fakeAuth(true), api }, '/agenda/nova');
+    expect(await screen.findByRole('heading', { name: 'Novo compromisso' })).toBeDefined();
+    for (const label of ['Responsável', 'Esforço', 'Categoria (opcional)', 'Cômodo (opcional)']) {
+      expect(screen.queryByLabelText(label)).toBeNull();
+    }
+    fireEvent.change(screen.getByLabelText('Título'), { target: { value: 'Dentista' } });
+    fireEvent.change(screen.getByLabelText('Data'), { target: { value: '2026-12-02' } });
+    fireEvent.change(screen.getByLabelText('Hora'), { target: { value: '15:00' } });
+    fireEvent.click(screen.getByLabelText('1 h antes'));
+    fireEvent.click(screen.getByLabelText('1 dia antes'));
+    fireEvent.click(screen.getByRole('button', { name: 'Criar' }));
+    await waitFor(() => expect(api.createTask).toHaveBeenCalledTimes(1));
+    expect(api.createTask.mock.calls[0]?.[0]).toEqual({
+      title: 'Dentista',
+      priority: 'normal',
+      module: 'personal',
+      dueAt: '2026-12-02T18:00:00.000Z',
+      remindBeforeMinutes: [60, 1440],
+    });
+    await waitFor(() =>
+      expect(window.location.pathname).toBe('/agenda/00000000-0000-4000-8000-0000000000b1'),
+    );
+  });
+
+  it('avisos antes do prazo exigem prazo, e no máximo 3 antecedências', async () => {
+    const api = fakeApi('off');
+    renderApp({ auth: fakeAuth(true), api }, '/tarefas/nova');
+    fireEvent.change(await screen.findByLabelText('Título'), { target: { value: 'Pagar luz' } });
+    fireEvent.click(screen.getByLabelText('15 min antes'));
+    fireEvent.click(screen.getByRole('button', { name: 'Criar' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('precisam de um prazo');
+    expect(api.createTask).not.toHaveBeenCalled();
+
+    for (const label of ['1 h antes', '3 h antes']) fireEvent.click(screen.getByLabelText(label));
+    expect((screen.getByLabelText('1 dia antes') as HTMLInputElement).disabled).toBe(true);
+  });
+
+  it('detalhes do item pessoal: avisos, sem responsável e volta para a Agenda', async () => {
+    const api = fakeApi('off');
+    api.getTask.mockImplementation(() =>
+      Promise.resolve({
+        ok: true as const,
+        task: task({
+          title: 'Consulta no dentista',
+          module: 'personal',
+          owner_member_id: ME,
+          assigned_to_member_id: null,
+          remind_before_minutes: [1440, 60],
+        }),
+        events: [],
+        photos: [],
+      }),
+    );
+    renderApp({ auth: fakeAuth(true), api }, '/agenda/00000000-0000-4000-8000-0000000000c1');
+    expect(await screen.findByRole('heading', { name: 'Consulta no dentista' })).toBeDefined();
+    expect(screen.getByText('1 h antes, 1 dia antes')).toBeDefined();
+    expect(screen.queryByText('Responsável')).toBeNull();
+    expect(screen.getByRole('link', { name: /← Agenda/ }).getAttribute('href')).toBe('/agenda');
+  });
+
+  it('editar só envia as antecedências quando mudam', async () => {
+    const api = fakeApi('off');
+    api.getTask.mockImplementation(() =>
+      Promise.resolve({
+        ok: true as const,
+        task: task({ remind_before_minutes: [60] }),
+        events: [],
+        photos: [],
+      }),
+    );
+    renderApp({ auth: fakeAuth(true), api }, '/tarefas/00000000-0000-4000-8000-0000000000a1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar' }));
+    fireEvent.click(await screen.findByLabelText('1 dia antes'));
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(api.updateTask).toHaveBeenCalledTimes(1));
+    expect(api.updateTask.mock.calls[0]?.[1]).toEqual({ remindBeforeMinutes: [60, 1440] });
   });
 
   it('conclui pela lista e permite desfazer', async () => {

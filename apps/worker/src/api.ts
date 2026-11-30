@@ -248,10 +248,16 @@ const routes: Route[] = [
         if (!(TASK_VIEWS as readonly string[]).includes(view)) {
           throw new HttpError('invalid_input');
         }
+        const module = q.get('module') ?? 'home';
+        if (module !== 'home' && module !== 'personal') {
+          throw new HttpError('invalid_input');
+        }
         return result(
           await deps.tasks.listTasks({
             householdId: member.member.household_id,
             view: view as (typeof TASK_VIEWS)[number],
+            // O módulo pessoal lista só os itens de quem está logado.
+            ...(module === 'personal' && { module, viewerMemberId: member.member.id }),
             ...(q.get('assignee') && { assignedToMemberId: q.get('assignee') ?? '' }),
             ...(q.get('shared') === 'true' && { onlyShared: true }),
             ...(q.get('from') && { from: q.get('from') ?? '' }),

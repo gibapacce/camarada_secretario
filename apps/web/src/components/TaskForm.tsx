@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import type { CreateTaskInput, Task, TaskChanges } from '../lib/api.ts';
 import { useApp } from '../lib/app-context.ts';
+import { MAX_REMINDERS, REMIND_PRESETS, formatOffset, sameOffsets } from '../lib/modules.ts';
 import { utcToZonedInput, zonedToUtcIso } from '@camarada/shared';
 
 const WEEKDAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
@@ -17,6 +18,7 @@ interface FormState {
   effort: string;
   category: string;
   room: string;
+  remind: number[];
   repeat: Repeat;
   weekdays: number[];
   dayOfMonth: string;
@@ -35,6 +37,7 @@ function initialState(task: Task | undefined, tz: string): FormState {
     effort: task?.effort ? String(task.effort) : '',
     category: task?.category ?? '',
     room: task?.room ?? '',
+    remind: task?.remind_before_minutes ?? [],
     repeat: 'none',
     weekdays: [],
     dayOfMonth: '',
@@ -45,13 +48,18 @@ function initialState(task: Task | undefined, tz: string): FormState {
 export type TaskFormSubmit =
   { kind: 'create'; input: CreateTaskInput } | { kind: 'update'; changes: TaskChanges };
 
-/** Formulário de criar/editar. Na edição, só envia os campos alterados. */
+/**
+ * Formulário de criar/editar. Na edição, só envia os campos alterados. No módulo pessoal
+ * (Agenda) não há responsável, esforço, categoria nem cômodo.
+ */
 export function TaskForm({
   task,
+  module = task?.module ?? 'home',
   onSubmit,
   onCancel,
 }: {
   task?: Task;
+  module?: Task['module'];
   onSubmit: (data: TaskFormSubmit) => Promise<void>;
   onCancel: () => void;
 }) {
@@ -60,6 +68,8 @@ export function TaskForm({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const editing = task !== undefined;
+  const personal = module === 'personal';
+  const remindOptions = [...new Set([...REMIND_PRESETS, ...form.remind])].sort((a, b) => a - b);
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) =>
     setForm((f) => ({ ...f, [key]: value }));
@@ -80,15 +90,23 @@ export function TaskForm({
     if (due === 'invalid') {
       return 'Informe a data do prazo ou apague a hora.';
     }
+    if (form.remind.length > 0 && !due && form.repeat === 'none') {
+      return 'Os avisos antes do prazo precisam de um prazo. Informe a data ou desmarque os avisos.';
+    }
     const effort = form.effort ? Number(form.effort) : null;
+    const remind = [...form.remind].sort((a, b) => a - b);
 
     if (!editing) {
       const input: CreateTaskInput = { title, priority: form.priority };
+      if (personal) input.module = 'personal';
       if (form.description.trim()) input.description = form.description.trim();
-      input.assignedToMemberId = form.assignee || null;
-      if (effort) input.effort = effort;
-      if (form.category.trim()) input.category = form.category.trim();
-      if (form.room.trim()) input.room = form.room.trim();
+      if (!personal) {
+        input.assignedToMemberId = form.assignee || null;
+        if (effort) input.effort = effort;
+        if (form.category.trim()) input.category = form.category.trim();
+        if (form.room.trim()) input.room = form.room.trim();
+      }
+      if (remind.length > 0) input.remindBeforeMinutes = remind;
       if (form.repeat !== 'none') {
         if (due) {
           return 'Tarefa recorrente usa o horário da repetição, não um prazo. Apague o prazo.';
@@ -117,15 +135,19 @@ export function TaskForm({
     if (title !== task.title) changes.title = title;
     if (orNull(form.description) !== (task.description ?? null))
       changes.description = orNull(form.description);
-    if ((form.assignee || null) !== task.assigned_to_member_id)
-      changes.assignedToMemberId = form.assignee || null;
     const oldDue = task.due_at ? new Date(task.due_at).getTime() : null;
     const newDue = due ? new Date(due).getTime() : null;
     if (oldDue !== newDue) changes.dueAt = due;
     if (form.priority !== task.priority) changes.priority = form.priority;
-    if (effort !== task.effort) changes.effort = effort;
-    if (orNull(form.category) !== (task.category ?? null)) changes.category = orNull(form.category);
-    if (orNull(form.room) !== (task.room ?? null)) changes.room = orNull(form.room);
+    if (!sameOffsets(remind, task.remind_before_minutes)) changes.remindBeforeMinutes = remind;
+    if (!personal) {
+      if ((form.assignee || null) !== task.assigned_to_member_id)
+        changes.assignedToMemberId = form.assignee || null;
+      if (effort !== task.effort) changes.effort = effort;
+      if (orNull(form.category) !== (task.category ?? null))
+        changes.category = orNull(form.category);
+      if (orNull(form.room) !== (task.room ?? null)) changes.room = orNull(form.room);
+    }
     return { kind: 'update', changes };
   }
 
@@ -168,21 +190,23 @@ export function TaskForm({
         />
       </div>
       <div className="field-row">
-        <div className="field">
-          <label htmlFor="tf-assignee">Responsável</label>
-          <select
-            id="tf-assignee"
-            value={form.assignee}
-            onChange={(e) => set('assignee', e.target.value)}
-          >
-            <option value="">{text.shared} (todos)</option>
-            {me.members.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.display_name}
-              </option>
-            ))}
-          </select>
-        </div>
+        {!personal && (
+          <div className="field">
+            <label htmlFor="tf-assignee">Responsável</label>
+            <select
+              id="tf-assignee"
+              value={form.assignee}
+              onChange={(e) => set('assignee', e.target.value)}
+            >
+              <option value="">{text.shared} (todos)</option>
+              {me.members.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.display_name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <div className="field">
           <label htmlFor="tf-priority">Prioridade</label>
           <select
@@ -195,19 +219,21 @@ export function TaskForm({
             <option value="high">Alta</option>
           </select>
         </div>
-        <div className="field">
-          <label htmlFor="tf-effort">Esforço</label>
-          <select
-            id="tf-effort"
-            value={form.effort}
-            onChange={(e) => set('effort', e.target.value)}
-          >
-            <option value="">Não informado</option>
-            <option value="1">1 (leve)</option>
-            <option value="2">2 (médio)</option>
-            <option value="3">3 (pesado)</option>
-          </select>
-        </div>
+        {!personal && (
+          <div className="field">
+            <label htmlFor="tf-effort">Esforço</label>
+            <select
+              id="tf-effort"
+              value={form.effort}
+              onChange={(e) => set('effort', e.target.value)}
+            >
+              <option value="">Não informado</option>
+              <option value="1">1 (leve)</option>
+              <option value="2">2 (médio)</option>
+              <option value="3">3 (pesado)</option>
+            </select>
+          </div>
+        )}
       </div>
 
       {form.repeat === 'none' && (
@@ -310,26 +336,52 @@ export function TaskForm({
         </fieldset>
       )}
 
-      <div className="field-row">
-        <div className="field">
-          <label htmlFor="tf-category">Categoria (opcional)</label>
-          <input
-            id="tf-category"
-            value={form.category}
-            maxLength={40}
-            onChange={(e) => set('category', e.target.value)}
-          />
+      <fieldset>
+        <legend>Avisar antes do prazo (até {MAX_REMINDERS})</legend>
+        <div className="weekday-picker" role="group" aria-label="Avisar antes do prazo">
+          {remindOptions.map((minutes) => (
+            <label key={minutes} className="chip-check">
+              <input
+                type="checkbox"
+                checked={form.remind.includes(minutes)}
+                disabled={!form.remind.includes(minutes) && form.remind.length >= MAX_REMINDERS}
+                onChange={(e) =>
+                  set(
+                    'remind',
+                    e.target.checked
+                      ? [...form.remind, minutes]
+                      : form.remind.filter((m) => m !== minutes),
+                  )
+                }
+              />
+              {formatOffset(minutes)} antes
+            </label>
+          ))}
         </div>
-        <div className="field">
-          <label htmlFor="tf-room">Cômodo (opcional)</label>
-          <input
-            id="tf-room"
-            value={form.room}
-            maxLength={40}
-            onChange={(e) => set('room', e.target.value)}
-          />
+      </fieldset>
+
+      {!personal && (
+        <div className="field-row">
+          <div className="field">
+            <label htmlFor="tf-category">Categoria (opcional)</label>
+            <input
+              id="tf-category"
+              value={form.category}
+              maxLength={40}
+              onChange={(e) => set('category', e.target.value)}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="tf-room">Cômodo (opcional)</label>
+            <input
+              id="tf-room"
+              value={form.room}
+              maxLength={40}
+              onChange={(e) => set('room', e.target.value)}
+            />
+          </div>
         </div>
-      </div>
+      )}
 
       {error && (
         <p className="form-error" role="alert">

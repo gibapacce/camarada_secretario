@@ -18,6 +18,7 @@ export {
   type TaskDetailsResult,
   type TaskEvent,
   type TaskListResult,
+  type TaskModule,
   type TaskPriority,
   type TaskResult,
   type TaskService,

@@ -31,6 +31,15 @@ describe('createApi', () => {
     );
   });
 
+  it('lista o módulo pessoal só quando pedido', async () => {
+    const f = fakeFetch(200, { ok: true, view: 'open', tasks: [] });
+    const api = createApi(() => Promise.resolve('tok'), f);
+    await api.listTasks({ view: 'open', module: 'personal', limit: 200 });
+    await api.listTasks({ view: 'open', module: 'home' });
+    expect(f.mock.calls[0]?.[0]).toBe('/api/tasks?view=open&limit=200&module=personal');
+    expect(f.mock.calls[1]?.[0]).toBe('/api/tasks?view=open');
+  });
+
   it('transforma {ok:false} em ApiError com o código', async () => {
     const api = createApi(
       () => Promise.resolve('tok'),
