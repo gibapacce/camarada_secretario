@@ -242,6 +242,21 @@ describe('App', () => {
     expect(screen.getByRole('link', { name: 'Plano Quinquenal' })).toBeDefined();
   });
 
+  it('menu hambúrguer abre, fecha ao navegar e com Esc', async () => {
+    renderApp({ auth: fakeAuth(true), api: fakeApi('full') });
+    const toggle = await screen.findByRole('button', { name: 'Abrir menu' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(toggle.getAttribute('aria-label')).toBe('Fechar menu');
+    fireEvent.click(screen.getByRole('link', { name: 'Plano Quinquenal' }));
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(toggle);
+    fireEvent.keyDown(screen.getByRole('link', { name: 'Agenda' }), { key: 'Escape' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(toggle);
+  });
+
   it('modo sério usa rótulos neutros sem perder funções', async () => {
     renderApp({ auth: fakeAuth(true), api: fakeApi('off') });
     expect(await screen.findByRole('heading', { name: 'Resumo' })).toBeDefined();

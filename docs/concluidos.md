@@ -7,6 +7,14 @@ Registro do que já foi entregue, do mais novo para o mais antigo. O que ainda f
 branch (ou PR) e uma ou duas linhas do que mudou, mais links. O detalhe longo mora em
 [architecture.md](architecture.md), [persona.md](persona.md) e [telegram.md](telegram.md), não aqui.
 
+## 30/11/2026 — Menu hambúrguer e botões do calendário no celular
+
+Em telas de até 860px o menu do topo vira hambúrguer (`aria-expanded`/`aria-controls`): abre em
+lista vertical, fecha ao navegar e com Esc (o foco volta ao botão); no desktop nada muda. Até
+640px, os botões de criar ocupam a largura em uma linha, Semana/Mês e ‹ Hoje › ficam juntos e o
+período fica centralizado abaixo. Branch `fix/menu-mobile`.
+([topo](../apps/web/src/App.tsx), [estilos](../apps/web/src/styles.css))
+
 ## 30/11/2026 — Botões no lembrete do Telegram
 
 Todo lembrete leva "✅ Concluir", "⏰ Adiar 1 h" e "📅 Amanhã". Concluir resolve a tarefa com um

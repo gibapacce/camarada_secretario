@@ -6,7 +6,7 @@ import {
   type MessageFormat,
   type PanelEvent,
 } from '@camarada/persona';
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Mascot } from './components/Mascot.tsx';
 import { ApiError, errorText, outcomeUnknown, type Api, type TaskResult } from './lib/api.ts';
 import {
@@ -254,10 +254,7 @@ function Shell({ services }: { services: Services }) {
               <span className="brand-house">{ctx.me.household.name}</span>
             </span>
           </Link>
-          <Nav />
-          <button type="button" className="btn btn-ghost" onClick={() => void auth.signOut()}>
-            Sair
-          </button>
+          <TopMenu onSignOut={() => void auth.signOut()} />
         </header>
         <main id="conteudo" tabIndex={-1}>
           <Routes />
@@ -295,7 +292,52 @@ function Shell({ services }: { services: Services }) {
   );
 }
 
-function Nav() {
+/** Em telas pequenas vira menu hambúrguer; fecha sozinho ao trocar de página. */
+function TopMenu({ onSignOut }: { onSignOut: () => void }) {
+  const path = usePath();
+  // Guarda a rota em que o menu foi aberto: navegar já o fecha, sem efeito extra.
+  const [openAt, setOpenAt] = useState<string | null>(null);
+  const open = openAt === path;
+  const close = () => setOpenAt(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+
+  return (
+    <>
+      <button
+        ref={toggleRef}
+        type="button"
+        className="btn btn-ghost menu-toggle"
+        aria-expanded={open}
+        aria-controls="menu-principal"
+        aria-label={open ? 'Fechar menu' : 'Abrir menu'}
+        onClick={() => setOpenAt(open ? null : path)}
+      >
+        <span className={`menu-icon${open ? ' is-open' : ''}`} aria-hidden="true">
+          <span />
+          <span />
+          <span />
+        </span>
+      </button>
+      <div
+        id="menu-principal"
+        className={`topbar-menu${open ? ' is-open' : ''}`}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && open) {
+            close();
+            toggleRef.current?.focus();
+          }
+        }}
+      >
+        <Nav onNavigate={close} />
+        <button type="button" className="btn btn-ghost topbar-signout" onClick={onSignOut}>
+          Sair
+        </button>
+      </div>
+    </>
+  );
+}
+
+function Nav({ onNavigate }: { onNavigate: () => void }) {
   const path = usePath();
   const { text } = useApp();
   const items = [
@@ -316,7 +358,7 @@ function Nav() {
       <ul className="nav">
         {items.map((i) => (
           <li key={i.to}>
-            <Link to={i.to} aria-current={i.active ? 'page' : undefined}>
+            <Link to={i.to} aria-current={i.active ? 'page' : undefined} onClick={onNavigate}>
               {i.label}
             </Link>
           </li>
