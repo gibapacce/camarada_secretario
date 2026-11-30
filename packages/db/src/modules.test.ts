@@ -299,3 +299,88 @@ describe('lembretes do módulo pessoal', () => {
     expect(must(byTitle('Lavar a louça')[0]).task).toMatchObject({ module: 'home', shared: true });
   });
 });
+
+describe('campos de compromisso (local e levar/preparar)', () => {
+  const invalid = (e: unknown) => e instanceof DomainError && e.code === 'invalid_input';
+
+  it('guarda local e preparação sem espaços sobrando e herda na próxima ocorrência', async () => {
+    const task = await createPersonal({
+      title: 'Fisioterapia',
+      description: 'Sala 3',
+      location: '  Clínica Sorriso ',
+      preparation: ' Toalha e carteirinha ',
+      recurrence: { frequency: 'daily', localTime: '08:00' },
+    });
+    expect(task).toMatchObject({
+      description: 'Sala 3',
+      location: 'Clínica Sorriso',
+      preparation: 'Toalha e carteirinha',
+    });
+    const done = await svc.completeTask(asOwner(task.id));
+    expect(done.ok && done.next_task).toMatchObject({
+      location: 'Clínica Sorriso',
+      preparation: 'Toalha e carteirinha',
+    });
+  });
+
+  it('edita, limpa e desfaz; só o dono altera', async () => {
+    const task = await createPersonal({ location: 'Clínica A' });
+    const edited = await svc.updateTask({
+      ...asOwner(task.id),
+      changes: { location: 'Clínica B', preparation: 'Exames' },
+    });
+    expect(edited).toMatchObject({
+      ok: true,
+      changes: { location: 'Clínica B', preparation: 'Exames' },
+    });
+    expect(
+      await svc.updateTask({ ...asOther(task.id), changes: { location: 'Invadido' } }),
+    ).toEqual({ ok: false, error: 'task_not_found' });
+
+    const undone = await svc.undoLastAction({
+      householdId: f.householdId,
+      actorMemberId: f.ownerId,
+    });
+    expect(undone).toMatchObject({
+      ok: true,
+      task: { location: 'Clínica A', preparation: null },
+    });
+
+    await svc.updateTask({ ...asOwner(task.id), changes: { location: null } });
+    const details = await svc.getTask({
+      householdId: f.householdId,
+      taskId: task.id,
+      viewerMemberId: f.ownerId,
+    });
+    expect(details.task?.location).toBeNull();
+  });
+
+  it('tarefa da casa não aceita esses campos, nem no banco', async () => {
+    const home = await svc.createTask({
+      householdId: f.householdId,
+      actorMemberId: f.ownerId,
+      title: 'Lavar a louça',
+    });
+    const taskId = must(home.ok ? home.task.id : undefined);
+
+    await expect(
+      svc.createTask({
+        householdId: f.householdId,
+        actorMemberId: f.ownerId,
+        title: 'x',
+        location: 'Cozinha',
+      }),
+    ).rejects.toSatisfy(invalid);
+    await expect(
+      svc.updateTask({ ...asOwner(taskId), changes: { preparation: 'Luvas' } }),
+    ).rejects.toSatisfy(invalid);
+    await expect(
+      pg.query(`update tasks set location = 'x' where id = $1`, [taskId]),
+    ).rejects.toThrow();
+  });
+
+  it('respeita os limites de tamanho', async () => {
+    await expect(createPersonal({ location: 'a'.repeat(201) })).rejects.toSatisfy(invalid);
+    await expect(createPersonal({ preparation: 'a'.repeat(501) })).rejects.toSatisfy(invalid);
+  });
+});

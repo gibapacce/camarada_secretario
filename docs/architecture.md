@@ -81,6 +81,8 @@ novas para continuar compatível com o Supabase.
 
 - `tasks.module` é `home` (tarefa da casa, comportamento original) ou `personal` (item privado
   de uma pessoa, com `owner_member_id`). Tarefas existentes viraram `home` na migração.
+- Itens pessoais têm ainda `location` (local) e `preparation` ("levar/preparar"); as observações
+  usam `description`. Itens da casa recusam esses campos (`invalid_input`, e check no banco).
 - Itens pessoais nunca têm responsável nem são de treino (checks no banco). A recorrência herda
   módulo e dono.
 - O isolamento é feito nas funções SQL, já que a RLS nega tudo e o Worker usa a service role:

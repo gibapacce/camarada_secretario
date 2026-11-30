@@ -63,6 +63,8 @@ export interface CreateTaskInput {
   recurrence?: RecurrenceInput;
   remindBeforeMinutes?: number[];
   module?: Task['module'];
+  location?: string;
+  preparation?: string;
 }
 
 export interface TaskChanges {
@@ -75,6 +77,8 @@ export interface TaskChanges {
   category?: string | null;
   room?: string | null;
   remindBeforeMinutes?: number[];
+  location?: string | null;
+  preparation?: string | null;
 }
 
 export type TaskAction = 'complete' | 'reopen' | 'cancel';

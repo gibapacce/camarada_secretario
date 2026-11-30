@@ -26,6 +26,8 @@ const FIELD_LABEL: Record<string, string> = {
   effort: 'esforço',
   category: 'categoria',
   room: 'cômodo',
+  location: 'local',
+  preparation: 'levar/preparar',
   remind_before_minutes: 'avisos',
   status: 'situação',
 };
@@ -98,7 +100,12 @@ export function TaskDetailsPage({ id }: { id: string }) {
       <p className="task-meta">
         <TaskBadges task={task} />
       </p>
-      {task.description && <p className="description">{task.description}</p>}
+      {task.description && (
+        <p className="description">
+          {personal && <strong>Observações: </strong>}
+          {task.description}
+        </p>
+      )}
       <dl className="details-grid">
         <dt>Situação</dt>
         <dd>{STATUS_LABEL[task.status]}</dd>
@@ -110,6 +117,18 @@ export function TaskDetailsPage({ id }: { id: string }) {
         )}
         <dt>Prazo</dt>
         <dd>{task.due_at ? formatDateTime(task.due_at, tz) : 'Sem prazo'}</dd>
+        {task.location && (
+          <>
+            <dt>Local</dt>
+            <dd>{task.location}</dd>
+          </>
+        )}
+        {task.preparation && (
+          <>
+            <dt>Levar / preparar</dt>
+            <dd>{task.preparation}</dd>
+          </>
+        )}
         {task.remind_before_minutes.length > 0 && (
           <>
             <dt>Avisos</dt>

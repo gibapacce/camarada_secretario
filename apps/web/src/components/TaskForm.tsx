@@ -18,6 +18,8 @@ interface FormState {
   effort: string;
   category: string;
   room: string;
+  location: string;
+  preparation: string;
   remind: number[];
   repeat: Repeat;
   weekdays: number[];
@@ -37,6 +39,8 @@ function initialState(task: Task | undefined, tz: string): FormState {
     effort: task?.effort ? String(task.effort) : '',
     category: task?.category ?? '',
     room: task?.room ?? '',
+    location: task?.location ?? '',
+    preparation: task?.preparation ?? '',
     remind: task?.remind_before_minutes ?? [],
     repeat: 'none',
     weekdays: [],
@@ -98,7 +102,11 @@ export function TaskForm({
 
     if (!editing) {
       const input: CreateTaskInput = { title, priority: form.priority };
-      if (personal) input.module = 'personal';
+      if (personal) {
+        input.module = 'personal';
+        if (form.location.trim()) input.location = form.location.trim();
+        if (form.preparation.trim()) input.preparation = form.preparation.trim();
+      }
       if (form.description.trim()) input.description = form.description.trim();
       if (!personal) {
         input.assignedToMemberId = form.assignee || null;
@@ -140,7 +148,12 @@ export function TaskForm({
     if (oldDue !== newDue) changes.dueAt = due;
     if (form.priority !== task.priority) changes.priority = form.priority;
     if (!sameOffsets(remind, task.remind_before_minutes)) changes.remindBeforeMinutes = remind;
-    if (!personal) {
+    if (personal) {
+      if (orNull(form.location) !== (task.location ?? null))
+        changes.location = orNull(form.location);
+      if (orNull(form.preparation) !== (task.preparation ?? null))
+        changes.preparation = orNull(form.preparation);
+    } else {
       if ((form.assignee || null) !== task.assigned_to_member_id)
         changes.assignedToMemberId = form.assignee || null;
       if (effort !== task.effort) changes.effort = effort;
@@ -180,7 +193,9 @@ export function TaskForm({
         />
       </div>
       <div className="field">
-        <label htmlFor="tf-desc">Descrição (opcional)</label>
+        <label htmlFor="tf-desc">
+          {personal ? 'Observações (opcional)' : 'Descrição (opcional)'}
+        </label>
         <textarea
           id="tf-desc"
           value={form.description}
@@ -189,6 +204,29 @@ export function TaskForm({
           onChange={(e) => set('description', e.target.value)}
         />
       </div>
+      {personal && (
+        <>
+          <div className="field">
+            <label htmlFor="tf-location">Local (opcional)</label>
+            <input
+              id="tf-location"
+              value={form.location}
+              maxLength={200}
+              onChange={(e) => set('location', e.target.value)}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="tf-preparation">Levar / preparar (opcional)</label>
+            <textarea
+              id="tf-preparation"
+              value={form.preparation}
+              maxLength={500}
+              rows={2}
+              onChange={(e) => set('preparation', e.target.value)}
+            />
+          </div>
+        </>
+      )}
       <div className="field-row">
         {!personal && (
           <div className="field">

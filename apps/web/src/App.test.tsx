@@ -30,6 +30,8 @@ function task(over: Partial<Task> = {}): Task {
     remind_before_minutes: [],
     category: null,
     room: null,
+    location: null,
+    preparation: null,
     assigned_to_member_id: ME,
     created_by_member_id: OTHER,
     due_at: '2026-10-27T17:00:00Z',
@@ -298,6 +300,15 @@ describe('App', () => {
       expect(screen.queryByLabelText(label)).toBeNull();
     }
     fireEvent.change(screen.getByLabelText('Título'), { target: { value: 'Dentista' } });
+    fireEvent.change(screen.getByLabelText('Observações (opcional)'), {
+      target: { value: 'Chegar 10 min antes' },
+    });
+    fireEvent.change(screen.getByLabelText('Local (opcional)'), {
+      target: { value: ' Clínica Sorriso ' },
+    });
+    fireEvent.change(screen.getByLabelText('Levar / preparar (opcional)'), {
+      target: { value: 'Carteirinha do convênio' },
+    });
     fireEvent.change(screen.getByLabelText('Data'), { target: { value: '2026-12-02' } });
     fireEvent.change(screen.getByLabelText('Hora'), { target: { value: '15:00' } });
     fireEvent.click(screen.getByLabelText('1 h antes'));
@@ -308,6 +319,9 @@ describe('App', () => {
       title: 'Dentista',
       priority: 'normal',
       module: 'personal',
+      description: 'Chegar 10 min antes',
+      location: 'Clínica Sorriso',
+      preparation: 'Carteirinha do convênio',
       dueAt: '2026-12-02T18:00:00.000Z',
       remindBeforeMinutes: [60, 1440],
     });
@@ -320,6 +334,8 @@ describe('App', () => {
     const api = fakeApi('off');
     renderApp({ auth: fakeAuth(true), api }, '/tarefas/nova');
     fireEvent.change(await screen.findByLabelText('Título'), { target: { value: 'Pagar luz' } });
+    expect(screen.queryByLabelText('Local (opcional)')).toBeNull();
+    expect(screen.queryByLabelText('Levar / preparar (opcional)')).toBeNull();
     fireEvent.click(screen.getByLabelText('15 min antes'));
     fireEvent.click(screen.getByRole('button', { name: 'Criar' }));
     expect((await screen.findByRole('alert')).textContent).toContain('precisam de um prazo');
@@ -340,6 +356,8 @@ describe('App', () => {
           owner_member_id: ME,
           assigned_to_member_id: null,
           remind_before_minutes: [1440, 60],
+          location: 'Clínica Sorriso',
+          preparation: 'Carteirinha do convênio',
         }),
         events: [],
         photos: [],
@@ -347,6 +365,8 @@ describe('App', () => {
     );
     renderApp({ auth: fakeAuth(true), api }, '/agenda/00000000-0000-4000-8000-0000000000c1');
     expect(await screen.findByRole('heading', { name: 'Consulta no dentista' })).toBeDefined();
+    expect(screen.getByText('Clínica Sorriso')).toBeDefined();
+    expect(screen.getByText('Carteirinha do convênio')).toBeDefined();
     expect(screen.getByText('1 h antes, 1 dia antes')).toBeDefined();
     expect(screen.queryByText('Responsável')).toBeNull();
     expect(screen.getByRole('link', { name: /← Agenda/ }).getAttribute('href')).toBe('/agenda');

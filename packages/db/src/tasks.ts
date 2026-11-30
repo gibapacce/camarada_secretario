@@ -20,6 +20,8 @@ export interface Task {
   owner_member_id: string | null;
   category: string | null;
   room: string | null;
+  location: string | null;
+  preparation: string | null;
   assigned_to_member_id: string | null;
   created_by_member_id: string | null;
   due_at: string | null;
@@ -111,6 +113,8 @@ export const createTaskSchema = z
     effort: z.number().int().min(1).max(3).optional(),
     category: optionalText(40),
     room: optionalText(40),
+    location: optionalText(200),
+    preparation: optionalText(500),
     isTutorial: z.boolean().optional(),
     recurrence: recurrenceSchema.optional(),
     module: z.enum(['home', 'personal']).optional(),
@@ -137,6 +141,8 @@ export const updateTaskSchema = z.object({
       effort: z.number().int().min(1).max(3).nullable(),
       category: nullableText(40),
       room: nullableText(40),
+      location: nullableText(200),
+      preparation: nullableText(500),
       remindBeforeMinutes: remindBefore,
     })
     .partial()
@@ -181,6 +187,8 @@ const CHANGE_COLUMNS = {
   effort: 'effort',
   category: 'category',
   room: 'room',
+  location: 'location',
+  preparation: 'preparation',
   remindBeforeMinutes: 'remind_before_minutes',
 } as const;
 
@@ -215,6 +223,8 @@ export function createTaskService(db: DbClient) {
         p_idempotency_key: t.idempotencyKey,
         p_module: t.module,
         p_remind_before_minutes: t.remindBeforeMinutes,
+        p_location: t.location,
+        p_preparation: t.preparation,
       });
     },
 
