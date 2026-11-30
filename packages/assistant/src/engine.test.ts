@@ -475,7 +475,7 @@ describe('Agenda pessoal pelo bot', () => {
 
     const agenda = await say('/agenda');
     expect(agenda.reply).toMatch(
-      /^📅 Sua agenda \(só você vê\):\n1\) Ir ao dentista — 📅 Agenda — /,
+      /└─+\n📅 Sua agenda \(só você vê\):\n1\) Ir ao dentista — 📅 Agenda — /,
     );
     expect(agenda.reply).not.toContain('louça');
 
@@ -486,8 +486,38 @@ describe('Agenda pessoal pelo bot', () => {
     expect((await say('/hoje')).reply).not.toContain('dentista');
 
     const other = await sayAsPedro('/agenda');
-    expect(other.reply).toContain('Nenhum compromisso aqui.');
-    expect(other.reply).not.toContain('dentista');
+    expect(other.reply).toBe('📅 Sua agenda (só você vê):\nNenhum compromisso aqui.');
+  });
+
+  it('"tarefas" e "agenda" abrem com a próxima pendência em cartão, separando casa e Agenda', async () => {
+    await say('tarefa: varrer a sala');
+    await say('tarefa: lavar a louça hoje');
+    await say('me lembra de ir ao dentista amanhã às 15h');
+    await say('me lembra de ligar para a escola depois de amanhã às 10h');
+
+    const home = (await say('tarefas')).reply;
+    const [homeCard] = home.split(/(?<=└─+)\n/);
+    expect(homeCard?.split('\n').slice(1, 4)).toEqual([
+      '│ 📋 TAREFA · próxima',
+      `├${'─'.repeat(22)}`,
+      '│ "Lavar a louça"',
+    ]);
+    expect(homeCard).not.toContain('dentista');
+    expect(home).toContain('1) Lavar a louça');
+    expect(home).toContain('2) Varrer a sala');
+
+    const agenda = (await say('agenda')).reply;
+    const [agendaCard] = agenda.split(/(?<=└─+)\n/);
+    expect(agendaCard?.split('\n').slice(1, 4)).toEqual([
+      '│ 📅 COMPROMISSO · próximo',
+      `├${'─'.repeat(22)}`,
+      '│ "Ir ao dentista"',
+    ]);
+    expect(agendaCard).toContain('│ ⏰ Quando:');
+    expect(agenda).not.toContain('louça');
+    expect(agenda).toContain('2) Ligar para a escola');
+
+    expect((await say('feito 1')).reply).toContain('"Ir ao dentista"');
   });
 
   it('/hoje mostra só a casa: o que vence hoje e o que está atrasado', async () => {

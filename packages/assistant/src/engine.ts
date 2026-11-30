@@ -35,6 +35,7 @@ import {
   listReply,
   modeReply,
   moduleQuestion,
+  nextCard,
   outOfScopeReply,
   taskLine,
   unknownReply,
@@ -613,13 +614,16 @@ export function createAssistant(deps: AssistantDeps) {
     turn.next = { list: shown.map((t) => t.id) };
     turn.event = 'list';
     if (shown.length > 0) turn.tip = 'done_number';
-    return listReply(
+    const list = listReply(
       turn.rc,
       header,
       shown,
       tasks.length > shown.length,
       intent.view === 'agenda' ? text.emptyAgenda : undefined,
     );
+    // "tarefas" e "agenda" abrem com a próxima pendência em cartão; a lista vem ordenada por prazo.
+    const next = intent.view === 'open' || intent.view === 'agenda' ? shown[0] : undefined;
+    return next ? `${nextCard(turn.rc, next)}\n${list}` : list;
   }
 
   async function summary(turn: Turn): Promise<string> {
