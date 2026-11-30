@@ -94,6 +94,33 @@ describe('assistente sem IA', () => {
     expect(r.reply).toContain('Prazo: sem prazo');
   });
 
+  it('a resposta é um cartão com cabeçalho dizendo que é tarefa, e o tema vem depois dele', async () => {
+    const r = (await say('Nova tarefa: lavar a louça amanhã às 20h pra Pedro')).reply;
+    const [card, flavor] = r.split(/(?<=└─+)\n/);
+    expect(card?.split('\n').slice(0, 3)).toEqual([
+      `┌${'─'.repeat(22)}`,
+      '│ 📋 TAREFA · criada',
+      `├${'─'.repeat(22)}`,
+    ]);
+    expect(card?.split('\n')[3]).toBe('│ "Lavar a louça"');
+    expect(card?.split('\n').at(-1)).toBe(`└${'─'.repeat(22)}`);
+    expect(flavor).toMatch(/Missão registrada/);
+  });
+
+  it('detalhes viram cartão com a situação; compromisso diz "Observações" e não "Responsável"', async () => {
+    await say('tarefa: varrer a sala');
+    await say('me lembra de ir ao dentista amanhã às 15h');
+    await say('pendentes');
+    const home = (await say('detalhes 1')).reply;
+    expect(home).toContain('│ 📋 TAREFA · detalhes');
+    expect(home).toContain('│ 📌 Situação: pendente');
+    expect(home).toContain('│ 👤 Responsável:');
+    await say('/agenda');
+    const appointment = (await say('detalhes 1')).reply;
+    expect(appointment).toContain('│ 📅 COMPROMISSO · detalhes');
+    expect(appointment).not.toContain('Responsável');
+  });
+
   it('a mesma mensagem repetida não duplica', async () => {
     const key = `web:${crypto.randomUUID()}`;
     const first = await say('tarefa: varrer a sala', {}, key);
@@ -138,7 +165,7 @@ describe('assistente sem IA', () => {
     const r = await say('adiar louça para sexta às 18h');
     expect(r.changed).toBe(true);
     expect(r.reply).toMatch(
-      /^Missão atualizada: "Lavar a louça"\.\n⏰ Novo prazo: sex\., .+ 18:00\.$/,
+      /^┌─+\n│ 📋 TAREFA · atualizada\n├─+\n│ "Lavar a louça"\n│ ⏰ Novo prazo: sex\., .+ 18:00\.\n└─+$/,
     );
     expect((await say('adiar louça para sexta às 18h')).reply).toBe(
       'Nada mudou em "Lavar a louça": os dados já estavam assim.',
@@ -197,14 +224,20 @@ describe('assistente sem IA', () => {
   it('desfazer cancela a criação e diz o que foi desfeito', async () => {
     await say('tarefa: errei o nome');
     const r = await say('desfazer');
-    expect(r.reply).toBe('Autocrítica aceita. Criação desfeita: "Errei o nome" foi cancelada.');
+    expect(r.reply).toContain('│ 📋 TAREFA · ação desfeita');
+    expect(r.reply).toContain(
+      '│ Autocrítica aceita. Criação desfeita: "Errei o nome" foi cancelada.',
+    );
     expect(await openTitles()).toEqual([]);
   });
 
   it('modo sério muda o tom das respostas seguintes', async () => {
     expect((await say('modo sério')).reply).toMatch(/^Entendido: modo sério/);
     await refreshAna();
-    expect((await say('tarefa: varrer')).reply).toMatch(/^Tarefa criada: "Varrer"\./);
+    const r = (await say('tarefa: varrer')).reply;
+    expect(r).toContain('│ 📋 TAREFA · criada');
+    expect(r).toContain('│ "Varrer"');
+    expect(r).not.toMatch(/Missão|Miau|camarada/i);
   });
 
   it('resumo usa contagens reais', async () => {
@@ -410,7 +443,8 @@ describe('Agenda pessoal pelo bot', () => {
   it('"me lembra de..." cria compromisso privado com aviso antes, citando a Agenda', async () => {
     const r = await say('Me lembra de ir ao dentista quinta às 15h e me avisa 1 hora antes');
     expect(r).toMatchObject({ intent: 'create_task', changed: true });
-    expect(r.reply).toContain('Compromisso criado na sua Agenda: "Ir ao dentista".');
+    expect(r.reply).toContain('│ 📅 COMPROMISSO · criado');
+    expect(r.reply).toContain('│ "Ir ao dentista"');
     expect(r.reply).toContain('só você vê');
     expect(r.reply).toContain('🔔 Avisos: 1 h antes');
     expect(r.reply).not.toContain('Responsável');
@@ -519,7 +553,7 @@ describe('Agenda pessoal pelo bot', () => {
 
     const chosen = await say('1');
     expect(chosen.changed).toBe(true);
-    expect(chosen.reply).toContain('Compromisso criado na sua Agenda');
+    expect(chosen.reply).toContain('📅 COMPROMISSO · criado');
     expect(await openTitles()).toEqual([]);
 
     await say('tenho que ir ao dentista quinta às 15h');
@@ -534,7 +568,7 @@ describe('Agenda pessoal pelo bot', () => {
     expect(r.reply).toContain('Foi algo assim?');
     expect(r.reply).toMatch(/1\) Criar o compromisso "Dentista"/);
     expect(r.reply).toMatch(/2\) Criar a tarefa "Dentista"/);
-    expect((await say('1')).reply).toContain('Compromisso criado na sua Agenda');
+    expect((await say('1')).reply).toContain('📅 COMPROMISSO · criado');
   });
 
   it('a IA pode escolher o módulo; sem módulo e com cara de compromisso, pergunta', async () => {
@@ -544,7 +578,7 @@ describe('Agenda pessoal pelo bot', () => {
       module: 'personal',
     });
     expect((await say('bora pagar o IPTU dia 10', { model: personal })).reply).toContain(
-      'Compromisso criado na sua Agenda',
+      '📅 COMPROMISSO · criado',
     );
     const unsure = new FakeModel({
       type: 'create_task',

@@ -1,6 +1,7 @@
 import { formatDateTime } from '@camarada/shared';
+import { renderCard } from './card.ts';
 import type { PersonaIntensity } from './index.ts';
-import { actionMessage, isSensitive, type PanelEvent } from './panel.ts';
+import { actionFlavor, actionMessage, isSensitive, type PanelEvent } from './panel.ts';
 
 /** O mínimo de uma tarefa para descrever o resultado (compatível com `Task` de @camarada/db). */
 export interface ResultTask {
@@ -28,6 +29,8 @@ export interface MessageFormat {
   tz: string;
   /** Nome do responsável; `null` = tarefa compartilhada. */
   memberName(id: string | null): string;
+  /** `card`: cartão com cabeçalho (bot). Sem valor, texto corrido (painel). */
+  style?: 'card';
 }
 
 const NOOP_EVENTS = new Set([
@@ -158,13 +161,21 @@ export function changeLines(
   return lines;
 }
 
+const STATUS_APPOINTMENT: Record<string, string> = {
+  pending: 'pendente',
+  in_progress: 'pendente',
+  completed: 'concluído',
+  cancelled: 'cancelado',
+};
+
 function undoLines(r: ActionResult, intensity: PersonaIntensity, fmt: MessageFormat): string[] {
   const q = `"${r.task.title}"`;
-  const status = STATUS[r.task.status] ?? r.task.status;
+  const personal = r.task.module === 'personal';
+  const status = (personal ? STATUS_APPOINTMENT : STATUS)[r.task.status] ?? r.task.status;
   const lines: string[] = [];
   switch (r.undone_event_type) {
     case 'created':
-      lines.push(`Criação desfeita: ${q} foi cancelada.`);
+      lines.push(`Criação desfeita: ${q} foi ${personal ? 'cancelado' : 'cancelada'}.`);
       break;
     case 'completed':
       lines.push(`Conclusão desfeita: ${q} voltou a ficar ${status}.`);
@@ -185,15 +196,50 @@ function undoLines(r: ActionResult, intensity: PersonaIntensity, fmt: MessageFor
     lines.push('🔁 A próxima repetição criada por essa ação foi removida.');
   if (r.recurrence_active === true) lines.push('🔁 As repetições voltaram a valer.');
   if (r.recurrence_active === false) lines.push('🔁 As repetições foram encerradas.');
-  if (intensity !== 'off' && !isSensitive(r.task.title)) {
+  if (!personal && intensity !== 'off' && !isSensitive(r.task.title)) {
     lines[0] = `Autocrítica aceita. ${lines[0] ?? ''}`;
   }
   return lines;
 }
 
+/** Palavra do cabeçalho: o que é o item e o que aconteceu com ele. */
+const CARD_EVENT: Record<PanelEvent, [task: string, appointment: string]> = {
+  created: ['criada', 'criado'],
+  updated: ['atualizada', 'atualizado'],
+  completed: ['concluída', 'concluído'],
+  reopened: ['reaberta', 'reaberto'],
+  cancelled: ['cancelada', 'cancelado'],
+  undone: ['ação desfeita', 'ação desfeita'],
+  photo_added: ['foto anexada', 'foto anexada'],
+  photo_removed: ['foto removida', 'foto removida'],
+};
+
+/** Cabeçalho de cartão: "📋 TAREFA · criada" ou "📅 COMPROMISSO · criado". */
+export function cardHeader(kind: 'task' | 'appointment', what: string): string {
+  return `${kind === 'task' ? '📋 TAREFA' : '📅 COMPROMISSO'} · ${what}`;
+}
+
+function noopMessage(event: string, q: string, personal: boolean): string | null {
+  switch (event) {
+    case 'task_already_completed':
+      return `${q} já estava ${personal ? 'concluído' : 'concluída'}. Nada mudou.`;
+    case 'task_already_open':
+      return `${q} já estava pendente. Nada mudou.`;
+    case 'task_already_cancelled':
+      return `${q} já estava ${personal ? 'cancelado' : 'cancelada'}. Nada mudou.`;
+    case 'task_unchanged':
+      return `Nada mudou em ${q}: os dados já estavam assim.`;
+    case 'photo_already_removed':
+      return `A foto já tinha sido removida de ${q}.`;
+    default:
+      return null;
+  }
+}
+
 /**
- * Confirmação de uma ação: diz qual tarefa foi afetada e o que mudou.
- * Uma linha por fato; o painel e o bot usam o mesmo texto.
+ * Confirmação de uma ação: diz qual item (tarefa ou compromisso) foi afetado e o que mudou.
+ * Uma linha por fato. No painel é texto corrido; no bot (`fmt.style === 'card'`) é um cartão com
+ * cabeçalho, e o tempero da persona vem depois dele (só em tarefas da casa).
  */
 export function resultMessage(
   event: PanelEvent,
@@ -203,32 +249,38 @@ export function resultMessage(
   before?: { title: string },
 ): string {
   const q = `"${r.task.title}"`;
-  switch (r.event) {
-    case 'task_already_completed':
-      return `${q} já estava concluída. Nada mudou.`;
-    case 'task_already_open':
-      return `${q} já estava pendente. Nada mudou.`;
-    case 'task_already_cancelled':
-      return `${q} já estava cancelada. Nada mudou.`;
-    case 'task_unchanged':
-      return `Nada mudou em ${q}: os dados já estavam assim.`;
-    case 'photo_already_removed':
-      return `A foto já tinha sido removida de ${q}.`;
-    case 'action_undone':
-      return undoLines(r, intensity, fmt).join('\n');
-  }
-  const lines = [
-    event === 'created' && r.task.module === 'personal'
-      ? `Compromisso criado na sua Agenda: ${q}.`
-      : actionMessage(event, r.task.title, intensity),
-  ];
-  if (event === 'created') lines.push(...factLines(r.task, fmt));
-  if (event === 'updated' && r.changes) lines.push(...changeLines(r.changes, fmt, before));
-  if (event === 'completed' || event === 'cancelled') {
-    if (r.recurrence_stopped === true) lines.push('🔁 As próximas repetições foram encerradas.');
-    else if (r.next_task?.due_at) {
-      lines.push(`🔁 Próxima: ${formatDateTime(r.next_task.due_at, fmt.tz)}.`);
+  const personal = r.task.module === 'personal';
+  const noop = noopMessage(r.event, q, personal);
+  if (noop) return noop;
+
+  const details: string[] = [];
+  if (r.event === 'action_undone') {
+    details.push(...undoLines(r, intensity, fmt));
+  } else {
+    if (event === 'created') details.push(...factLines(r.task, fmt));
+    if (event === 'updated' && r.changes) details.push(...changeLines(r.changes, fmt, before));
+    if (event === 'completed' || event === 'cancelled') {
+      if (r.recurrence_stopped === true)
+        details.push('🔁 As próximas repetições foram encerradas.');
+      else if (r.next_task?.due_at) {
+        details.push(`🔁 Próxima: ${formatDateTime(r.next_task.due_at, fmt.tz)}.`);
+      }
     }
   }
-  return lines.join('\n');
+
+  if (fmt.style === 'card') {
+    const word = CARD_EVENT[event][personal ? 1 : 0];
+    const header = cardHeader(personal ? 'appointment' : 'task', word);
+    const body = r.event === 'action_undone' ? details : [q, ...details];
+    const card = renderCard(header, body);
+    const flavor = actionFlavor(event, r.task.title, intensity, r.task.module);
+    return flavor ? `${card}\n${flavor}` : card;
+  }
+
+  if (r.event === 'action_undone') return details.join('\n');
+  const head =
+    event === 'created' && personal
+      ? `Compromisso criado na sua Agenda: ${q}.`
+      : actionMessage(event, r.task.title, intensity, r.task.module);
+  return [head, ...details].join('\n');
 }

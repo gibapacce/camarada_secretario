@@ -36,6 +36,10 @@ function textOf(job: ReminderJob): string {
     sentAt: job.attempted_at,
     timezone: job.timezone,
     shared: job.task.shared,
+    module: job.task.module,
+    offsetMinutes: job.offset_minutes,
+    location: job.task.location,
+    preparation: job.task.preparation,
   });
 }
 
@@ -46,8 +50,12 @@ export async function runReminders(deps: ReminderDeps, now?: Date): Promise<Remi
     let outcome: ReminderOutcome = 'sent';
     let error: string | undefined;
     try {
+      const personal = job.task.module === 'personal';
       const button = deps.panelUrl
-        ? { text: 'Abrir tarefa', url: `${deps.panelUrl}/tarefas/${job.task.id}` }
+        ? {
+            text: personal ? 'Abrir compromisso' : 'Abrir tarefa',
+            url: `${deps.panelUrl}/${personal ? 'agenda' : 'tarefas'}/${job.task.id}`,
+          }
         : undefined;
       await deps.telegram.sendMessage(job.chat_id, textOf(job), button);
     } catch (e) {

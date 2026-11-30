@@ -1,5 +1,12 @@
 import type { Task } from '@camarada/db';
-import { factLines, panelText, type MessageFormat, type PersonaIntensity } from '@camarada/persona';
+import {
+  cardHeader,
+  factLines,
+  panelText,
+  renderCard,
+  type MessageFormat,
+  type PersonaIntensity,
+} from '@camarada/persona';
 import { formatDateTime } from '@camarada/shared';
 import type { Intent, IntentOf } from './intents.ts';
 
@@ -28,12 +35,33 @@ export function taskLine(ctx: ReplyContext, t: Task, index?: number): string {
   return line;
 }
 
+const STATUS_WORD: Record<string, [task: string, appointment: string]> = {
+  pending: ['pendente', 'pendente'],
+  in_progress: ['em andamento', 'em andamento'],
+  completed: ['concluída', 'concluído'],
+  cancelled: ['cancelada', 'cancelado'],
+};
+
+/** Detalhes de um item em cartão, com o cabeçalho dizendo se é tarefa ou compromisso. */
+export function detailsCard(ctx: ReplyContext, t: Task, extra: string[] = []): string {
+  const personal = t.module === 'personal';
+  const status = STATUS_WORD[t.status]?.[personal ? 1 : 0] ?? t.status;
+  return renderCard(cardHeader(personal ? 'appointment' : 'task', 'detalhes'), [
+    `"${t.title}"`,
+    ...factLines(t, formatOf(ctx)),
+    `📌 Situação: ${status}${t.is_overdue ? ' ⚠️ atrasado' : ''}`,
+    ...(t.description ? [`📝 ${personal ? 'Observações' : 'Descrição'}: ${t.description}`] : []),
+    ...(t.photo_count > 0 ? [`📸 ${t.photo_count} foto(s)`] : []),
+    ...extra,
+  ]);
+}
+
 export function taskFacts(ctx: ReplyContext, t: Task): string {
   return factLines(t, formatOf(ctx)).join('\n');
 }
 
 export function formatOf(ctx: ReplyContext): MessageFormat {
-  return { tz: ctx.tz, memberName: (id) => who(ctx, id) };
+  return { tz: ctx.tz, memberName: (id) => who(ctx, id), style: 'card' };
 }
 
 export function listReply(

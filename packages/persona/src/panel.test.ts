@@ -135,6 +135,75 @@ describe('resultMessage', () => {
     ).toContain('⏰ Quando: sem data');
   });
 
+  it('bot: cartão com cabeçalho que diz se é tarefa ou compromisso, tempero só na tarefa da casa', () => {
+    const card = { ...fmt, style: 'card' as const };
+    const home = resultMessage('completed', { event: 'task_completed', task: base }, 'full', card);
+    expect(home).toBe(
+      [
+        '┌──────────────────────',
+        '│ 📋 TAREFA · concluída',
+        '├──────────────────────',
+        '│ "Lavar a louça"',
+        '└──────────────────────',
+        '✅ Vitória do proletariado! A burguesia da pia treme. 🐱🚩',
+      ].join('\n'),
+    );
+
+    const agenda = { ...base, module: 'personal', location: 'Clínica A' };
+    const created = resultMessage('created', { event: 'task_created', task: agenda }, 'full', card);
+    expect(created).toBe(
+      [
+        '┌──────────────────────',
+        '│ 📅 COMPROMISSO · criado',
+        '├──────────────────────',
+        '│ "Lavar a louça"',
+        '│ 📅 Agenda pessoal: só você vê este item.',
+        '│ ⏰ Quando: sex., 13/11, 20:00',
+        '│ 📍 Local: Clínica A',
+        '└──────────────────────',
+      ].join('\n'),
+    );
+    expect(
+      resultMessage('cancelled', { event: 'task_cancelled', task: agenda }, 'full', card),
+    ).toContain('📅 COMPROMISSO · cancelado');
+    // Painel (sem style) segue em texto corrido e também chama de compromisso.
+    expect(resultMessage('completed', { event: 'task_completed', task: agenda }, 'off', fmt)).toBe(
+      'Compromisso concluído: "Lavar a louça".',
+    );
+  });
+
+  it('concordância: compromisso é masculino ("já estava concluído")', () => {
+    const agenda = { ...base, module: 'personal' };
+    expect(
+      resultMessage('completed', { event: 'task_already_completed', task: agenda }, 'off', fmt),
+    ).toBe('"Lavar a louça" já estava concluído. Nada mudou.');
+    expect(
+      resultMessage('cancelled', { event: 'task_already_cancelled', task: base }, 'off', fmt),
+    ).toBe('"Lavar a louça" já estava cancelada. Nada mudou.');
+  });
+
+  it('falhas falam em compromisso quando o item é da Agenda', () => {
+    expect(
+      failureMessage('full', {
+        event: 'completed',
+        title: 'Dentista',
+        module: 'personal',
+        code: 'task_not_found',
+      }),
+    ).toBe(
+      'Não consegui concluir o compromisso "Dentista". Tarefa não encontrada. Nada foi alterado.',
+    );
+    expect(
+      failureMessage('off', {
+        event: 'created',
+        title: 'X',
+        module: 'personal',
+        uncertain: true,
+        code: 'network_error',
+      }),
+    ).toContain('se o compromisso "X" foi criado');
+  });
+
   it('descreve local, levar/preparar e avisos alterados em compromissos', () => {
     const r = {
       event: 'task_updated',

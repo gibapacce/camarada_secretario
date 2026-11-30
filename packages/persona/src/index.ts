@@ -9,7 +9,9 @@ export function isPersonaIntensity(value: unknown): value is PersonaIntensity {
   return typeof value === 'string' && (PERSONA_INTENSITIES as readonly string[]).includes(value);
 }
 
+export { renderCard } from './card.ts';
 export {
+  actionFlavor,
   actionMessage,
   errorMessage,
   failureMessage,
@@ -20,6 +22,7 @@ export {
   type PanelText,
 } from './panel.ts';
 export {
+  cardHeader,
   changeLines,
   factLines,
   isNoop,

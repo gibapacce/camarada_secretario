@@ -20,7 +20,16 @@ export interface ReminderJob {
   chat_id: number;
   intensity: PersonaIntensity;
   timezone: string;
-  task: { id: string; title: string; due_at: string; module: TaskModule; shared: boolean };
+  task: {
+    id: string;
+    title: string;
+    due_at: string;
+    module: TaskModule;
+    shared: boolean;
+    /** Só itens pessoais (Agenda) têm local e "levar/preparar". */
+    location: string | null;
+    preparation: string | null;
+  };
 }
 
 const claimSchema = z.object({
