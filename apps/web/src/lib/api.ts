@@ -2,13 +2,21 @@ import type {
   TaskDetailsResult as DbTaskDetails,
   MemberContext,
   Task,
+  TaskCounts,
   TaskListResult,
   TaskPhoto,
   TaskResult,
 } from '@camarada/db';
 import { errorMessage } from '@camarada/persona';
 
-export type { MemberContext, Task, TaskEvent, TaskListResult, TaskResult } from '@camarada/db';
+export type {
+  MemberContext,
+  Task,
+  TaskCounts,
+  TaskEvent,
+  TaskListResult,
+  TaskResult,
+} from '@camarada/db';
 
 /** Foto como o Worker devolve: sem o caminho interno, com URL temporária (ou null se indisponível). */
 export type Photo = Omit<TaskPhoto, 'storage_path'> & { url?: string | null };
@@ -93,6 +101,7 @@ export interface Api {
   me(): Promise<MemberContext>;
   updatePreferences(p: PreferencesInput): Promise<unknown>;
   listTasks(params: ListParams): Promise<TaskListResult>;
+  taskCounts(): Promise<TaskCounts>;
   getTask(id: string): Promise<TaskDetailsResult>;
   createTask(input: CreateTaskInput, key: string): Promise<TaskResult>;
   updateTask(id: string, changes: TaskChanges, key: string): Promise<TaskResult>;
@@ -172,6 +181,7 @@ export function createApi(
       if (p.module === 'personal') q.set('module', 'personal');
       return request('GET', `/api/tasks?${q.toString()}`);
     },
+    taskCounts: () => request('GET', '/api/summary'),
     getTask: (id) => request('GET', `/api/tasks/${enc(id)}`),
     createTask: (input, key) => request('POST', '/api/tasks', input, key),
     updateTask: (id, changes, key) => request('PATCH', `/api/tasks/${enc(id)}`, { changes }, key),

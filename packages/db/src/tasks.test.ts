@@ -311,6 +311,44 @@ describe('consultas', () => {
     expect(list.tasks[0]?.is_overdue).toBe(true);
   });
 
+  it('totais não dependem do limite das listas e usam o fuso da casa', async () => {
+    const now = '2026-11-18T12:00:00.000Z';
+    await pg.query(
+      `insert into tasks (household_id, title) select $1, 'Pendente ' || n from generate_series(1, 250) n`,
+      [f.householdId],
+    );
+    const row = (title: string, due: string | null, done?: [string, string]) =>
+      pg.query(
+        `insert into tasks (household_id, title, due_at, status, completed_at, completed_by_member_id)
+         values ($1, $2, $3, $4, $5, $6)`,
+        [
+          f.householdId,
+          title,
+          due,
+          done ? 'completed' : 'pending',
+          done?.[0] ?? null,
+          done?.[1] ?? null,
+        ],
+      );
+    await row('Atrasada', '2026-11-17T12:00:00Z');
+    await row('Último instante da janela', '2026-11-26T02:59:00Z');
+    await row('Fora da janela', '2026-11-26T03:00:00Z');
+    await row('Sábado à noite', null, ['2026-11-15T02:59:00Z', f.ownerId]);
+    await row('Domingo 00:00', null, ['2026-11-15T03:00:00Z', f.ownerId]);
+    await row('Terça', null, ['2026-11-17T12:00:00Z', f.memberId]);
+    await create('Treino', { isTutorial: true });
+    await create('Item pessoal', { module: 'personal' });
+
+    expect(await svc.taskCounts({ householdId: f.householdId, now })).toEqual({
+      ok: true,
+      open: 253,
+      overdue: 1,
+      due_week: 1,
+      completed_week: 2,
+      completed_by: { [f.ownerId]: 1, [f.memberId]: 1 },
+    });
+  });
+
   it('detalhes trazem o histórico em ordem', async () => {
     const task = await create('x');
     await svc.completeTask({

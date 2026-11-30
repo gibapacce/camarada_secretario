@@ -112,6 +112,9 @@ function fakeApi(intensity: PersonaIntensity = 'full') {
                 : [pending, overdue],
       }),
     ),
+    taskCounts: vi.fn(() =>
+      ok({ open: 312, overdue: 1, due_week: 4, completed_week: 7, completed_by: {} }),
+    ),
     getTask: vi.fn((_id: string) =>
       ok({
         task: { ...pending, photo_count: 1 },
@@ -235,7 +238,7 @@ describe('App', () => {
     expect(await screen.findByRole('heading', { name: 'Assembleia Geral' })).toBeDefined();
     expect(screen.getByText(/Miau, camarada Giba!/)).toBeDefined();
     const counter = await screen.findByText('Missões em andamento');
-    expect(counter.previousElementSibling?.textContent).toBe('2');
+    expect(counter.previousElementSibling?.textContent).toBe('312');
     expect(screen.getByRole('link', { name: 'Plano Quinquenal' })).toBeDefined();
   });
 

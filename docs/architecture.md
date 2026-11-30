@@ -127,7 +127,8 @@ Regras de dados:
   criar, concluir, reabrir, cancelar, editar e anexar/remover fotos de um item pessoal de outra
   pessoa devolvem `task_not_found` (`photo_not_found` para fotos), sem revelar que o item existe.
 - `list_tasks` devolve só `home` por padrão (resumos e contadores da casa não incluem itens
-  pessoais). `p_module = 'personal'` exige `p_viewer_member_id` e lista só os itens dele.
+  pessoais). Os totais do resumo (painel e bot) vêm de `task_counts()`, que agrega no banco só
+  tarefas da casa (sem treino) com as janelas no fuso da casa, em vez de contar listas limitadas. `p_module = 'personal'` exige `p_viewer_member_id` e lista só os itens dele.
   `get_task` oculta itens pessoais sem `p_viewer_member_id` igual ao dono.
 - Lembretes de item pessoal vão só ao dono; o job traz `task.module` e `shared` só vale para
   tarefa coletiva da casa.

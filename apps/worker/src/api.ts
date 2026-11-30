@@ -240,6 +240,13 @@ const routes: Route[] = [
     },
   },
   {
+    pattern: /^\/api\/summary$/,
+    methods: {
+      GET: async ({ deps, member }) =>
+        result(await deps.tasks.taskCounts({ householdId: member.member.household_id })),
+    },
+  },
+  {
     pattern: /^\/api\/tasks$/,
     methods: {
       GET: async ({ url, deps, member }) => {

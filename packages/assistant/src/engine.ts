@@ -627,18 +627,9 @@ export function createAssistant(deps: AssistantDeps) {
   }
 
   async function summary(turn: Turn): Promise<string> {
-    const hh = turn.member.member.household_id;
-    const weekStart = dayStartUtc(startOfWeek(turn.today), turn.rc.tz);
-    const [open, overdue, done] = await Promise.all([
-      deps.tasks.listTasks({ householdId: hh, view: 'open', limit: 200 }),
-      deps.tasks.listTasks({ householdId: hh, view: 'overdue', limit: 200 }),
-      deps.tasks.listTasks({ householdId: hh, view: 'completed', from: weekStart, limit: 200 }),
-    ]);
+    const counts = await deps.tasks.taskCounts({ householdId: turn.member.member.household_id });
     const byMember = turn.member.members
-      .map(
-        (m) =>
-          `${m.display_name} ${done.tasks.filter((t) => t.completed_by_member_id === m.id).length}`,
-      )
+      .map((m) => `${m.display_name} ${counts.completed_by[m.id] ?? 0}`)
       .join(', ');
     const head =
       turn.rc.intensity === 'off'
@@ -647,7 +638,7 @@ export function createAssistant(deps: AssistantDeps) {
     turn.event = 'summary';
     return [
       head,
-      `✅ Concluídas: ${done.tasks.length} | ⏳ Pendentes: ${open.tasks.length} | ⚠️ Atrasadas: ${overdue.tasks.length}`,
+      `✅ Concluídas: ${counts.completed_week} | ⏳ Pendentes: ${counts.open} | ⚠️ Atrasadas: ${counts.overdue}`,
       `Conclusões por pessoa: ${byMember}.`,
     ].join('\n');
   }

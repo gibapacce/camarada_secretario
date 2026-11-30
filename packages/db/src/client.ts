@@ -7,6 +7,7 @@ export const DB_FUNCTIONS = [
   'undo_last_action',
   'list_tasks',
   'get_task',
+  'task_counts',
   'get_member_context',
   'get_member_context_by_telegram',
   'create_telegram_link_code',

@@ -15,6 +15,7 @@ export {
   recurrenceSchema,
   updateTaskSchema,
   type Task,
+  type TaskCounts,
   type TaskDetailsResult,
   type TaskEvent,
   type TaskListResult,

@@ -7,6 +7,17 @@ Registro do que já foi entregue, do mais novo para o mais antigo. O que ainda f
 branch (ou PR) e uma ou duas linhas do que mudou, mais links. O detalhe longo mora em
 [architecture.md](architecture.md), [persona.md](persona.md) e [telegram.md](telegram.md), não aqui.
 
+## 30/11/2026 — Totais corretos no resumo do painel e do bot
+
+Os contadores do resumo (pendentes, atrasadas, vencem na semana, concluídas na semana e conclusões
+por pessoa) vêm de uma consulta agregada por casa, `task_counts()`, em vez do tamanho de listas
+limitadas a 200. As janelas de semana e prazo usam o fuso da casa (semana começa no domingo). O
+painel faz uma chamada (`GET /api/summary`) mais as prévias limitadas (5 atrasadas, 10 "comigo"); o
+bot usa o mesmo serviço. Itens pessoais e de treino ficam de fora. Teste com mais de 200 tarefas e
+bordas de fuso em [tasks.test.ts](../packages/db/src/tasks.test.ts). Branch `fix/totais-resumo`.
+([migração](../supabase/migrations/20261130150000_task_counts.sql),
+[painel](../apps/web/src/pages/SummaryPage.tsx), [bot](../packages/assistant/src/engine.ts))
+
 ## 30/11/2026 — Criar tarefa e compromisso em modal no calendário
 
 Os botões **Nova tarefa** (casa) e **Novo compromisso** (Agenda) do calendário abrem o formulário
