@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { parseWhen } from './dates.ts';
 import { intentSchema, LIST_VIEWS, type Intent } from './intents.ts';
-import { parseAssignee } from './rules.ts';
+import { looksLikeAppointment, parseAssignee } from './rules.ts';
 
 export interface InterpretInput {
   text: string;
@@ -48,6 +48,7 @@ const aiOutputSchema = z.object({
   when: z.string().max(100).optional(),
   assignee: z.string().max(60).optional(),
   priority: z.enum(['low', 'normal', 'high']).optional(),
+  module: z.enum(['home', 'personal']).optional(),
   task: z.string().max(200).optional(),
   view: z.enum(AI_VIEWS).optional(),
   clear_due: z.boolean().optional(),
@@ -62,6 +63,7 @@ const JSON_SCHEMA = {
     when: { type: 'string' },
     assignee: { type: 'string' },
     priority: { type: 'string', enum: ['low', 'normal', 'high'] },
+    module: { type: 'string', enum: ['home', 'personal'] },
     task: { type: 'string' },
     view: { type: 'string', enum: AI_VIEWS },
     clear_due: { type: 'boolean' },
@@ -85,7 +87,9 @@ export function systemPrompt(input: InterpretInput): string {
     '  Nunca invente prazo.',
     '- assignee: "me" se for para quem escreve; "shared" se for para os dois; ou o nome do membro.',
     '- task: para tarefas existentes, o número da lista ou palavras que identificam a tarefa.',
-    '- view (list_tasks): open, overdue, due_week, completed_week, mine, shared, with_photos.',
+    '- view (list_tasks): open, overdue, due_week, completed_week, mine, shared, with_photos, agenda, today.',
+    '- module (create_task): personal para compromissos e lembretes só do usuário (consulta, reunião,',
+    '  "me lembra de..."); home para tarefas da casa. Omita se estiver em dúvida.',
     '- priority: high só se o usuário disser que é urgente/importante.',
     '- clear_due (update_task): true se pedir para tirar o prazo.',
   ].join('\n');
@@ -114,15 +118,21 @@ export function toIntent(out: AiOutput, input: InterpretInput): Intent | null {
 
   let candidate: unknown;
   switch (out.intent) {
-    case 'create_task':
+    case 'create_task': {
+      const module = out.module;
       candidate = {
         type: 'create_task',
         title: out.title?.trim(),
         ...dateTime,
-        ...(who && { assignee: who }),
+        // Item pessoal não tem responsável.
+        ...(who && module !== 'personal' && { assignee: who }),
         ...(out.priority && { priority: out.priority }),
+        ...(module === 'personal' && { module }),
+        // Sem módulo e com cara de compromisso: o motor pergunta antes de gravar.
+        ...(!module && !who && out.title && looksLikeAppointment(out.title) && { ask: true }),
       };
       break;
+    }
     case 'list_tasks':
       candidate = { type: 'list_tasks', view: out.view ?? 'open' };
       break;

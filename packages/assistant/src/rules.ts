@@ -12,6 +12,51 @@ export interface RuleContext {
 const CREATE_RE =
   /^(?:\/nova|criar(?:\s+(?:uma\s+)?tarefa)?|crie|cria|nova\s+tarefa|tarefa|adicionar|adiciona|add|anotar?|lembrar\s+de|preciso|precisamos|temos\s+que|tenho\s+que)\s*:?\s+/;
 
+// Prefixos que já dizem "tarefa da casa": nunca perguntam o módulo.
+const HOME_PREFIX_RE =
+  /^(?:\/nova|nova\s+tarefa|criar\s+(?:uma\s+)?tarefa|tarefa|precisamos|temos\s+que)\b/;
+
+// Pedidos para o secretário ("me lembra de...") e comandos da Agenda criam item pessoal.
+const PERSONAL_RE =
+  /^(?:me\s+(?:lembr(?:a|e|ar)|avis(?:a|e|ar))(?!\s*(?:\d|um\b|uma\b|meia\b))|lembra-me|agendar|(?:novo\s+)?compromisso|lembrete|pessoal)\b\s*[:,]?\s*(?:(?:de|do|da|dos|das|que|sobre)\s+)?/;
+const AGENDA_SUFFIX_RE = /\s*\b(?:na|pra|para|a)\s+minha\s+agenda\b/;
+
+// Assuntos que costumam ser compromissos pessoais: sem dizer o módulo, o bot pergunta.
+const APPOINTMENT_RE =
+  /\b(?:consultas?|dentista|medic[oa]s?|exames?|reuniao|reunioes|entrevista|voo|aniversario|cabeleireir[oa]|barbeiro|psicolog[oa]|terapia|fisioterapia|dermatologista|oculista|vacina|retorno|cirurgia|casamento|batizado|formatura)\b/;
+
+export function looksLikeAppointment(title: string): boolean {
+  return APPOINTMENT_RE.test(fold(title));
+}
+
+const UNIT_MINUTES = (unit: string) =>
+  unit.startsWith('min') ? 1 : unit.startsWith('h') ? 60 : 1440;
+const AMOUNT = String.raw`(?:\d{1,3}|um|uma|meia)`;
+const OFFSET = String.raw`${AMOUNT}\s*(?:minutos?|min|horas?|hrs?|h|dias?)\s+antes`;
+const REMIND_CLAUSE = new RegExp(
+  String.raw`(?:\be\s+)?(?:\bme\s+)?\b(?:avis(?:a|e|ar)|(?:com\s+)?aviso\s+de)\s+(?:me\s+)?(?:de\s+)?(${OFFSET}(?:\s*(?:,|e)\s*${OFFSET})*)`,
+);
+
+/** "me avisa 1 dia antes e 1 hora antes": antecedências em minutos (até 3) e o texto sem a frase. */
+export function parseRemindBefore(text: string): { offsets: number[]; rest: string } {
+  const f = fold(text);
+  const m = REMIND_CLAUSE.exec(f);
+  if (!m?.[1]) return { offsets: [], rest: text };
+  const offsets = new Set<number>();
+  for (const part of m[1].matchAll(
+    new RegExp(String.raw`(${AMOUNT})\s*(minutos?|min|horas?|hrs?|h|dias?)\s+antes`, 'g'),
+  )) {
+    const amount =
+      part[1] === 'meia' ? 0.5 : part[1] === 'um' || part[1] === 'uma' ? 1 : Number(part[1]);
+    const minutes = amount * UNIT_MINUTES(part[2] ?? '');
+    if (Number.isInteger(minutes) && minutes >= 5 && minutes <= 10080) offsets.add(minutes);
+  }
+  const rest = `${text.slice(0, m.index)} ${text.slice(m.index + m[0].length)}`
+    .replace(/\s+/g, ' ')
+    .trim();
+  return { offsets: [...offsets].sort((a, b) => a - b).slice(0, 3), rest };
+}
+
 function refFrom(rest: string): TaskRef {
   const r = rest.replace(/^(?:a|o|as|os|da|do|tarefa|missao|numero|n)\s+/, '').trim();
   return /^\d{1,2}$/.test(r) ? { index: Number(r) } : { query: r };
@@ -59,8 +104,16 @@ function tidyTitle(text: string): string {
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
-/** Monta uma criação de tarefa a partir de texto livre (título, data, hora, responsável). */
-export function buildCreate(text: string, ctx: RuleContext): Intent | null {
+/**
+ * Monta uma criação a partir de texto livre (título, data, hora, responsável, avisos).
+ * `personal` cria na Agenda (sem responsável); `auto` pergunta o módulo se o assunto parece
+ * compromisso; `home` (padrão) é tarefa da casa.
+ */
+export function buildCreate(
+  text: string,
+  ctx: RuleContext,
+  mode: 'home' | 'personal' | 'auto' = 'home',
+): Intent | null {
   let raw = text;
   let priority: 'high' | undefined;
   const urgent = /\burgente\b/.exec(fold(raw));
@@ -68,17 +121,29 @@ export function buildCreate(text: string, ctx: RuleContext): Intent | null {
     priority = 'high';
     raw = `${raw.slice(0, urgent.index)}${raw.slice(urgent.index + urgent[0].length)}`;
   }
-  const when = parseWhen(raw, ctx.today);
-  const who = parseAssignee(when.rest, ctx);
-  const title = tidyTitle(who.rest);
+  // Antes da data: "1 hora antes" seria lido como horário.
+  const remind = parseRemindBefore(raw);
+  const when = parseWhen(remind.rest, ctx.today);
+  const personal = mode === 'personal';
+  const who = personal ? { rest: when.rest } : parseAssignee(when.rest, ctx);
+  const title = tidyTitle(
+    personal
+      ? who.rest.replace(/^[\s:,;-]+/, '').replace(/^(?:de|do|da|dos|das|que|sobre)\s+/i, '')
+      : who.rest,
+  );
   if (!title) return null;
+  const assignee = personal ? undefined : (who as { assignee?: string }).assignee;
+  const ask = mode === 'auto' && !assignee && looksLikeAppointment(title);
   return {
     type: 'create_task',
     title: title.slice(0, 200),
     ...(when.date && { date: when.date }),
     ...(when.time && { time: when.time }),
-    ...(who.assignee && { assignee: who.assignee }),
+    ...(assignee && { assignee }),
     ...(priority && { priority }),
+    ...(personal && { module: 'personal' }),
+    ...(ask && { ask: true }),
+    ...(remind.offsets.length > 0 && { remindBefore: remind.offsets }),
   } as Intent;
 }
 
@@ -129,7 +194,7 @@ export function parseRules(text: string, ctx: RuleContext): Intent | null {
   }
 
   const help =
-    /^(?:\/?ajuda|\/start|\/help|menu|me ensina|nao sei usar|o que voce faz|exemplos|como (?:faco|funciona)(?: .*)?)(?: (criar|consultar|concluir|fotos|lembretes|treino))?$/.exec(
+    /^(?:\/?ajuda|\/start|\/help|menu|me ensina|nao sei usar|o que voce faz|exemplos|como (?:faco|funciona)(?: .*)?)(?: (criar|consultar|concluir|fotos|lembretes|treino|agenda))?$/.exec(
       n,
     );
   if (help) {
@@ -154,6 +219,12 @@ export function parseRules(text: string, ctx: RuleContext): Intent | null {
   if (/^(?:\/?resumo|balanco|assembleia)(?: da semana)?$/.test(n))
     return { type: 'weekly_summary' };
 
+  if (/^(?:\/?agenda|\/?compromissos|minha agenda|meus compromissos)$/.test(n)) {
+    return { type: 'list_tasks', view: 'agenda' };
+  }
+  if (/^(?:\/?hoje|o que (?:tem|vence) hoje|(?:pra|para) hoje)$/.test(n)) {
+    return { type: 'list_tasks', view: 'today' };
+  }
   if (
     /^(?:\/?pendentes|o que falta(?: fazer)?|o que tem (?:pra|para) fazer|tarefas|lista|plano|missoes|\/lista)$/.test(
       n,
@@ -228,8 +299,20 @@ export function parseRules(text: string, ctx: RuleContext): Intent | null {
     }
   }
 
-  const create = CREATE_RE.exec(fold(text.trim()));
-  if (create) return buildCreate(text.trim().slice(create[0].length), ctx);
+  const folded = fold(text.trim());
+  const personal = PERSONAL_RE.exec(folded);
+  if (personal) return buildCreate(text.trim().slice(personal[0].length), ctx, 'personal');
+  const agendaSuffix = AGENDA_SUFFIX_RE.exec(folded);
+  if (agendaSuffix) {
+    const t = text.trim();
+    const rest = `${t.slice(0, agendaSuffix.index)} ${t.slice(agendaSuffix.index + agendaSuffix[0].length)}`;
+    return buildCreate(rest.trim(), ctx, 'personal');
+  }
+  const create = CREATE_RE.exec(folded);
+  if (create) {
+    const mode = HOME_PREFIX_RE.test(create[0].trim()) ? 'home' : 'auto';
+    return buildCreate(text.trim().slice(create[0].length), ctx, mode);
+  }
 
   return null;
 }

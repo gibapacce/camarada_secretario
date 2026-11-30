@@ -8,6 +8,11 @@ export interface ResultTask {
   status: string;
   due_at: string | null;
   assigned_to_member_id: string | null;
+  /** Itens pessoais (`personal`) são da Agenda: privados, sem responsável. */
+  module?: string;
+  location?: string | null;
+  preparation?: string | null;
+  remind_before_minutes?: number[];
 }
 
 /** Resultado de sucesso das funções do banco ({ok: true, event, task, ...}). */
@@ -47,10 +52,31 @@ const STATUS: Record<string, string> = {
   cancelled: 'cancelada',
 };
 
+function offsetLabel(minutes: number): string {
+  if (minutes % 1440 === 0) return minutes === 1440 ? '1 dia' : `${minutes / 1440} dias`;
+  if (minutes % 60 === 0) return `${minutes / 60} h`;
+  return `${minutes} min`;
+}
+
 export function factLines(task: ResultTask, fmt: MessageFormat): string[] {
+  const due = task.due_at ? formatDateTime(task.due_at, fmt.tz) : 'sem prazo';
+  if (task.module !== 'personal') {
+    return [`👤 Responsável: ${fmt.memberName(task.assigned_to_member_id)}`, `⏰ Prazo: ${due}`];
+  }
+  const reminders = task.remind_before_minutes ?? [];
   return [
-    `👤 Responsável: ${fmt.memberName(task.assigned_to_member_id)}`,
-    `⏰ Prazo: ${task.due_at ? formatDateTime(task.due_at, fmt.tz) : 'sem prazo'}`,
+    '📅 Agenda pessoal: só você vê este item.',
+    `⏰ Quando: ${task.due_at ? due : 'sem data'}`,
+    ...(task.location ? [`📍 Local: ${task.location}`] : []),
+    ...(task.preparation ? [`🎒 Levar/preparar: ${task.preparation}`] : []),
+    ...(reminders.length > 0
+      ? [
+          `🔔 Avisos: ${[...reminders]
+            .sort((a, b) => a - b)
+            .map((m) => `${offsetLabel(m)} antes`)
+            .join(', ')}`,
+        ]
+      : []),
   ];
 }
 
@@ -67,12 +93,6 @@ const CHANGE_ORDER = [
   'remind_before_minutes',
   'description',
 ] as const;
-
-function offsetLabel(minutes: number): string {
-  if (minutes % 1440 === 0) return minutes === 1440 ? '1 dia' : `${minutes / 1440} dias`;
-  if (minutes % 60 === 0) return `${minutes / 60} h`;
-  return `${minutes} min`;
-}
 
 /** Uma linha por campo alterado, com o valor novo (as chaves são as colunas do banco). */
 export function changeLines(
@@ -197,7 +217,11 @@ export function resultMessage(
     case 'action_undone':
       return undoLines(r, intensity, fmt).join('\n');
   }
-  const lines = [actionMessage(event, r.task.title, intensity)];
+  const lines = [
+    event === 'created' && r.task.module === 'personal'
+      ? `Compromisso criado na sua Agenda: ${q}.`
+      : actionMessage(event, r.task.title, intensity),
+  ];
   if (event === 'created') lines.push(...factLines(r.task, fmt));
   if (event === 'updated' && r.changes) lines.push(...changeLines(r.changes, fmt, before));
   if (event === 'completed' || event === 'cancelled') {

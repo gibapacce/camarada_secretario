@@ -111,6 +111,30 @@ describe('resultMessage', () => {
     ).toContain('✏️ Novo nome (antes: "Louça").');
   });
 
+  it('item da Agenda: cita a Agenda, é privado e não tem responsável', () => {
+    const task = {
+      ...base,
+      module: 'personal',
+      location: 'Clínica Sorriso',
+      preparation: 'Carteirinha',
+      remind_before_minutes: [1440, 60],
+    };
+    expect(resultMessage('created', { event: 'task_created', task }, 'full', fmt)).toBe(
+      [
+        'Compromisso criado na sua Agenda: "Lavar a louça".',
+        '📅 Agenda pessoal: só você vê este item.',
+        '⏰ Quando: sex., 13/11, 20:00',
+        '📍 Local: Clínica Sorriso',
+        '🎒 Levar/preparar: Carteirinha',
+        '🔔 Avisos: 1 h antes, 1 dia antes',
+      ].join('\n'),
+    );
+    const semData = { ...base, module: 'personal', due_at: null };
+    expect(
+      resultMessage('created', { event: 'task_created', task: semData }, 'off', fmt),
+    ).toContain('⏰ Quando: sem data');
+  });
+
   it('descreve local, levar/preparar e avisos alterados em compromissos', () => {
     const r = {
       event: 'task_updated',

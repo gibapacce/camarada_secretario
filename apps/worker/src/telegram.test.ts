@@ -204,6 +204,16 @@ describe('conversa', () => {
     expect(sent[1]?.text).toContain('1) A');
   });
 
+  it('/agenda e "me lembra de..." usam a Agenda pessoal pelo Telegram', async () => {
+    await post(update('tarefa: lavar a louça'));
+    await post(update('Me lembra de ir ao dentista amanhã às 15h'));
+    await post(update('/agenda@camarada_bot'));
+    expect(sent[1]?.text).toContain('Compromisso criado na sua Agenda');
+    expect(sent[2]?.text).toContain('1) Ir ao dentista');
+    expect(sent[2]?.text).not.toContain('louça');
+    expect((await tasks.listTasks({ householdId: f.householdId })).tasks).toHaveLength(1);
+  });
+
   it('/painel e "painel" mandam o link com botão; /start vira ajuda com botão', async () => {
     await post(update('/painel'));
     expect(sent[0]?.button).toEqual({ text: 'Abrir painel', url: PANEL });

@@ -374,6 +374,203 @@ describe('Modo Aprendiz', () => {
   });
 });
 
+describe('Agenda pessoal pelo bot', () => {
+  let pedro: MemberContext;
+
+  async function sayAsPedro(text: string) {
+    const res = await pg.query<{ auth_user_id: string }>(
+      'select auth_user_id from household_members where id = $1',
+      [f.memberId],
+    );
+    pedro = (await members.getContext(res.rows[0]?.auth_user_id ?? '')) as MemberContext;
+    return createAssistant(deps).handle({
+      member: pedro,
+      text,
+      key: `web:${crypto.randomUUID()}`,
+    });
+  }
+
+  beforeEach(async () => {
+    await pg.query(
+      `update household_members set auth_user_id = $1, guidance_mode = 'normal' where id = $2`,
+      [crypto.randomUUID(), f.memberId],
+    );
+  });
+
+  const personalOf = async (viewer: string, view: 'open' | 'all' = 'open') =>
+    (
+      await tasks.listTasks({
+        householdId: f.householdId,
+        view,
+        module: 'personal',
+        viewerMemberId: viewer,
+      })
+    ).tasks;
+
+  it('"me lembra de..." cria compromisso privado com aviso antes, citando a Agenda', async () => {
+    const r = await say('Me lembra de ir ao dentista quinta às 15h e me avisa 1 hora antes');
+    expect(r).toMatchObject({ intent: 'create_task', changed: true });
+    expect(r.reply).toContain('Compromisso criado na sua Agenda: "Ir ao dentista".');
+    expect(r.reply).toContain('só você vê');
+    expect(r.reply).toContain('🔔 Avisos: 1 h antes');
+    expect(r.reply).not.toContain('Responsável');
+
+    const [t] = await personalOf(f.ownerId);
+    expect(t).toMatchObject({
+      module: 'personal',
+      owner_member_id: f.ownerId,
+      assigned_to_member_id: null,
+      remind_before_minutes: [60],
+    });
+    expect(t?.due_at && new Date(t.due_at).getHours()).toBeDefined();
+    expect(await openTitles()).toEqual([]);
+    expect(await personalOf(f.memberId)).toEqual([]);
+  });
+
+  it('sem data avisa que não há quando lembrar; aviso sem data é descartado', async () => {
+    const r = await say('me lembra de ligar para o contador');
+    expect(r.reply).toContain('Sem data e hora, não tenho quando te lembrar');
+    const [t] = await personalOf(f.ownerId);
+    expect(t).toMatchObject({ due_at: null, remind_before_minutes: [] });
+  });
+
+  it('/agenda lista só os itens da pessoa; casa e resumo não os incluem', async () => {
+    await say('tarefa: lavar a louça hoje');
+    await say('me lembra de ir ao dentista amanhã às 15h');
+    await say('tarefa: varrer a sala');
+
+    const agenda = await say('/agenda');
+    expect(agenda.reply).toMatch(
+      /^📅 Sua agenda \(só você vê\):\n1\) Ir ao dentista — 📅 Agenda — /,
+    );
+    expect(agenda.reply).not.toContain('louça');
+
+    const home = (await say('pendentes')).reply;
+    expect(home).toContain('Lavar a louça');
+    expect(home).not.toContain('dentista');
+    expect((await say('resumo')).reply).toContain('Pendentes: 2');
+    expect((await say('/hoje')).reply).not.toContain('dentista');
+
+    const other = await sayAsPedro('/agenda');
+    expect(other.reply).toContain('Nenhum compromisso aqui.');
+    expect(other.reply).not.toContain('dentista');
+  });
+
+  it('/hoje mostra só a casa: o que vence hoje e o que está atrasado', async () => {
+    const todayDue = zonedToUtcIso(todayKey(TZ), '23:59', TZ);
+    const nextWeek = zonedToUtcIso(addDays(todayKey(TZ), 7), '09:00', TZ);
+    await tasks.createTask({
+      householdId: f.householdId,
+      actorMemberId: f.ownerId,
+      title: 'Vence hoje',
+      dueAt: todayDue,
+    });
+    await tasks.createTask({
+      householdId: f.householdId,
+      actorMemberId: f.ownerId,
+      title: 'Vence depois',
+      dueAt: nextWeek,
+    });
+    await tasks.createTask({
+      householdId: f.householdId,
+      actorMemberId: f.ownerId,
+      title: 'Sem prazo',
+    });
+    await say('me lembra de reunião hoje às 23h');
+    const r = await say('/hoje');
+    expect(r.reply).toMatch(/^📌 Hoje e atrasadas \(casa\):\n1\) Vence hoje/);
+    expect(r.reply).not.toMatch(/depois|Sem prazo|reunião/i);
+  });
+
+  it('concluir, adiar e cancelar valem para o item pessoal, por número ou por nome', async () => {
+    await say('me lembra de ir ao dentista amanhã às 15h');
+    await say('me lembra de renovar a CNH sexta');
+    await say('/agenda');
+    expect((await say('feito 1')).reply).toMatch(/"Ir ao dentista"/);
+    expect((await personalOf(f.ownerId, 'all')).map((t) => t.status).sort()).toEqual([
+      'completed',
+      'pending',
+    ]);
+
+    const moved = await say('adiar CNH para segunda às 10h');
+    expect(moved.reply).toContain('Novo prazo');
+    expect((await say('cancelar CNH')).reply).toContain('"Renovar a CNH"');
+    expect(await personalOf(f.ownerId)).toEqual([]);
+  });
+
+  it('outra pessoa não encontra nem altera o item pelo nome ou pela lista', async () => {
+    await say('me lembra de ir ao dentista amanhã às 15h');
+    const byName = await sayAsPedro('concluí dentista');
+    expect(byName.reply).toMatch(/Não encontrei "dentista"/);
+    expect(byName.changed).toBe(false);
+    const byNumber = await sayAsPedro('feito 1');
+    expect(byNumber.reply).toMatch(/Não sei qual é a tarefa número 1/);
+    expect((await personalOf(f.ownerId))[0]?.status).toBe('pending');
+  });
+
+  it('em dúvida, pergunta o módulo sem gravar nada e cria o que a pessoa escolher', async () => {
+    const ask = await say('tenho que ir ao dentista quinta às 15h');
+    expect(ask).toMatchObject({ intent: 'create_task', changed: false });
+    expect(ask.reply).toContain('Ainda não criei nada.');
+    expect(ask.reply).toMatch(/1\) Criar o compromisso "Ir ao dentista" na sua Agenda/);
+    expect(ask.reply).toMatch(/2\) Criar a tarefa "Ir ao dentista".* \(da casa\)/);
+    expect(await personalOf(f.ownerId)).toEqual([]);
+    expect(await openTitles()).toEqual([]);
+
+    const chosen = await say('1');
+    expect(chosen.changed).toBe(true);
+    expect(chosen.reply).toContain('Compromisso criado na sua Agenda');
+    expect(await openTitles()).toEqual([]);
+
+    await say('tenho que ir ao dentista quinta às 15h');
+    const created = (await say('2')).reply;
+    expect(created).toContain('"Ir ao dentista"');
+    expect(created).not.toContain('Agenda');
+    expect(await openTitles()).toEqual(['Ir ao dentista']);
+  });
+
+  it('texto livre com cara de compromisso oferece as duas opções', async () => {
+    const r = await say('dentista quinta 15h');
+    expect(r.reply).toContain('Foi algo assim?');
+    expect(r.reply).toMatch(/1\) Criar o compromisso "Dentista"/);
+    expect(r.reply).toMatch(/2\) Criar a tarefa "Dentista"/);
+    expect((await say('1')).reply).toContain('Compromisso criado na sua Agenda');
+  });
+
+  it('a IA pode escolher o módulo; sem módulo e com cara de compromisso, pergunta', async () => {
+    const personal = new FakeModel({
+      type: 'create_task',
+      title: 'Pagar o IPTU',
+      module: 'personal',
+    });
+    expect((await say('bora pagar o IPTU dia 10', { model: personal })).reply).toContain(
+      'Compromisso criado na sua Agenda',
+    );
+    const unsure = new FakeModel({
+      type: 'create_task',
+      title: 'Consulta com a Dra. Ana',
+      ask: true,
+    });
+    const r = await say('consulta com a dra ana', { model: unsure });
+    expect(r.reply).toContain('Ainda não criei nada.');
+    expect(await openTitles()).toEqual([]);
+  });
+
+  it('repetir a mesma mensagem não duplica o compromisso', async () => {
+    const key = `web:${crypto.randomUUID()}`;
+    await say('me lembra de ir ao dentista amanhã às 15h', {}, key);
+    await say('me lembra de ir ao dentista amanhã às 15h', {}, key);
+    expect(await personalOf(f.ownerId)).toHaveLength(1);
+  });
+
+  it('o treino continua criando tarefas da casa', async () => {
+    await say('treino');
+    const r = await say('Treino: regar as plantas');
+    expect(r.reply).not.toContain('Agenda');
+    expect(await personalOf(f.ownerId)).toEqual([]);
+  });
+});
+
 describe('assistente com IA', () => {
   it('usa a IA só quando as regras não entendem', async () => {
     const model = new FakeModel(null);
