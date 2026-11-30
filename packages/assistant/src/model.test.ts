@@ -36,6 +36,38 @@ describe('toIntent', () => {
     ).toEqual({ type: 'create_task', title: 'X', assignee: 'me' });
   });
 
+  it('módulo pessoal vem da IA, sem responsável; sem módulo, compromisso vira pergunta', () => {
+    expect(
+      toIntent(
+        {
+          intent: 'create_task',
+          title: 'Pagar o IPTU',
+          when: 'dia 30',
+          assignee: 'Deise',
+          module: 'personal',
+        },
+        input,
+      ),
+    ).toEqual({
+      type: 'create_task',
+      title: 'Pagar o IPTU',
+      date: '2026-10-30',
+      module: 'personal',
+    });
+    expect(toIntent({ intent: 'create_task', title: 'Consulta com a Dra. Ana' }, input)).toEqual({
+      type: 'create_task',
+      title: 'Consulta com a Dra. Ana',
+      ask: true,
+    });
+    expect(
+      toIntent({ intent: 'create_task', title: 'Consulta do gato', assignee: 'Deise' }, input),
+    ).not.toHaveProperty('ask');
+    expect(toIntent({ intent: 'list_tasks', view: 'agenda' }, input)).toEqual({
+      type: 'list_tasks',
+      view: 'agenda',
+    });
+  });
+
   it('recusa intenção incompleta', () => {
     expect(toIntent({ intent: 'create_task' }, input)).toBeNull();
     expect(toIntent({ intent: 'complete_task' }, input)).toBeNull();

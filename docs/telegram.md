@@ -24,6 +24,16 @@ Telegram ──POST /telegram/webhook (cabeçalho com o segredo)──> Worker
   15 minutos, serve uma vez e só o hash fica no banco. A pessoa envia `/start CÓDIGO` ao bot (ou
   toca no link `t.me/<bot>?start=<código>`).
 - **Fotos:** por enquanto o bot só entende texto; para fotos ele orienta a usar o painel.
+- **Casa e Agenda:** o bot cuida dos dois módulos sem misturá-los.
+  - **Agenda (pessoal, só você vê):** "me lembra de ir ao dentista quinta às 15h", "agendar reunião
+    sexta às 14h" ou "… na minha agenda". Dá para pedir avisos: "me avisa 1 dia antes e 1 hora
+    antes" (até 3, de 5 min a 7 dias; exigem data). `/agenda` lista só os seus compromissos.
+    Concluir, adiar e cancelar funcionam por número ou por nome, só para os seus itens.
+  - **Casa:** "nova tarefa: …", `/pendentes`, `/resumo` e `/hoje` (vence hoje e atrasadas)
+    nunca incluem itens da Agenda.
+  - **Em dúvida:** assuntos com cara de compromisso sem o módulo dito ("tenho que ir ao dentista
+    quinta às 15h") geram uma pergunta, "Agenda ou casa?", e nada é gravado antes da resposta.
+    "nova tarefa: …" sempre cria na casa.
 
 ## Passo a passo
 
@@ -43,7 +53,8 @@ Telegram ──POST /telegram/webhook (cabeçalho com o segredo)──> Worker
    npm run telegram:webhook -- info
    ```
 
-   O script lê os segredos de `apps/worker/.dev.vars` ou do ambiente e nunca os imprime.
+   O script lê os segredos de `apps/worker/.dev.vars` ou do ambiente e nunca os imprime. Ele também
+   atualiza o menu de comandos do bot (`/hoje` e `/agenda` entram ao rodar `set` de novo).
 
 5. **Vincular cada pessoa:** painel → Preferências → Telegram → "Gerar código" → enviar ao bot.
 

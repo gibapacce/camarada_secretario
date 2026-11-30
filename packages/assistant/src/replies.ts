@@ -1,7 +1,7 @@
 import type { Task } from '@camarada/db';
 import { factLines, panelText, type MessageFormat, type PersonaIntensity } from '@camarada/persona';
 import { formatDateTime } from '@camarada/shared';
-import type { Intent } from './intents.ts';
+import type { Intent, IntentOf } from './intents.ts';
 
 export interface ReplyContext {
   intensity: PersonaIntensity;
@@ -17,7 +17,7 @@ export function who(ctx: ReplyContext, memberId: string | null): string {
 export function taskLine(ctx: ReplyContext, t: Task, index?: number): string {
   const parts = [
     `${index === undefined ? '•' : `${index})`} ${t.title}`,
-    who(ctx, t.assigned_to_member_id),
+    t.module === 'personal' ? '📅 Agenda' : who(ctx, t.assigned_to_member_id),
   ];
   if (t.due_at) parts.push(formatDateTime(t.due_at, ctx.tz));
   let line = parts.join(' — ');
@@ -36,9 +36,14 @@ export function formatOf(ctx: ReplyContext): MessageFormat {
   return { tz: ctx.tz, memberName: (id) => who(ctx, id) };
 }
 
-export function listReply(ctx: ReplyContext, header: string, tasks: Task[], more: boolean): string {
-  const text = panelText(ctx.intensity);
-  if (tasks.length === 0) return `${header}\n${text.emptyList}`;
+export function listReply(
+  ctx: ReplyContext,
+  header: string,
+  tasks: Task[],
+  more: boolean,
+  emptyText = panelText(ctx.intensity).emptyList,
+): string {
+  if (tasks.length === 0) return `${header}\n${emptyText}`;
   const lines = tasks.map((t, i) => taskLine(ctx, t, i + 1));
   const tail =
     ctx.intensity === 'off'
@@ -59,9 +64,19 @@ const HELP_TOPICS: Record<string, string> = {
   ].join('\n'),
   consultar: [
     'Consultar:',
-    '• "O que falta fazer?"  • "O que está atrasado?"',
+    '• "O que falta fazer?"  • "O que está atrasado?"  • "/hoje" (casa: hoje e atrasadas)',
     '• "O que vence esta semana?"  • "Quais tarefas estão comigo?"',
     '• "O que foi concluído nesta semana?"  • "Resumo"',
+    '• "/agenda" mostra só os seus compromissos.',
+  ].join('\n'),
+  agenda: [
+    'Agenda pessoal (só você vê; nada aparece para a casa):',
+    '• "Me lembra de ir ao dentista quinta às 15h"',
+    '• "Me lembra de pagar o IPTU dia 10 às 9h e me avisa 1 dia antes"',
+    '• "Agendar reunião sexta às 14h" ou "... na minha agenda"',
+    '• "/agenda" lista; "feito 1", "adiar dentista para sexta" e "cancelar dentista" funcionam igual.',
+    'Se eu ficar em dúvida entre Agenda e casa, pergunto antes de criar.',
+    'Avisos antes: "me avisa 1 hora antes" (até 3: "1 dia antes e 1 hora antes").',
   ].join('\n'),
   concluir: [
     'Concluir e corrigir:',
@@ -100,18 +115,27 @@ export function helpReply(intensity: PersonaIntensity, topic?: string): string {
     '• "Feito 2" ou "Concluí a louça"',
     '• "Desfazer"  • "Resumo"',
     '• "Treino": missão guiada de 2 minutos',
+    '• "Me lembra de ir ao dentista quinta às 15h": compromisso na sua Agenda (só você vê)',
     '• "Modo sério" / "Modo camarada"',
-    'Temas: "ajuda criar", "ajuda consultar", "ajuda concluir", "ajuda fotos", "ajuda treino".',
+    'Temas: "ajuda criar", "ajuda consultar", "ajuda concluir", "ajuda agenda", "ajuda fotos", "ajuda treino".',
   ].join('\n');
+}
+
+function whenText(intent: IntentOf<'create_task'>): string | undefined {
+  if (intent.date && intent.time)
+    return `${intent.date.split('-').reverse().join('/')} ${intent.time}`;
+  return intent.date?.split('-').reverse().join('/') ?? intent.time;
 }
 
 export function describeOption(ctx: ReplyContext, intent: Intent): string {
   switch (intent.type) {
     case 'create_task': {
+      if (intent.module === 'personal') {
+        const extra = whenText(intent);
+        return `Criar o compromisso "${intent.title}" na sua Agenda${extra ? ` (${extra})` : ''}, só você vê`;
+      }
       const extra = [
-        intent.date && intent.time
-          ? `${intent.date.split('-').reverse().join('/')} ${intent.time}`
-          : (intent.date?.split('-').reverse().join('/') ?? intent.time),
+        whenText(intent),
         intent.assignee === 'me'
           ? 'com você'
           : intent.assignee === 'shared'
@@ -129,6 +153,22 @@ export function describeOption(ctx: ReplyContext, intent: Intent): string {
     default:
       return intent.type;
   }
+}
+
+/** Em dúvida entre Agenda e casa: pergunta antes de gravar, citando o que ainda não foi feito. */
+export function moduleQuestion(ctx: ReplyContext, title: string, options: Intent[]): string {
+  const head =
+    ctx.intensity === 'full'
+      ? `Miau? "${title}" é um compromisso só seu ou uma tarefa da casa? Ainda não criei nada.`
+      : `"${title}" é um compromisso só seu ou uma tarefa da casa? Ainda não criei nada.`;
+  return [
+    head,
+    ...options.map(
+      (o, i) =>
+        `${i + 1}) ${o.type === 'create_task' && o.module === 'personal' ? describeOption(ctx, o) : `${describeOption(ctx, o)} (da casa)`}`,
+    ),
+    'Responda 1 ou 2.',
+  ].join('\n');
 }
 
 export function unknownReply(ctx: ReplyContext, options: Intent[]): string {

@@ -33,6 +33,7 @@ import {
   helpReply,
   listReply,
   modeReply,
+  moduleQuestion,
   outOfScopeReply,
   taskFacts,
   taskLine,
@@ -242,10 +243,24 @@ export function createAssistant(deps: AssistantDeps) {
     return r;
   }
 
+  /** As duas formas de gravar um pedido que pode ser Agenda ou casa. */
+  function moduleOptions(intent: IntentOf<'create_task'>): Intent[] {
+    const home = { ...intent };
+    delete home.ask;
+    const personal = { ...home, module: 'personal' as const };
+    delete personal.assignee;
+    return [personal, home];
+  }
+
   function suggest(turn: Turn, text: string): string {
-    const create = buildCreate(text, { today: turn.today, members: turn.member.members });
+    const create = buildCreate(text, { today: turn.today, members: turn.member.members }, 'auto');
+    const short = create && normalizeText(text).split(' ').length <= 12;
     const options: Intent[] = [
-      ...(create && normalizeText(text).split(' ').length <= 12 ? [create] : []),
+      ...(short && create.type === 'create_task' && create.ask
+        ? moduleOptions(create)
+        : short
+          ? [create]
+          : []),
       { type: 'list_tasks', view: 'open' },
       { type: 'help' },
     ];
@@ -434,8 +449,18 @@ export function createAssistant(deps: AssistantDeps) {
   }
 
   async function createTask(turn: Turn, intent: IntentOf<'create_task'>): Promise<string> {
+    if (intent.ask) {
+      const options = moduleOptions(intent);
+      turn.next = {
+        ...(turn.state.list && { list: turn.state.list }),
+        pending: { kind: 'suggest', options },
+      };
+      return moduleQuestion(turn.rc, intent.title, options);
+    }
+    const personal = intent.module === 'personal';
     const due = dueAt(turn, intent.date, intent.time);
-    const assignee = assigneeId(turn, intent.assignee);
+    const assignee = personal ? null : assigneeId(turn, intent.assignee);
+    const remind = due && intent.remindBefore?.length ? intent.remindBefore : undefined;
     const r = await write(turn, 'created', intent.title, () =>
       deps.tasks.createTask({
         ...scopeOf(turn),
@@ -443,7 +468,10 @@ export function createAssistant(deps: AssistantDeps) {
         assignedToMemberId: assignee ?? null,
         ...(due && { dueAt: due }),
         ...(intent.priority && { priority: intent.priority }),
-        ...(turn.training === 'active' &&
+        ...(personal && { module: 'personal' as const }),
+        ...(remind && { remindBeforeMinutes: remind }),
+        ...(!personal &&
+          turn.training === 'active' &&
           turn.member.member.tutorial_step === 1 && { isTutorial: true }),
         idempotencyKey: turn.key,
       }),
@@ -458,8 +486,16 @@ export function createAssistant(deps: AssistantDeps) {
     turn.changed = !r.task.is_tutorial;
     turn.event = 'create';
     turn.tutorialTask = r.task.is_tutorial;
-    if (!due) turn.tip = 'due_date';
-    return resultMessage('created', r, turn.rc.intensity, formatOf(turn.rc));
+    if (!due && !personal) turn.tip = 'due_date';
+    const notes: string[] = [];
+    if (personal && !due) {
+      notes.push(
+        `⚠️ Sem data e hora, não tenho quando te lembrar. Para definir: "adiar ${intent.title.toLowerCase()} para sexta às 15h".`,
+      );
+    } else if (!due && intent.remindBefore?.length) {
+      notes.push('⚠️ Sem data, não dá para avisar antes.');
+    }
+    return [resultMessage('created', r, turn.rc.intensity, formatOf(turn.rc)), ...notes].join('\n');
   }
 
   async function listTasks(turn: Turn, intent: IntentOf<'list_tasks'>): Promise<string> {
@@ -539,6 +575,28 @@ export function createAssistant(deps: AssistantDeps) {
           (t) => t.photo_count > 0 && t.status !== 'cancelled',
         );
         break;
+      case 'agenda':
+        header = '📅 Sua agenda (só você vê):';
+        tasks = (
+          await deps.tasks.listTasks({
+            householdId: hh,
+            limit: 200,
+            view: 'open',
+            module: 'personal',
+            viewerMemberId: turn.member.member.id,
+          })
+        ).tasks;
+        break;
+      case 'today':
+        header = '📌 Hoje e atrasadas (casa):';
+        tasks = (
+          await deps.tasks.listTasks({
+            ...base,
+            view: 'due',
+            to: dayStartUtc(addDays(turn.today, 1), turn.rc.tz),
+          })
+        ).tasks;
+        break;
     }
     // Tarefas de treino só aparecem para quem as criou, e só durante o treino.
     tasks = tasks.filter((t) => !t.is_tutorial || t.created_by_member_id === turn.member.member.id);
@@ -546,7 +604,13 @@ export function createAssistant(deps: AssistantDeps) {
     turn.next = { list: shown.map((t) => t.id) };
     turn.event = 'list';
     if (shown.length > 0) turn.tip = 'done_number';
-    return listReply(turn.rc, header, shown, tasks.length > shown.length);
+    return listReply(
+      turn.rc,
+      header,
+      shown,
+      tasks.length > shown.length,
+      intent.view === 'agenda' ? text.emptyAgenda : undefined,
+    );
   }
 
   async function summary(turn: Turn): Promise<string> {
@@ -583,22 +647,34 @@ export function createAssistant(deps: AssistantDeps) {
 
   async function resolve(turn: Turn, action: Action, ref: TaskRef): Promise<Resolved> {
     const hh = turn.member.member.household_id;
+    const me = turn.member.member.id;
     if (ref.index !== undefined) {
       const id = turn.state.list?.[ref.index - 1];
       if (!turn.state.list) return { kind: 'no_list' };
       if (!id) return { kind: 'none' };
-      const d = await deps.tasks.getTask({ householdId: hh, taskId: id });
+      const d = await deps.tasks.getTask({ householdId: hh, taskId: id, viewerMemberId: me });
       return d.ok && d.task ? { kind: 'one', task: d.task } : { kind: 'none' };
     }
     const view = action === 'reopen' ? 'completed' : action === 'details' ? 'all' : 'open';
-    const pool = (
-      await deps.tasks.listTasks({
+    // Por nome, vale a casa e a Agenda de quem pergunta (nunca a de outra pessoa).
+    const [home, own] = await Promise.all([
+      deps.tasks.listTasks({
         householdId: hh,
         view,
         limit: 200,
         ...(turn.training === 'active' && { includeTutorial: true }),
-      })
-    ).tasks.filter((t) => !t.is_tutorial || t.created_by_member_id === turn.member.member.id);
+      }),
+      deps.tasks.listTasks({
+        householdId: hh,
+        view,
+        limit: 200,
+        module: 'personal',
+        viewerMemberId: me,
+      }),
+    ]);
+    const pool = [...home.tasks, ...own.tasks].filter(
+      (t) => !t.is_tutorial || t.created_by_member_id === me,
+    );
     const q = normalizeText(ref.query ?? '');
     const tokens = q.split(' ').filter((w) => w.length > 1 && !STOPWORDS.has(w));
     if (tokens.length === 0) return { kind: 'none' };
@@ -768,6 +844,7 @@ export function createAssistant(deps: AssistantDeps) {
       const d = await deps.tasks.getTask({
         householdId: turn.member.member.household_id,
         taskId: id,
+        viewerMemberId: turn.member.member.id,
       });
       if (!d.ok || !d.task) return errorMessage('task_not_found');
       const update = p.update
@@ -799,6 +876,7 @@ export function createAssistant(deps: AssistantDeps) {
     const d = await deps.tasks.getTask({
       householdId: turn.member.member.household_id,
       taskId: p.id,
+      viewerMemberId: turn.member.member.id,
     });
     if (!d.ok || !d.task) return errorMessage('task_not_found');
     return act(turn, p.action, d.task, undefined, true);
