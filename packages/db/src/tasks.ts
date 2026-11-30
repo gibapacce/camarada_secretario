@@ -65,6 +65,16 @@ export interface TaskListResult {
   tasks: Task[];
 }
 
+/** Totais da casa; `completed_by` mapeia o ID da pessoa ao número de conclusões na semana. */
+export interface TaskCounts {
+  ok: true;
+  open: number;
+  overdue: number;
+  due_week: number;
+  completed_week: number;
+  completed_by: Record<string, number>;
+}
+
 export interface TaskDetailsResult {
   ok: boolean;
   error?: string;
@@ -285,6 +295,12 @@ export function createTaskService(db: DbClient) {
         p_module: t.module,
         p_viewer_member_id: t.viewerMemberId,
       });
+    },
+
+    /** Totais agregados da casa (sem itens pessoais ou de treino), no fuso da casa. */
+    async taskCounts(input: { householdId: string; now?: string }): Promise<TaskCounts> {
+      const t = parse(z.object({ householdId: id, now: isoDateTime.optional() }), input);
+      return call('task_counts', { p_household_id: t.householdId, p_now: t.now });
     },
 
     /** Itens pessoais só aparecem quando `viewerMemberId` é o dono. */

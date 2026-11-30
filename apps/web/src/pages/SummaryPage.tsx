@@ -3,24 +3,19 @@ import { TaskList } from '../components/TaskList.tsx';
 import { errorText } from '../lib/api.ts';
 import { useApp, useLoad } from '../lib/app-context.ts';
 import { Link } from '../lib/router.tsx';
-import { addDays, dayStartUtc, startOfWeek, todayKey } from '@camarada/shared';
 
 export function SummaryPage() {
-  const { api, me, text, tz, version } = useApp();
+  const { api, me, text, version } = useApp();
 
   const load = useCallback(async () => {
     void version;
-    const today = todayKey(tz);
-    const now = new Date().toISOString();
-    const [open, overdue, dueWeek, completedWeek, mine] = await Promise.all([
-      api.listTasks({ view: 'open', limit: 200 }),
-      api.listTasks({ view: 'overdue', limit: 200 }),
-      api.listTasks({ view: 'due', from: now, to: dayStartUtc(addDays(today, 8), tz), limit: 200 }),
-      api.listTasks({ view: 'completed', from: dayStartUtc(startOfWeek(today), tz), limit: 200 }),
+    const [counts, overdue, mine] = await Promise.all([
+      api.taskCounts(),
+      api.listTasks({ view: 'overdue', limit: 5 }),
       api.listTasks({ view: 'open', assignee: me.member.id, limit: 10 }),
     ]);
-    return { open, overdue, dueWeek, completedWeek, mine };
-  }, [api, me.member.id, tz, version]);
+    return { counts, overdue, mine };
+  }, [api, me.member.id, version]);
 
   const { data, error } = useLoad(load);
   const greeting = text.greeting(me.member.display_name);
@@ -34,21 +29,17 @@ export function SummaryPage() {
       {data && (
         <>
           <ul className="counters">
-            <Counter label={text.counters.open} value={data.open.tasks.length} to="/tarefas" />
+            <Counter label={text.counters.open} value={data.counts.open} to="/tarefas" />
             <Counter
               label={text.counters.overdue}
-              value={data.overdue.tasks.length}
+              value={data.counts.overdue}
               to="/tarefas?view=overdue"
-              alert={data.overdue.tasks.length > 0}
+              alert={data.counts.overdue > 0}
             />
-            <Counter
-              label={text.counters.dueWeek}
-              value={data.dueWeek.tasks.length}
-              to="/calendario"
-            />
+            <Counter label={text.counters.dueWeek} value={data.counts.due_week} to="/calendario" />
             <Counter
               label={text.counters.completedWeek}
-              value={data.completedWeek.tasks.length}
+              value={data.counts.completed_week}
               to="/tarefas?view=completed"
             />
           </ul>
@@ -56,7 +47,7 @@ export function SummaryPage() {
           {data.overdue.tasks.length > 0 && (
             <>
               <h2>{text.counters.overdue}</h2>
-              <TaskList tasks={data.overdue.tasks.slice(0, 5)} />
+              <TaskList tasks={data.overdue.tasks} />
             </>
           )}
 
