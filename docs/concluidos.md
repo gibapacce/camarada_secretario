@@ -1,0 +1,51 @@
+# Concluídos
+
+Registro do que já foi entregue, do mais novo para o mais antigo. O que ainda falta fazer fica no
+[BACKLOG.md](../BACKLOG.md).
+
+**Regra:** ao concluir um item do backlog, mova-o para cá **na mesma PR**, no topo, com data,
+branch (ou PR) e uma ou duas linhas do que mudou, mais links. O detalhe longo mora em
+[architecture.md](architecture.md), [persona.md](persona.md) e [telegram.md](telegram.md), não aqui.
+
+## 30/11/2026 — Épico: Módulos Casa e Secretário pessoal
+
+A **Casa** (tarefas domésticas, compartilhadas) e o **Secretário pessoal** (compromissos e
+lembretes privados, a "Agenda") vivem no mesmo projeto, banco, Worker, bot e painel (decisão D8 em
+[architecture.md](architecture.md)). Migrations do épico, em ordem: `20261130100000_task_modules`,
+`20261130110000_remind_before`, `20261130130000_appointment_fields` e
+`20261130140000_reminder_details`. Depois do deploy, rode `npm run telegram:webhook -- set <url>`
+para atualizar o menu do bot.
+
+- **[DOCS] Decisões D8 e D9** — branch `docs/decisao-modulos`. Módulos lógicos em vez de apps
+  separados, modelo de privacidade (isolamento nas funções SQL), regra para código novo, cartões
+  de texto puro e comandos do bot. ([arquitetura](architecture.md), [Telegram](telegram.md))
+- **[UX] Cartões e tom de secretário nas mensagens** — PR #8, `feat/mensagens-card`. Confirmações,
+  detalhes e lembretes do bot em cartão com cabeçalho (`📋 TAREFA`, `📅 COMPROMISSO`,
+  `⏰ LEMBRETE`); compromissos sem tema, com local e "levar/preparar", e botão para `/agenda/:id`.
+  Migration `20261130140000_reminder_details.sql`. ([cartão](../packages/persona/src/card.ts),
+  [lembretes](../packages/persona/src/reminders.ts), [persona](persona.md))
+- **[UX] Calendário com Casa e Agenda, cores e legenda** — PR #7, `feat/calendario-agenda`. Os
+  dois módulos no calendário, Agenda com borda azul e 📅, legenda que filtra (`?ver=casa|agenda`)
+  e selo "📅 Agenda" nas listas. ([calendário](../apps/web/src/pages/CalendarPage.tsx))
+- **[IA] Roteamento do bot entre os módulos** — PR #6, `feat/bot-agenda`. "me lembra de…" cria
+  item pessoal; em dúvida o bot pergunta "Agenda ou casa?"; avisos antes do prazo pelo bot;
+  `/agenda` (pessoal) e `/hoje` (casa). ([regras](../packages/assistant/src/rules.ts),
+  [motor](../packages/assistant/src/engine.ts))
+- **[UX] Duas áreas no painel: "Casa" e "Agenda"** — PR #5, `feat/modulos-casa-pessoal`. Área
+  `/agenda`, formulário sem campos da casa e "Avisar antes do prazo" nos dois módulos.
+  ([agenda](../apps/web/src/pages/AgendaPage.tsx))
+- **[FEAT] Campos de compromisso no módulo pessoal** — PR #5. `location` e `preparation` só para
+  itens pessoais, com criar, editar e desfazer. Migration `20261130130000_appointment_fields.sql`.
+- **[BACKEND] Lembrete com antecedência configurável** — PR #5. `remind_before_minutes` (até 3
+  avisos, de 5 min a 7 dias) respeitando fuso e silêncio. Migration `20261130110000_remind_before.sql`.
+- **[BACKEND] Separar tarefas por módulo e dono** — PR #5. `module` e `owner_member_id` em
+  `tasks`, com isolamento em consultas, comandos, fotos, recorrência e lembretes. Migration
+  `20261130100000_task_modules.sql`.
+
+## 27/11/2026 — Clareza das mensagens e da conversa com o bot
+
+- **[UX] Melhorar a clareza das mensagens e da conversa com o bot** — PR #3,
+  `feat/clareza-mensagens`. Confirmações no Telegram e no painel citam a tarefa e o que mudou;
+  "já estava" e "nada mudou" não oferecem "Desfazer"; falha recusada diz o motivo e que nada foi
+  alterado; resposta perdida orienta a conferir antes de repetir.
+  ([confirmações](../packages/persona/src/results.ts), [falhas](../packages/persona/src/panel.ts))
