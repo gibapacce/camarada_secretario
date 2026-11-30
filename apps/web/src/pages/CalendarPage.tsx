@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import type { Task } from '../lib/api.ts';
 import { errorText } from '../lib/api.ts';
 import { useApp, useLoad } from '../lib/app-context.ts';
+import { basePath } from '../lib/modules.ts';
 import { Link, navigate, useSearch } from '../lib/router.tsx';
 import {
   addDays,
@@ -21,6 +22,9 @@ interface DayItem {
   done: boolean;
 }
 
+/** Filtro da legenda na URL: `ver=casa` ou `ver=agenda`; sem o parâmetro, mostra os dois. */
+type Only = 'casa' | 'agenda' | null;
+
 export function CalendarPage() {
   const { api, tz, text, version } = useApp();
   const search = useSearch();
@@ -28,6 +32,10 @@ export function CalendarPage() {
   const today = todayKey(tz);
   const dateParam = search.get('data');
   const anchor = dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? dateParam : today;
+  const verParam = search.get('ver');
+  const only: Only = verParam === 'casa' || verParam === 'agenda' ? verParam : null;
+  const showHome = only !== 'agenda';
+  const showPersonal = only !== 'casa';
 
   const start = month ? startOfWeek(startOfMonth(anchor)) : startOfWeek(anchor);
   const monthEnd = addDays(addMonths(startOfMonth(anchor), 1), -1);
@@ -37,31 +45,50 @@ export function CalendarPage() {
     void version;
     const from = dayStartUtc(start, tz);
     const to = dayStartUtc(end, tz);
-    const [due, done] = await Promise.all([
-      api.listTasks({ view: 'due', from, to, limit: 200 }),
-      api.listTasks({ view: 'completed', from, to, limit: 200 }),
-    ]);
+    const modules = [
+      ...(showHome ? ['home' as const] : []),
+      ...(showPersonal ? ['personal' as const] : []),
+    ];
+    const lists = await Promise.all(
+      modules.flatMap((module) => [
+        api.listTasks({ view: 'due', from, to, limit: 200, module }),
+        api.listTasks({ view: 'completed', from, to, limit: 200, module }),
+      ]),
+    );
     const byDay = new Map<string, DayItem[]>();
     const add = (key: string, item: DayItem) => byDay.set(key, [...(byDay.get(key) ?? []), item]);
-    for (const t of due.tasks) if (t.due_at) add(dayKey(t.due_at, tz), { task: t, done: false });
-    for (const t of done.tasks)
-      if (t.completed_at) add(dayKey(t.completed_at, tz), { task: t, done: true });
+    lists.forEach((list, i) => {
+      const done = i % 2 === 1;
+      for (const t of list.tasks) {
+        const at = done ? t.completed_at : t.due_at;
+        if (at) add(dayKey(at, tz), { task: t, done });
+      }
+    });
     return byDay;
-  }, [api, start, end, tz, version]);
+  }, [api, start, end, tz, version, showHome, showPersonal]);
   const { data, error } = useLoad(load);
 
   const days: string[] = [];
   for (let d = start; d < end; d = addDays(d, 1)) days.push(d);
 
-  const go = (params: { modo?: boolean; data?: string }) => {
+  const go = (params: { modo?: boolean; data?: string; ver?: Only }) => {
     const q = new URLSearchParams();
     if (params.modo ?? month) q.set('modo', 'mes');
     if (params.data && params.data !== today) q.set('data', params.data);
+    const ver = params.ver === undefined ? only : params.ver;
+    if (ver) q.set('ver', ver);
     const qs = q.toString();
     navigate(`/calendario${qs ? `?${qs}` : ''}`, true);
   };
   const step = (dir: 1 | -1) =>
     go({ data: month ? addMonths(startOfMonth(anchor), dir) : addDays(anchor, 7 * dir) });
+  // Esconde um módulo; o último visível não pode ser escondido.
+  const toggle = (which: 'casa' | 'agenda') => {
+    const visible = which === 'casa' ? showHome : showPersonal;
+    if (!visible) go({ data: anchor, ver: null });
+    else if (showHome && showPersonal)
+      go({ data: anchor, ver: which === 'casa' ? 'agenda' : 'casa' });
+  };
 
   const rawTitle = month
     ? formatDayLabel(anchor, { month: 'long', year: 'numeric' })
@@ -103,6 +130,34 @@ export function CalendarPage() {
         </div>
         <h2 className="cal-title">{title}</h2>
       </div>
+      <ul className="cal-legend" aria-label="Legenda e filtro">
+        {(
+          [
+            { key: 'casa', label: 'Casa', visible: showHome, cls: 'is-home' },
+            {
+              key: 'agenda',
+              label: 'Agenda (só você vê)',
+              visible: showPersonal,
+              cls: 'is-agenda',
+            },
+          ] as const
+        ).map((m) => (
+          <li key={m.key}>
+            <button
+              type="button"
+              className={`legend-item ${m.cls}`}
+              aria-pressed={m.visible}
+              onClick={() => toggle(m.key)}
+            >
+              <span className="legend-swatch" aria-hidden="true" />
+              {m.label}
+            </button>
+          </li>
+        ))}
+        <li className="legend-note">
+          <span className="legend-swatch is-overdue" aria-hidden="true" /> Atrasado
+        </li>
+      </ul>
       {error !== undefined && <p role="alert">{errorText(error)}</p>}
       <div className={`calendar ${month ? 'calendar-month' : 'calendar-week'}`} aria-busy={!data}>
         {month &&
@@ -130,17 +185,26 @@ export function CalendarPage() {
                 )}
               </div>
               <ul>
-                {items.map(({ task, done }) => (
-                  <li
-                    key={`${task.id}-${done ? 'd' : 'p'}`}
-                    className={`cal-item${done ? ' is-done' : ''}${task.is_overdue ? ' is-overdue' : ''}`}
-                  >
-                    <Link to={`/tarefas/${task.id}`}>
-                      {done ? '✓ ' : ''}
-                      {task.title}
-                    </Link>
-                  </li>
-                ))}
+                {items.map(({ task, done }) => {
+                  const agenda = task.module === 'personal';
+                  return (
+                    <li
+                      key={`${task.id}-${done ? 'd' : 'p'}`}
+                      className={`cal-item${agenda ? ' is-agenda' : ' is-home'}${done ? ' is-done' : ''}${task.is_overdue ? ' is-overdue' : ''}`}
+                    >
+                      <Link to={`${basePath(task.module)}/${task.id}`}>
+                        {agenda && (
+                          <>
+                            <span aria-hidden="true">📅 </span>
+                            <span className="sr-only">Agenda: </span>
+                          </>
+                        )}
+                        {done ? '✓ ' : ''}
+                        {task.title}
+                      </Link>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           );

@@ -151,9 +151,12 @@ do Supabase; o navegador nunca a recebe.
   detalhes com ações e histórico (`/tarefas/:id`), calendário semanal/mensal (`/calendario`) e
   preferências (`/preferencias`). A **Agenda** (módulo pessoal) tem lista por dia (`/agenda`),
   novo compromisso (`/agenda/nova`) e os mesmos detalhes (`/agenda/:id`); só o dono vê os itens, e
-  o formulário não mostra responsável, esforço, categoria nem cômodo. Resumo e calendário seguem
-  só com a casa. O formulário de ambos os módulos tem "Avisar antes do prazo" (até 3
-  antecedências). Roteamento próprio (History API), sem biblioteca.
+  o formulário não mostra responsável, esforço, categoria nem cômodo. O resumo segue só com a
+  casa. O **calendário** mostra Casa e Agenda juntas: itens da Agenda têm borda azul, fundo claro e
+  o ícone 📅 (não depende só de cor), os atrasados ganham fundo avermelhado, e a legenda é também um
+  filtro (`?ver=casa` ou `?ver=agenda` na URL; o último módulo visível não se esconde). Quando só
+  um módulo está visível, o painel nem busca o outro. O formulário de ambos os módulos tem "Avisar
+  antes do prazo" (até 3 antecedências). Roteamento próprio (History API), sem biblioteca.
 - **Fuso:** datas exibidas e digitadas no fuso da casa (`households.timezone`), convertidas para
   UTC antes de enviar. Prazo sem hora vira 23:59 do dia; sem data, a tarefa fica sem prazo.
 - **Ações:** cada clique gera um `Idempotency-Key` novo; os botões ficam desabilitados durante a
