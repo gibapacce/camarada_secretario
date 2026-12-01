@@ -43,6 +43,7 @@ Ordem sugerida: maior ganho no dia a dia primeiro.
 - [ ] **[UX] Recuperar fotos com link expirado sem recarregar a página** — hoje as URLs das fotos são temporárias e a galeria não trata falha ao carregar uma imagem com URL. Aceite: renovar o link ao tentar novamente e mostrar um estado de erro com ação acessível se a imagem continuar indisponível. ([galeria](apps/web/src/components/PhotoSection.tsx), [arquitetura de fotos](docs/architecture.md))
 - [ ] **[FEAT] Histórico de lembretes enviados** — em Preferências ou na tarefa: o que saiu, quando, e falhas (transparência e depuração)
 - [ ] **[FEAT] Gerenciar pessoas da casa** — dono convida, renomeia e desativa membros pelo painel; hoje é por SQL
+- [ ] **[FEAT] Painel de administração para o dono da casa** — página restrita ao papel `owner` para alterar configurações hoje feitas só por SQL (fuso, horário de silêncio e lembrete de atraso, pessoas da casa), reunindo os itens "Ajustar horário de silêncio" e "Gerenciar pessoas da casa". Aceite: a rota e a API de administração negam quem não é `owner`, sempre com a casa vinda do banco (nunca do corpo); cada mudança valida o valor, registra quem alterou e quando, e mostra o resultado no painel; membro comum não vê o menu nem acessa a URL direta. ([papel `owner`](supabase/migrations/20261026120000_core_schema.sql), [contexto do membro](supabase/migrations/20261026150000_member_context.sql), [rotas](apps/worker/src/api.ts))
 - [ ] **[FEAT] Exportar dados pelo painel** — botão de download (JSON/CSV) do backup, sem precisar rodar script
 
 ### Tarefas
