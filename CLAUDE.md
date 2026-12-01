@@ -205,6 +205,7 @@ Projeto Supabase de produção: `camarada_secretario_miau` (único; não há hom
 Sempre:
 
 - Trabalhar em branch `feat/|fix/|docs/|chore/<desc>` a partir do `main`; nunca commitar no `main`.
+- Toda alteração, modificação ou correção termina em commit, push e PR, sem esperar pedido (o PR descreve a mudança e a validação). Isso não inclui merge nem deploy (ver "Nunca").
 - Rodar `npm run check` antes de concluir (ou ao menos testes do pacote afetado + typecheck).
 - Commits `tipo(escopo): descricao` em pt-BR **sem acentos**.
 - Mudança de esquema = migration nova com timestamp maior que o último (`YYYYMMDDHHMMSS_nome.sql`).
