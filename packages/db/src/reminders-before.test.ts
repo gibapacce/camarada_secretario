@@ -51,11 +51,13 @@ async function task(opts: {
   assignee?: string | null;
   module?: 'home' | 'personal';
   owner?: string | null;
+  mode?: 'default' | 'custom';
+  atDue?: boolean;
 }): Promise<string> {
   const res = await pg.query<{ id: string }>(
     `insert into tasks (household_id, title, due_at, assigned_to_member_id, created_at,
-       remind_before_minutes, module, owner_member_id)
-     values ($1, 'Consulta', $2, $3, $4, $5, $6, $7) returning id`,
+       remind_before_minutes, module, owner_member_id, reminder_mode, remind_at_due)
+     values ($1, 'Consulta', $2, $3, $4, $5, $6, $7, $8, $9) returning id`,
     [
       f.householdId,
       at(opts.due).toISOString(),
@@ -64,6 +66,8 @@ async function task(opts: {
       opts.offsets,
       opts.module ?? 'home',
       opts.owner ?? null,
+      opts.mode ?? 'default',
+      opts.atDue ?? true,
     ],
   );
   return must(res.rows[0]).id;
@@ -196,7 +200,113 @@ describe('recálculo e cancelamento', () => {
   });
 });
 
+describe('avisos escolhidos no item (modo custom)', () => {
+  it('só saem as antecedências escolhidas: sem 24 h antes, sem aviso no prazo e sem atraso', async () => {
+    await pg.query('update household_members set remind_before_24h = true');
+    await task({ due: '2026-11-21 15:00', offsets: [60], mode: 'custom', atDue: false });
+
+    expect(await claim('2026-11-20 15:00')).toEqual([]);
+    expect(summary(await sendAll('2026-11-21 14:00'))).toEqual([['before', 60]]);
+    expect(await claim('2026-11-21 15:00')).toEqual([]);
+    expect(await claim('2026-11-22 12:00')).toEqual([]);
+    expect(await claim('2026-11-23 12:00')).toEqual([]);
+  });
+
+  it('o aviso na hora do prazo é uma escolha do item, mesmo com "No prazo" desligado na pessoa', async () => {
+    await pg.query('update household_members set remind_due = false where id = $1', [f.ownerId]);
+    await task({ due: '2026-11-21 15:00', offsets: [60], mode: 'custom', atDue: true });
+
+    expect(summary(await sendAll('2026-11-21 14:00'))).toEqual([['before', 60]]);
+    expect(summary(await sendAll('2026-11-21 15:00'))).toEqual([['due', null]]);
+  });
+
+  it('sem antecedências e sem aviso na hora, o item fica em silêncio', async () => {
+    await task({ due: '2026-11-21 15:00', offsets: [], mode: 'custom', atDue: false });
+    for (const when of [
+      '2026-11-20 15:00',
+      '2026-11-21 14:00',
+      '2026-11-21 15:00',
+      '2026-11-22 12:00',
+    ]) {
+      expect(await claim(when)).toEqual([]);
+    }
+  });
+
+  it('voltar ao padrão traz de volta os avisos das Preferências', async () => {
+    await pg.query('update household_members set remind_before_24h = true');
+    const id = await task({ due: '2026-11-21 15:00', offsets: [], mode: 'custom', atDue: false });
+    expect(await claim('2026-11-20 15:00')).toEqual([]);
+    await pg.query(`update tasks set reminder_mode = 'default' where id = $1`, [id]);
+    expect(summary(await claim('2026-11-20 15:00'))).toEqual([['before_24h', null]]);
+  });
+
+  it('o padrão não muda: 24 h antes, prazo e atraso continuam saindo', async () => {
+    await pg.query('update household_members set remind_before_24h = true');
+    await task({ due: '2026-11-21 15:00', offsets: [] });
+    expect(summary(await sendAll('2026-11-20 15:00'))).toEqual([['before_24h', null]]);
+    expect(summary(await sendAll('2026-11-21 15:00'))).toEqual([['due', null]]);
+    expect(summary(await claim('2026-11-22 12:00'))).toEqual([['overdue', null]]);
+  });
+});
+
 describe('configuração pelo serviço', () => {
+  const scope = () => ({ householdId: f.householdId, actorMemberId: f.ownerId });
+
+  it('guarda, edita e desfaz o modo dos avisos, e a série herda a escolha', async () => {
+    const created = await tasks.createTask({
+      ...scope(),
+      title: 'Remédio',
+      recurrence: { frequency: 'daily', localTime: '08:00' },
+      reminderMode: 'custom',
+      remindAtDue: false,
+    });
+    const taskId = must(created.ok ? created.task.id : undefined);
+    expect(created.ok && created.task).toMatchObject({
+      reminder_mode: 'custom',
+      remind_at_due: false,
+    });
+
+    const done = await tasks.completeTask({ ...scope(), taskId });
+    expect(done.ok && done.next_task).toMatchObject({
+      reminder_mode: 'custom',
+      remind_at_due: false,
+    });
+
+    const edit = await tasks.updateTask({
+      ...scope(),
+      taskId: must(done.ok ? done.next_task?.id : undefined),
+      changes: { reminderMode: 'default', remindAtDue: true },
+    });
+    expect(edit.ok && edit.task).toMatchObject({ reminder_mode: 'default', remind_at_due: true });
+    const undone = await tasks.undoLastAction(scope());
+    expect(undone.ok && undone.task).toMatchObject({
+      reminder_mode: 'custom',
+      remind_at_due: false,
+    });
+  });
+
+  it('recusa modo desconhecido', async () => {
+    const invalid = (e: unknown) => e instanceof DomainError && e.code === 'invalid_input';
+    await expect(
+      db.call('create_task', {
+        p_household_id: f.householdId,
+        p_actor_member_id: f.ownerId,
+        p_title: 'x',
+        p_reminder_mode: 'nunca',
+      }),
+    ).rejects.toSatisfy(invalid);
+    await expect(
+      db.call('update_task', {
+        p_household_id: f.householdId,
+        p_actor_member_id: f.ownerId,
+        p_task_id: crypto.randomUUID(),
+        p_changes: { reminder_mode: 'nunca' },
+      }),
+    ).rejects.toSatisfy(invalid);
+  });
+});
+
+describe('configuração pelo serviço (antecedências)', () => {
   const scope = () => ({ householdId: f.householdId, actorMemberId: f.ownerId });
 
   it('cria com antecedências ordenadas, edita, limpa e desfaz a edição', async () => {

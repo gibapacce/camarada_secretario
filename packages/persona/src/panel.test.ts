@@ -222,6 +222,34 @@ describe('resultMessage', () => {
     ).toContain('🔔 Sem avisos antes do prazo.');
   });
 
+  it('descreve o modo dos avisos escolhido no compromisso', () => {
+    const agenda = { ...base, module: 'personal', remind_before_minutes: [60] };
+    const create = (extra: object) =>
+      resultMessage(
+        'created',
+        { event: 'task_created', task: { ...agenda, ...extra } },
+        'off',
+        fmt,
+      );
+    expect(create({ reminder_mode: 'custom', remind_at_due: true })).toContain(
+      '🔔 Avisos (só estes): 1 h antes, na hora',
+    );
+    expect(create({ reminder_mode: 'custom', remind_at_due: false })).toContain(
+      '🔔 Avisos (só estes): 1 h antes',
+    );
+    expect(
+      create({ reminder_mode: 'custom', remind_at_due: false, remind_before_minutes: [] }),
+    ).toContain('🔕 Avisos: nenhum neste item');
+    const r = {
+      event: 'task_updated',
+      task: base,
+      changes: { reminder_mode: 'custom', remind_at_due: false },
+    };
+    expect(resultMessage('updated', r, 'off', fmt)).toContain(
+      '🔔 Avisos só do jeito escolhido neste item.\n🔕 Aviso na hora desligado.',
+    );
+  });
+
   it('não finge mudança quando nada mudou', () => {
     expect(resultMessage('updated', { event: 'task_unchanged', task: base }, 'full', fmt)).toBe(
       'Nada mudou em "Lavar a louça": os dados já estavam assim.',

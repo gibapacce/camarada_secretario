@@ -14,6 +14,9 @@ export interface ResultTask {
   location?: string | null;
   preparation?: string | null;
   remind_before_minutes?: number[];
+  /** `custom`: só saem os avisos escolhidos no item (sem 24 h antes nem atraso diário). */
+  reminder_mode?: string;
+  remind_at_due?: boolean;
 }
 
 /** Resultado de sucesso das funções do banco ({ok: true, event, task, ...}). */
@@ -66,21 +69,28 @@ export function factLines(task: ResultTask, fmt: MessageFormat): string[] {
   if (task.module !== 'personal') {
     return [`👤 Responsável: ${fmt.memberName(task.assigned_to_member_id)}`, `⏰ Prazo: ${due}`];
   }
-  const reminders = task.remind_before_minutes ?? [];
+  const alerts = alertLine(task);
   return [
     '📅 Agenda pessoal: só você vê este item.',
     `⏰ Quando: ${task.due_at ? due : 'sem data'}`,
     ...(task.location ? [`📍 Local: ${task.location}`] : []),
     ...(task.preparation ? [`🎒 Levar/preparar: ${task.preparation}`] : []),
-    ...(reminders.length > 0
-      ? [
-          `🔔 Avisos: ${[...reminders]
-            .sort((a, b) => a - b)
-            .map((m) => `${offsetLabel(m)} antes`)
-            .join(', ')}`,
-        ]
-      : []),
+    ...(alerts ? [alerts] : []),
   ];
+}
+
+/** Avisos do item: no modo `custom` lista só o que foi escolhido; no padrão, só as antecedências. */
+function alertLine(task: ResultTask): string | null {
+  const offsets = [...(task.remind_before_minutes ?? [])]
+    .sort((a, b) => a - b)
+    .map((m) => `${offsetLabel(m)} antes`);
+  if (task.reminder_mode !== 'custom') {
+    return offsets.length > 0 ? `🔔 Avisos: ${offsets.join(', ')}` : null;
+  }
+  const parts = task.remind_at_due === false ? offsets : [...offsets, 'na hora'];
+  return parts.length > 0
+    ? `🔔 Avisos (só estes): ${parts.join(', ')}`
+    : '🔕 Avisos: nenhum neste item';
 }
 
 const CHANGE_ORDER = [
@@ -94,6 +104,8 @@ const CHANGE_ORDER = [
   'location',
   'preparation',
   'remind_before_minutes',
+  'reminder_mode',
+  'remind_at_due',
   'description',
 ] as const;
 
@@ -152,6 +164,16 @@ export function changeLines(
             ? `🔔 Avisos: ${value.map((m) => `${offsetLabel(Number(m))} antes`).join(', ')}.`
             : '🔔 Sem avisos antes do prazo.',
         );
+        break;
+      case 'reminder_mode':
+        lines.push(
+          value === 'custom'
+            ? '🔔 Avisos só do jeito escolhido neste item.'
+            : '🔔 Avisos voltaram ao padrão das suas Preferências.',
+        );
+        break;
+      case 'remind_at_due':
+        lines.push(value === true ? '🔔 Aviso na hora ligado.' : '🔕 Aviso na hora desligado.');
         break;
       case 'description':
         lines.push(set ? '📝 Descrição atualizada.' : '📝 Descrição removida.');

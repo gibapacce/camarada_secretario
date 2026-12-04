@@ -6,6 +6,8 @@ export type TaskStatus = 'pending' | 'in_progress' | 'completed' | 'cancelled';
 export type TaskPriority = 'low' | 'normal' | 'high';
 /** `home`: tarefa da casa; `personal`: item privado do dono (`owner_member_id`). */
 export type TaskModule = 'home' | 'personal';
+/** `default`: avisos das Preferências da pessoa; `custom`: só os avisos escolhidos no item. */
+export type ReminderMode = 'default' | 'custom';
 
 export interface Task {
   id: string;
@@ -26,6 +28,8 @@ export interface Task {
   created_by_member_id: string | null;
   due_at: string | null;
   remind_before_minutes: number[];
+  reminder_mode: ReminderMode;
+  remind_at_due: boolean;
   recurrence_rule_id: string | null;
   completed_by_member_id: string | null;
   completed_at: string | null;
@@ -129,6 +133,8 @@ export const createTaskSchema = z
     recurrence: recurrenceSchema.optional(),
     module: z.enum(['home', 'personal']).optional(),
     remindBeforeMinutes: remindBefore.optional(),
+    reminderMode: z.enum(['default', 'custom']).optional(),
+    remindAtDue: z.boolean().optional(),
   })
   .refine((t) => !(t.dueAt && t.recurrence), 'use dueAt ou recurrence, não ambos')
   .refine(
@@ -154,6 +160,8 @@ export const updateTaskSchema = z.object({
       location: nullableText(200),
       preparation: nullableText(500),
       remindBeforeMinutes: remindBefore,
+      reminderMode: z.enum(['default', 'custom']),
+      remindAtDue: z.boolean(),
     })
     .partial()
     .strict(),
@@ -200,6 +208,8 @@ const CHANGE_COLUMNS = {
   location: 'location',
   preparation: 'preparation',
   remindBeforeMinutes: 'remind_before_minutes',
+  reminderMode: 'reminder_mode',
+  remindAtDue: 'remind_at_due',
 } as const;
 
 /** Serviço de tarefas: valida a entrada e delega às funções transacionais do banco. */
@@ -235,6 +245,8 @@ export function createTaskService(db: DbClient) {
         p_remind_before_minutes: t.remindBeforeMinutes,
         p_location: t.location,
         p_preparation: t.preparation,
+        p_reminder_mode: t.reminderMode,
+        p_remind_at_due: t.remindAtDue,
       });
     },
 

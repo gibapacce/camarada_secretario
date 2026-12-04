@@ -29,6 +29,8 @@ const FIELD_LABEL: Record<string, string> = {
   location: 'local',
   preparation: 'levar/preparar',
   remind_before_minutes: 'avisos',
+  reminder_mode: 'modo dos avisos',
+  remind_at_due: 'aviso na hora',
   status: 'situação',
 };
 
@@ -149,15 +151,18 @@ export function TaskDetails({ id, onClose }: { id: string; onClose?: () => void 
             <dd>{task.preparation}</dd>
           </>
         )}
-        {task.remind_before_minutes.length > 0 && (
+        {(task.remind_before_minutes.length > 0 || task.reminder_mode === 'custom') && (
           <>
             <dt>Avisos</dt>
             <dd>
-              {task.remind_before_minutes
-                .slice()
-                .sort((a, b) => a - b)
-                .map((m) => `${formatOffset(m)} antes`)
-                .join(', ')}
+              {[
+                ...task.remind_before_minutes
+                  .slice()
+                  .sort((a, b) => a - b)
+                  .map((m) => `${formatOffset(m)} antes`),
+                ...(task.reminder_mode === 'custom' && task.remind_at_due ? ['na hora'] : []),
+              ].join(', ') || 'Nenhum'}
+              {task.reminder_mode === 'custom' && ' (só estes)'}
             </dd>
           </>
         )}

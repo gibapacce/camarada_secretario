@@ -70,6 +70,8 @@ export interface CreateTaskInput {
   room?: string;
   recurrence?: RecurrenceInput;
   remindBeforeMinutes?: number[];
+  reminderMode?: Task['reminder_mode'];
+  remindAtDue?: boolean;
   module?: Task['module'];
   location?: string;
   preparation?: string;
@@ -85,6 +87,8 @@ export interface TaskChanges {
   category?: string | null;
   room?: string | null;
   remindBeforeMinutes?: number[];
+  reminderMode?: Task['reminder_mode'];
+  remindAtDue?: boolean;
   location?: string | null;
   preparation?: string | null;
 }
