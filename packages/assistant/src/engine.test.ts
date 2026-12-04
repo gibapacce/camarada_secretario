@@ -547,8 +547,10 @@ describe('Agenda pessoal pelo bot', () => {
   });
 
   it('concluir, adiar e cancelar valem para o item pessoal, por número ou por nome', async () => {
+    // Data explícita: "sexta" cairia hoje (antes de "amanhã") quando o teste roda numa sexta.
+    const [, month, day] = addDays(todayKey(TZ), 5).split('-');
     await say('me lembra de ir ao dentista amanhã às 15h');
-    await say('me lembra de renovar a CNH sexta');
+    await say(`me lembra de renovar a CNH ${day}/${month}`);
     await say('/agenda');
     expect((await say('feito 1')).reply).toMatch(/"Ir ao dentista"/);
     expect((await personalOf(f.ownerId, 'all')).map((t) => t.status).sort()).toEqual([
