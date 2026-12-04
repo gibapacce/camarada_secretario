@@ -7,6 +7,19 @@ Registro do que já foi entregue, do mais novo para o mais antigo. O que ainda f
 branch (ou PR) e uma ou duas linhas do que mudou, mais links. O detalhe longo mora em
 [architecture.md](architecture.md), [persona.md](persona.md) e [telegram.md](telegram.md), não aqui.
 
+## 04/12/2026 — Avisos do Telegram configuráveis por compromisso
+
+No formulário de tarefa e de compromisso, **Avisos no Telegram** passa a ter dois modos: "Padrão das
+minhas Preferências" (como antes, mais os avisos marcados) ou "Escolher para este item", em que só
+saem os avisos marcados, sem 24 h antes nem atraso diário, com a opção "Na hora do prazo". Além dos
+atalhos (15 min, 1 h, 3 h, 1 dia, 2 dias), dá para informar qualquer antecedência de 5 minutos a 7
+dias (até 3). Sem nenhum aviso, o item fica em silêncio. A série recorrente herda a escolha e
+"Desfazer" a restaura. Branch `feat/avisos-por-compromisso`. **Aplique a migração
+`20261204150000_alert_settings` no Supabase antes do deploy do Worker.**
+([banco](../supabase/migrations/20261204150000_alert_settings.sql),
+[formulário](../apps/web/src/components/TaskForm.tsx),
+[testes](../packages/db/src/reminders-before.test.ts), [arquitetura](architecture.md))
+
 ## 30/11/2026 — Menu hambúrguer e botões do calendário no celular
 
 Em telas de até 860px o menu do topo vira hambúrguer (`aria-expanded`/`aria-controls`): abre em

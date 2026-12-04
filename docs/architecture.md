@@ -298,6 +298,14 @@ do Supabase; o navegador nunca a recebe.
   ou as antecedências, concluir ou cancelar cancela os avisos pendentes; os já enviados ficam. A
   próxima ocorrência da série herda as antecedências, e "desfazer" as restaura. O texto reaproveita
   o do aviso de 24 h.
+- **Modo dos avisos por item:** `tasks.reminder_mode` (`default` | `custom`) e `tasks.remind_at_due`.
+  Em `default` nada muda: valem as preferências da pessoa (24 h antes, no prazo, atrasadas) mais as
+  antecedências do item. Em `custom` (escolhido no formulário, "Escolher para este item"), só saem
+  as antecedências do item e, se `remind_at_due`, um aviso na hora do prazo (que substitui a
+  preferência "No prazo" da pessoa); o aviso de 24 h e o diário de atraso ficam desligados. Sem
+  antecedências e sem aviso na hora, o item fica em silêncio. Silêncio e fuso da casa continuam
+  valendo; a série herda o modo e "desfazer" o restaura. Regra em `_reminder_candidates`
+  (migration `20261204150000_alert_settings`).
 - **Ajustes da casa** (sem tela no painel por enquanto; altere por SQL): `quiet_start`,
   `quiet_end`, `overdue_reminder_time` e `overdue_reminder_days` (0 = todo dia, até 1 ano).
 

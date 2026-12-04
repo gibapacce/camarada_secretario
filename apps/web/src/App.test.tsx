@@ -28,6 +28,8 @@ function task(over: Partial<Task> = {}): Task {
     module: 'home',
     owner_member_id: null,
     remind_before_minutes: [],
+    reminder_mode: 'default',
+    remind_at_due: true,
     category: null,
     room: null,
     location: null,
@@ -361,6 +363,49 @@ describe('App', () => {
 
     for (const label of ['1 h antes', '3 h antes']) fireEvent.click(screen.getByLabelText(label));
     expect((screen.getByLabelText('1 dia antes') as HTMLInputElement).disabled).toBe(true);
+  });
+
+  it('Agenda: escolher os avisos do item, com horário próprio e sem o aviso na hora', async () => {
+    const api = fakeApi('off');
+    renderApp({ auth: fakeAuth(true), api }, '/agenda/nova');
+    fireEvent.change(await screen.findByLabelText('Título'), { target: { value: 'Jantar' } });
+    fireEvent.change(screen.getByLabelText('Data'), { target: { value: '2026-12-04' } });
+    fireEvent.change(screen.getByLabelText('Hora'), { target: { value: '20:00' } });
+    fireEvent.click(screen.getByLabelText('Escolher para este item'));
+    fireEvent.click(screen.getByLabelText('Na hora do prazo'));
+    fireEvent.change(screen.getByLabelText('Quanto tempo antes'), { target: { value: '45' } });
+    fireEvent.change(screen.getByLabelText('Unidade'), { target: { value: '1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar aviso' }));
+    expect((screen.getByLabelText('45 min antes') as HTMLInputElement).checked).toBe(true);
+
+    fireEvent.change(screen.getByLabelText('Quanto tempo antes'), { target: { value: '3' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar aviso' }));
+    fireEvent.change(screen.getByLabelText('Quanto tempo antes'), { target: { value: '8' } });
+    fireEvent.change(screen.getByLabelText('Unidade'), { target: { value: '1440' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar aviso' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('entre 5 minutos e 7 dias');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Criar' }));
+    await waitFor(() => expect(api.createTask).toHaveBeenCalledTimes(1));
+    expect(api.createTask.mock.calls[0]?.[0]).toMatchObject({
+      module: 'personal',
+      remindBeforeMinutes: [45],
+      reminderMode: 'custom',
+      remindAtDue: false,
+    });
+  });
+
+  it('editar envia o modo dos avisos só quando muda', async () => {
+    const api = fakeApi('off');
+    api.getTask.mockImplementation(() =>
+      Promise.resolve({ ok: true as const, task: task(), events: [], photos: [] }),
+    );
+    renderApp({ auth: fakeAuth(true), api }, '/tarefas/00000000-0000-4000-8000-0000000000a1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar' }));
+    fireEvent.click(await screen.findByLabelText('Escolher para este item'));
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(api.updateTask).toHaveBeenCalledTimes(1));
+    expect(api.updateTask.mock.calls[0]?.[1]).toEqual({ reminderMode: 'custom' });
   });
 
   it('detalhes do item pessoal: avisos, sem responsável e volta para a Agenda', async () => {
