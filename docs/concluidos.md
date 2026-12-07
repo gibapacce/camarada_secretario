@@ -7,6 +7,16 @@ Registro do que já foi entregue, do mais novo para o mais antigo. O que ainda f
 branch (ou PR) e uma ou duas linhas do que mudou, mais links. O detalhe longo mora em
 [architecture.md](architecture.md), [persona.md](persona.md) e [telegram.md](telegram.md), não aqui.
 
+## 07/12/2026 — Rótulos funcionais no painel
+
+Navegação, títulos, botões e contadores do painel usam termos funcionais em todos os níveis da
+persona ("Plano Quinquenal" virou "Tarefas", "Assembleia Geral" virou "Resumo", "Arquivo Nacional"
+virou "Fotos" etc.); o tema fica só em saudações, textos de apoio e avisos de ação. O bot deixa de
+citar o "Plano Quinquenal" e mostra "Compartilhada" em listas e lembretes. Branch
+`feat/rotulos-funcionais-painel`.
+([rótulos do painel](../packages/persona/src/panel.ts),
+[lembretes](../packages/persona/src/reminders.ts), [persona](persona.md))
+
 ## 07/12/2026 — Respostas menos poluídas e botões de confirmação e desfazer
 
 Enxuga os textos de revisão, perguntas de rascunho/lote e avisos de erro (tira rodapés repetidos e

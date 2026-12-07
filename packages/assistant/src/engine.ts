@@ -1306,9 +1306,7 @@ export function createAssistant(deps: AssistantDeps) {
       .map((m) => `${m.display_name} ${counts.completed_by[m.id] ?? 0}`)
       .join(', ');
     const head =
-      turn.rc.intensity === 'off'
-        ? '📊 Resumo da semana:'
-        : '📊 Balanço do Plano Quinquenal (que dura 7 dias):';
+      turn.rc.intensity === 'off' ? '📊 Resumo da semana:' : '📊 Balanço da semana, camarada:';
     turn.event = 'summary';
     return [
       head,

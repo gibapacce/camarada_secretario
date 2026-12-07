@@ -8,7 +8,7 @@ uma ação válida.
 
 Na primeira mensagem, o Camarada dá as boas-vindas com três exemplos para copiar e oferece o
 treino. Para ver os exemplos a qualquer momento, envie **ajuda**. O painel tem a página
-**Primeiros passos** (Círculo de Estudos, com a persona ligada), com os mesmos exemplos e um botão
+**Primeiros passos**, com os mesmos exemplos e um botão
 de copiar.
 
 ## Pedir ajuda

@@ -9,11 +9,11 @@ nunca decide, altera dados nem afirma algo que o backend não confirmou. O códi
 
 Cada pessoa escolhe a sua, no painel (Preferências) ou na conversa. O padrão é `full`.
 
-| Nível   | Comando na conversa        | Efeito                                                              |
-| ------- | -------------------------- | ------------------------------------------------------------------- |
-| `off`   | "modo sério", "sem piadas" | Textos neutros, sem piadas, sem mascote. Nenhuma função some.       |
-| `light` | "modo leve"                | Vocabulário do Camarada ("missão", "Plano Quinquenal"), sem exagero |
-| `full`  | "modo camarada"            | Personagem completo, com miados e piadas curtas                     |
+| Nível   | Comando na conversa        | Efeito                                                                 |
+| ------- | -------------------------- | ---------------------------------------------------------------------- |
+| `off`   | "modo sério", "sem piadas" | Textos neutros, sem piadas, sem mascote. Nenhuma função some.          |
+| `light` | "modo leve"                | Tom do Camarada em saudações e avisos, sem exagero; rótulos funcionais |
+| `full`  | "modo camarada"            | Personagem completo, com miados e piadas curtas                        |
 
 ## Regras de tom
 
@@ -47,17 +47,18 @@ Cada pessoa escolhe a sua, no painel (Preferências) ou na conversa. O padrão �
 Esses textos são fixos e baseados em regras, **sem IA**: não gastam a cota gratuita e funcionam
 com a IA fora do ar. A IA só interpreta o que a pessoa escreveu; o backend valida e executa.
 
-## Glossário
+## Rótulos funcionais
 
-| Termo do painel               | Termo neutro (`off`) |
-| ----------------------------- | -------------------- |
-| Plano Quinquenal              | Tarefas              |
-| Assembleia Geral              | Resumo               |
-| Missão                        | Tarefa               |
-| Arquivo Nacional              | Fotos                |
-| Comitê de Preferências        | Preferências         |
-| Círculo de Estudos            | Primeiros passos     |
-| Autocrítica aceita (desfazer) | Ação desfeita        |
+Navegação, títulos de página, botões, contadores e seções do painel usam sempre termos funcionais
+(Resumo, Tarefas, Calendário, Conversar, Primeiros passos, Preferências, Histórico, Fotos, Nova
+tarefa, Compartilhada, Pendentes, Atrasadas…), em qualquer nível. O tema do Camarada aparece só em
+saudações, textos de apoio e avisos de ação, sempre depois do fato:
+
+| Aviso com tema                | Equivalente neutro (`off`) |
+| ----------------------------- | -------------------------- |
+| Missão registrada             | Tarefa criada              |
+| Prova documental anexada      | Foto anexada               |
+| Autocrítica aceita (desfazer) | Ação desfeita              |
 
 ## Como acrescentar ou mudar um texto
 

@@ -167,7 +167,7 @@ describe('assistente sem IA', () => {
     await addTask('A');
     await addTask('B');
     const list = await say('pendentes');
-    expect(list.reply).toMatch(/1\) A — Coletiva\n2\) B — Coletiva/);
+    expect(list.reply).toMatch(/1\) A — Compartilhada\n2\) B — Compartilhada/);
     const done = await say('feito 2');
     expect(done.reply).toContain('"B"');
     expect(await openTitles()).toEqual(['A']);

@@ -10,9 +10,10 @@ describe('panelText', () => {
     expect(t.greeting('Ana')).toBeNull();
   });
 
-  it('usa o vocabulário do Camarada em light e full', () => {
-    expect(panelText('light').tasksTitle).toBe('Plano Quinquenal');
-    expect(panelText('full').summaryTitle).toBe('Assembleia Geral');
+  it('mantém rótulos funcionais em light e full, com tema só nos textos de apoio', () => {
+    expect(panelText('light').tasksTitle).toBe('Tarefas');
+    expect(panelText('full').nav.summary).toBe('Resumo');
+    expect(panelText('full').counters.open).toBe('Pendentes');
     expect(panelText('full').greeting('Ana')).toContain('camarada Ana');
   });
 

@@ -37,7 +37,7 @@ const FLAVOR: Record<'light' | 'full', Record<'before' | 'due' | 'overdue', stri
   full: {
     before: [
       '🚩 Procrastinar é coisa da burguesia.',
-      '🐱 O Plano Quinquenal conta com as suas patas.',
+      '🐱 As tarefas da casa contam com as suas patas.',
       '📢 Até a revolução precisa de cronograma. Miau!',
       '🚩 Atenção, camarada! Prepare as patas.',
       '🐱🚩 O coletivo agradece a organização.',
@@ -46,7 +46,7 @@ const FLAVOR: Record<'light' | 'full', Record<'before' | 'due' | 'overdue', stri
       '🐱🚩 Chegou a hora, camarada. Às patas!',
       '🚩 A luta é agora.',
       '📢 A burguesia da pia não vai se derrotar sozinha.',
-      '⏰ Miau! O Plano Quinquenal confia em você.',
+      '⏰ Miau! O coletivo confia em você.',
       '🚩 Hora da missão. Avante, camarada! 🐱',
     ],
     overdue: [
@@ -138,7 +138,7 @@ export function reminderMessage(input: ReminderInput): string {
     const minutes = input.type === 'before_24h' ? 1440 : input.offsetMinutes;
     if (input.type !== 'due' && minutes) lines.push(`⏳ Faltam ${offsetLabel(minutes)}`);
   }
-  if (!personal && input.shared) lines.push(level === 'off' ? '👥 Compartilhada' : '👥 Coletiva');
+  if (!personal && input.shared) lines.push('👥 Compartilhada');
   if (personal && input.location) lines.push(`📍 Local: ${input.location}`);
   if (personal && input.preparation) lines.push(`🎒 Levar/preparar: ${input.preparation}`);
 
