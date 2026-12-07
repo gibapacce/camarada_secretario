@@ -7,6 +7,14 @@ Registro do que já foi entregue, do mais novo para o mais antigo. O que ainda f
 branch (ou PR) e uma ou duas linhas do que mudou, mais links. O detalhe longo mora em
 [architecture.md](architecture.md), [persona.md](persona.md) e [telegram.md](telegram.md), não aqui.
 
+## 07/12/2026 — Responder vários itens do lote numa mensagem, sem perder o lote
+
+Com um lote aberto, "item 3 às 15h e item 4 às 20h" ou "1 às 8h, 2 sem aviso" muda cada item
+citado, em vez de ser lido como um pedido novo e descartar o lote. Com uma pergunta aberta,
+"item N ..." muda aquele item. Se a mensagem não for entendida (IA fora do ar ou resposta
+inválida), o lote ou rascunho continua aberto e o bot repete a pergunta. Branch
+`fix/lote-respostas-varios-itens`. ([motor](../packages/assistant/src/engine.ts))
+
 ## 07/12/2026 — Cadeia de IA mais resiliente (Groq → Gemini leve → Workers AI Gemma 4)
 
 Adiciona a Groq (plano gratuito, sem cartão, segredo opcional `GROQ_API_KEY`) na ponta da cadeia
