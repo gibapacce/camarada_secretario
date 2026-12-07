@@ -9,6 +9,8 @@ export interface InterpretInput {
   weekdayName: string;
   members: { id: string; display_name: string }[];
   meId: string;
+  /** As regras acharam vários pedidos na mensagem: o prompt reforça que é para separar itens. */
+  compound?: boolean;
 }
 
 /** Adaptador de modelo: devolve uma intenção validada ou null (não entendeu / indisponível). */
@@ -21,7 +23,7 @@ export interface AiBinding {
   run(model: string, input: Record<string, unknown>): Promise<unknown>;
 }
 
-export const DEFAULT_AI_MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
+export const DEFAULT_AI_MODEL = '@cf/google/gemma-4-26b-a4b-it';
 export const MAX_AI_INPUT_CHARS = 1000;
 /** Folga para até 10 itens no JSON; o custo é pelo que o modelo de fato gera. */
 const MAX_AI_OUTPUT_TOKENS = 900;
@@ -121,6 +123,12 @@ export function systemPrompt(input: InterpretInput): string {
     `  items (máx. ${MAX_BATCH}), cada um com title, when, assignee, module e priority próprios; deixe`,
     '  title e when do nível de cima vazios. Se um dia vale para vários itens (ex.: "amanhã: X às 9h e',
     '  Y às 14h"), repita esse dia no when de cada um. Com um item só, não use items.',
+    ...(input.compound
+      ? [
+          'ATENÇÃO: esta mensagem parece pedir para criar VÁRIOS itens (tem várias linhas, horários ou',
+          'dias). Use intent create_task com um objeto por item em items. Não responda help nem unknown.',
+        ]
+      : []),
   ].join('\n');
 }
 
@@ -158,6 +166,12 @@ function batchCandidate(items: AiItem[], input: InterpretInput): unknown {
     .filter((i) => i.title?.trim())
     .map((i) => createIntentSchema.safeParse(createCandidate(i, input)))
     .flatMap((r) => (r.success ? [r.data] : []));
+  // "Amanhã às 9h X e às 14h Y": o item só com horário fica no dia do item anterior.
+  let lastDate: string | undefined;
+  for (const item of valid) {
+    if (item.date) lastDate = item.date;
+    else if (item.time && lastDate) item.date = lastDate;
+  }
   if (valid.length <= 1) return valid[0] ?? null;
   return {
     type: 'create_batch',
@@ -255,6 +269,16 @@ function limitOf(own: number, options?: AttemptOptions): number {
   return Math.min(own, options?.timeoutMs ?? own);
 }
 
+/** Lê JSON mesmo quando o modelo envolve o texto em bloco ```json ... ```. */
+function parseJson(raw: unknown): unknown {
+  if (typeof raw !== 'string') return raw;
+  const trimmed = raw.trim();
+  const body = trimmed.startsWith('```')
+    ? trimmed.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '')
+    : trimmed;
+  return JSON.parse(body);
+}
+
 /** Valida o JSON do modelo; formato inválido conta como indisponível. */
 function fromOutput(data: unknown, input: InterpretInput): ModelAttempt {
   const out = aiOutputSchema.safeParse(data);
@@ -294,30 +318,50 @@ export interface WorkersAiOptions {
   timeoutMs?: number;
 }
 
+interface WorkersAiResponse {
+  response?: unknown;
+  choices?: { message?: { content?: unknown } }[];
+}
+
+const WORKERS_AI_TIMEOUT_MS = 12_000;
+
 export function createWorkersAiModel(o: WorkersAiOptions): FallibleModel {
   const model = o.model ?? DEFAULT_AI_MODEL;
+  const isGemma4 = model.includes('gemma-4');
   return fallible(async (input, options) => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
+      const messages = [
+        { role: 'system', content: systemPrompt(input) },
+        { role: 'user', content: input.text.slice(0, MAX_AI_INPUT_CHARS) },
+      ];
+      // Gemma 4 no Workers AI segue formato OpenAI e raciocina por padrão; desligar reduz a latência.
+      const payload = isGemma4
+        ? {
+            messages,
+            response_format: { type: 'json_object' },
+            chat_template_kwargs: { enable_thinking: false },
+            max_completion_tokens: MAX_AI_OUTPUT_TOKENS,
+            temperature: 0,
+          }
+        : {
+            messages,
+            response_format: { type: 'json_schema', json_schema: JSON_SCHEMA },
+            max_tokens: MAX_AI_OUTPUT_TOKENS,
+            temperature: 0,
+          };
       const raw = await Promise.race([
-        o.binding.run(model, {
-          messages: [
-            { role: 'system', content: systemPrompt(input) },
-            { role: 'user', content: input.text.slice(0, MAX_AI_INPUT_CHARS) },
-          ],
-          response_format: { type: 'json_schema', json_schema: JSON_SCHEMA },
-          max_tokens: MAX_AI_OUTPUT_TOKENS,
-          temperature: 0,
-        }),
+        o.binding.run(model, payload),
         new Promise<never>((_, reject) => {
           timer = setTimeout(
             () => reject(new Error('timeout')),
-            limitOf(o.timeoutMs ?? 8000, options),
+            limitOf(o.timeoutMs ?? WORKERS_AI_TIMEOUT_MS, options),
           );
         }),
       ]);
-      const response = (raw as { response?: unknown } | null)?.response;
-      return fromOutput(typeof response === 'string' ? JSON.parse(response) : response, input);
+      const body = raw as WorkersAiResponse | null;
+      const content = body?.choices?.[0]?.message?.content ?? body?.response;
+      return fromOutput(parseJson(content), input);
     } catch {
       console.warn('ai_unavailable', 'workers_ai');
       return null;
@@ -327,23 +371,103 @@ export function createWorkersAiModel(o: WorkersAiOptions): FallibleModel {
   });
 }
 
-export const DEFAULT_GEMINI_MODEL = 'gemini-4-hydrogen';
+export const DEFAULT_GROQ_MODEL = 'openai/gpt-oss-120b';
 /**
- * Ordem de uso no plano gratuito: o Hydrogen entende melhor, mas tem só 20 pedidos/dia (5/min);
- * ao estourar (429) ou com o serviço sobrecarregado (503), os Flash Lite assumem (500/dia cada).
+ * Ordem na Groq (plano gratuito, sem cartão): 30 req/min e 1.000/dia por modelo.
+ * GPT-OSS 120B e Qwen 3.8 27B entendem bem pt-BR e suportam JSON Schema; o 20B fecha a fila.
+ */
+export const GROQ_MODELS = [DEFAULT_GROQ_MODEL, 'qwen/qwen3.8-27b', 'openai/gpt-oss-20b'] as const;
+/** Tempo total da Groq; costuma responder em < 1 s, então falha rápido se o serviço estiver fora. */
+export const GROQ_BUDGET_MS = 12_000;
+const GROQ_TIMEOUT_MS = 6_000;
+const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
+/** Folga para raciocínio leve (GPT-OSS) + JSON de até 10 itens. */
+const GROQ_MAX_OUTPUT_TOKENS = 2048;
+
+export interface GroqOptions {
+  apiKey: string;
+  model?: string;
+  timeoutMs?: number;
+  fetch?: typeof fetch;
+}
+
+interface OpenAiChatResponse {
+  choices?: { message?: { content?: string | null } }[];
+}
+
+function groqReasoningEffort(model: string): 'none' | 'low' | undefined {
+  if (model.startsWith('qwen/qwen3.8')) return 'none';
+  if (model.startsWith('openai/gpt-oss')) return 'low';
+  return undefined;
+}
+
+/**
+ * Groq via Chat Completions OpenAI-compatível com JSON Schema. Não treina nos prompts da API
+ * (mesmo no plano gratuito) e permite ativar Zero Data Retention no console (ver docs/architecture.md, D4).
+ */
+export function createGroqModel(o: GroqOptions): FallibleModel {
+  const model = o.model ?? DEFAULT_GROQ_MODEL;
+  const doFetch = o.fetch ?? ((url, init) => fetch(url, init));
+  const reasoningEffort = groqReasoningEffort(model);
+  return fallible(async (input, options) => {
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), limitOf(o.timeoutMs ?? GROQ_TIMEOUT_MS, options));
+    try {
+      const res = await doFetch(GROQ_URL, {
+        method: 'POST',
+        signal: abort.signal,
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${o.apiKey}`,
+        },
+        body: JSON.stringify({
+          model,
+          messages: [
+            { role: 'system', content: systemPrompt(input) },
+            { role: 'user', content: input.text.slice(0, MAX_AI_INPUT_CHARS) },
+          ],
+          response_format: {
+            type: 'json_schema',
+            json_schema: { name: 'assistant_intent', strict: false, schema: JSON_SCHEMA },
+          },
+          ...(reasoningEffort && { reasoning_effort: reasoningEffort }),
+          max_completion_tokens: GROQ_MAX_OUTPUT_TOKENS,
+          temperature: 0,
+        }),
+      });
+      if (!res.ok) {
+        console.warn('ai_unavailable', model, res.status);
+        return null;
+      }
+      const body = (await res.json()) as OpenAiChatResponse;
+      const text = body.choices?.[0]?.message?.content;
+      if (typeof text !== 'string' || !text.trim()) return null;
+      return fromOutput(parseJson(text), input);
+    } catch {
+      console.warn('ai_unavailable', model);
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  });
+}
+
+export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+/**
+ * Ordem no plano gratuito do Gemini: modelos leves e menos disputados primeiro (500/dia nos
+ * Flash Lite e cota folgada no Gemma 4), evitando o gargalo do Hydrogen (20/dia e 503 frequente).
  */
 export const GEMINI_MODELS = [
   DEFAULT_GEMINI_MODEL,
-  'gemini-3.5-flash-lite',
+  'gemma-4-26b-a4b-it',
   'gemini-3.1-flash-lite',
 ] as const;
-/** Tempo total para os modelos do Gemini; o Workers AI (8 s) vem depois. Pior caso ~38 s. */
-export const GEMINI_BUDGET_MS = 30_000;
-/** Sob demanda alta, o Flash Lite levou ~19 s para responder certo (teste de 07/12/2026). */
-const GEMINI_TIMEOUT_MS = 20_000;
+/** Tempo total para os modelos do Gemini; com 10 s por tentativa, um lento não mata os seguintes. */
+export const GEMINI_BUDGET_MS = 22_000;
+const GEMINI_TIMEOUT_MS = 10_000;
 const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/interactions';
 const GEMINI_API_REVISION = '2026-05-20';
-/** O raciocínio do modelo também conta no limite de saída; sobra folga para o JSON de 10 itens. */
+/** Folga para o JSON de 10 itens (e eventual raciocínio mínimo). */
 const GEMINI_MAX_OUTPUT_TOKENS = 4096;
 
 export interface GeminiOptions {
@@ -363,6 +487,8 @@ interface GeminiInteraction {
  */
 export function createGeminiModel(o: GeminiOptions): FallibleModel {
   const model = o.model ?? DEFAULT_GEMINI_MODEL;
+  // Modelos Gemini 4 exigem no mínimo "low"; Flash Lite e Gemma 4 aceitam "minimal" (mais rápido).
+  const thinkingLevel = model.startsWith('gemini-4-') ? 'low' : 'minimal';
   // Wrapper evita "Illegal invocation" ao chamar fetch desacoplado no runtime Workers.
   const doFetch = o.fetch ?? ((url, init) => fetch(url, init));
   return fallible(async (input, options) => {
@@ -386,7 +512,7 @@ export function createGeminiModel(o: GeminiOptions): FallibleModel {
           input: input.text.slice(0, MAX_AI_INPUT_CHARS),
           response_format: { type: 'text', mime_type: 'application/json', schema: JSON_SCHEMA },
           generation_config: {
-            thinking_level: 'low',
+            thinking_level: thinkingLevel,
             max_output_tokens: GEMINI_MAX_OUTPUT_TOKENS,
           },
           store: false,
@@ -403,7 +529,7 @@ export function createGeminiModel(o: GeminiOptions): FallibleModel {
         .filter((c) => c.type === 'text')
         .map((c) => c.text ?? '')
         .join('');
-      return fromOutput(JSON.parse(text), input);
+      return fromOutput(parseJson(text), input);
     } catch {
       console.warn('ai_unavailable', model);
       return null;

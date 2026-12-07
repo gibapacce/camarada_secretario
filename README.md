@@ -291,20 +291,22 @@ Bot do Telegram: [docs/telegram.md](docs/telegram.md).
 - Chave secreta do Supabase e token do bot só no Worker; nunca aparecem em logs.
 - Textos de usuário enviados ao Telegram sem formatação (sem `parse_mode`).
 - Painel com CSP restritiva, `X-Frame-Options: DENY` e `nosniff`.
-- IA: só as mensagens que as regras não entendem vão à IA, com os nomes da casa. Com
-  `GEMINI_API_KEY`, elas passam pelo plano gratuito do Gemini, em que o Google pode usar e ler o
-  conteúdo para melhorar os produtos (`store: false` evita que a conversa fique guardada).
+- IA: só as mensagens que as regras não entendem vão à IA, com os nomes da casa. A ordem é
+  Groq (`GROQ_API_KEY`, não treina nos prompts da API e permite ZDR no console) → Gemini
+  (`GEMINI_API_KEY`, plano gratuito em que o Google pode usar e ler o conteúdo; `store: false` evita
+  guardar a conversa) → Workers AI (Gemma 4, Zero Data Retention).
 
 ## Custos e limites gratuitos
 
-| Serviço            | Limite gratuito                                       | Uso esperado (2 pessoas)                |
-| ------------------ | ----------------------------------------------------- | --------------------------------------- |
-| Cloudflare Workers | 100 mil requisições/dia, 10 ms de CPU por execução    | ~290 execuções de Cron/dia + uso normal |
-| Cron Triggers      | 5 por conta                                           | 2                                       |
-| Workers AI         | 10.000 neurons/dia                                    | Baixo; sem cota, cai nas regras         |
-| Gemini API (free)  | Hydrogen 20/dia; 3.5 e 3.1 Flash Lite 500/dia cada    | Baixo; esgotou, passa ao próximo modelo |
-| Supabase           | 500 MB banco, 1 GB arquivos, pausa após 7 dias parado | Bem abaixo; o Cron evita a pausa        |
-| Telegram Bot API   | Gratuito                                              | —                                       |
+| Serviço            | Limite gratuito                                             | Uso esperado (2 pessoas)                 |
+| ------------------ | ----------------------------------------------------------- | ---------------------------------------- |
+| Cloudflare Workers | 100 mil requisições/dia, 10 ms de CPU por execução          | ~290 execuções de Cron/dia + uso normal  |
+| Cron Triggers      | 5 por conta                                                 | 2                                        |
+| Groq API (free)    | 30/min e 1.000/dia por modelo (`gpt-oss`, `qwen3.8-27b`)    | Baixo; esgotou/falhou, cai no Gemini     |
+| Gemini API (free)  | 3.5 e 3.1 Flash Lite 500/dia cada; Gemma 4 26B cota folgada | Baixo; esgotou/falhou, cai no Workers AI |
+| Workers AI         | 10.000 neurons/dia (`@cf/google/gemma-4-26b-a4b-it`)        | Baixo; sem cota, cai nas regras          |
+| Supabase           | 500 MB banco, 1 GB arquivos, pausa após 7 dias parado       | Bem abaixo; o Cron evita a pausa         |
+| Telegram Bot API   | Gratuito                                                    | —                                        |
 
 Nenhum recurso pago, faturamento ou publicação nova é feito sem aprovação explícita. Detalhes e
 riscos em [docs/architecture.md](docs/architecture.md).

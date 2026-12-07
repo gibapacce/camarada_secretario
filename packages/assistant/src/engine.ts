@@ -143,6 +143,9 @@ const SKIP_RE =
 const REMOVE_RE =
   /^(?:tira|tirar|remove|remover|apaga|apagar|exclui|excluir)\s+(?:o\s+|a\s+)?(?:item\s+)?(\d{1,2})$/;
 const EDIT_RE = /^(?:item\s+)?(\d{1,2})\s*[:.)-]?\s+(\S[\s\S]*)$/;
+// "item 3 às 15h e item 4 às 20h": corta antes de cada número de item.
+const ITEM_SPLIT_RE = /\s*(?:[,;\n]|\s+e\s+)\s*(?=(?:item\s+)?\d{1,2}(?!\d))/iu;
+const ITEM_FILLER_RE = /^(?:é|e|eh|=|fica|vai ser|será|sera)\s+/iu;
 const MODULE_RE =
   /^(?:(?:na|no|pra|para|a|e)\s+)?(?:minha\s+)?(agenda|pessoal|compromisso|casa|tarefa(?: da casa)?)$/;
 
@@ -279,13 +282,23 @@ export function createAssistant(deps: AssistantDeps) {
           weekdayName: formatDayLabel(turn.today, { weekday: 'long' }),
           members: member.members,
           meId: member.member.id,
+          ...(compound && { compound: true }),
         });
+      }
+      // Pedido com vários itens só aceita criação: "ajuda" ou "listar" aqui seria engano da IA.
+      if (compound && intent?.type !== 'create_task' && intent?.type !== 'create_batch') {
+        intent = null;
       }
       if (intent && compound) intent = withRuleModule(intent, ruled);
     }
 
     let reply: string;
-    if (!intent && compound) {
+    if (!intent && compound && pending?.kind === 'batch') {
+      // Não entendeu a mensagem: o lote aberto continua, em vez de sumir sem aviso.
+      reply = showBatch(turn, pending, 'Não entendi essa mensagem; nada mudou.');
+    } else if (!intent && compound && pending?.kind === 'draft') {
+      reply = showDraft(turn, pending, 'Não entendi essa mensagem; nada mudou.');
+    } else if (!intent && compound) {
       // Sem IA, nada de criar um item com o texto inteiro: pede um por mensagem.
       turn.next = { ...(turn.state.list && { list: turn.state.list }) };
       reply = batchFallbackReply(turn.rc.intensity);
@@ -771,7 +784,44 @@ export function createAssistant(deps: AssistantDeps) {
     return { ...d, task };
   }
 
-  /** Muda um item do lote com a resposta; `null` = a mensagem é outro pedido. */
+  /** Muda itens do lote com as respostas; `null` = a mensagem é outro pedido. */
+  function editItems(
+    turn: Turn,
+    b: Batch,
+    edits: { index: number; text: string; asking: DraftField | 'review' }[],
+    ruleCtx: RuleContext,
+    isCommand: boolean,
+  ): string | null {
+    let items = b.items;
+    for (const { index, text, asking } of edits) {
+      const d = items[index];
+      if (!d) return showBatch(turn, b, `Não há item ${index + 1}.`);
+      const m = MODULE_RE.exec(normalizeText(text));
+      let next: DraftItem;
+      if (m?.[1]) next = setModule(d, !/^(?:casa|tarefa)/.test(m[1]));
+      else {
+        const personal = d.task.module === 'personal';
+        const a = parseDraftAnswer(text, ruleCtx, asking, !personal);
+        if (a.cancel) return discardBatch(b);
+        if (a.noTime && personal) return showBatch(turn, b, draftNeedsTime());
+        const { item, edited } = applyAnswer(d, a);
+        if (!edited) {
+          if (isCommand) return null;
+          return showBatch(
+            turn,
+            b,
+            asking === 'review' || edits.length > 1
+              ? `Não entendi o que mudar no item ${index + 1}.`
+              : 'Não entendi.',
+          );
+        }
+        next = item;
+      }
+      items = items.map((it, i) => (i === index ? next : it));
+    }
+    return showBatch(turn, { ...b, items });
+  }
+
   function editItem(
     turn: Turn,
     b: Batch,
@@ -781,25 +831,25 @@ export function createAssistant(deps: AssistantDeps) {
     ruleCtx: RuleContext,
     isCommand: boolean,
   ): string | null {
-    const d = b.items[index];
-    if (!d) return showBatch(turn, b, `Não há item ${index + 1}.`);
-    const replace = (item: DraftItem) =>
-      showBatch(turn, { ...b, items: b.items.map((it, i) => (i === index ? item : it)) });
-    const m = MODULE_RE.exec(normalizeText(text));
-    if (m?.[1]) return replace(setModule(d, !/^(?:casa|tarefa)/.test(m[1])));
+    return editItems(turn, b, [{ index, text, asking }], ruleCtx, isCommand);
+  }
 
-    const personal = d.task.module === 'personal';
-    const a = parseDraftAnswer(text, ruleCtx, asking, !personal);
-    if (a.cancel) return discardBatch(b);
-    if (a.noTime && personal) return showBatch(turn, b, draftNeedsTime());
-    const { item, edited } = applyAnswer(d, a);
-    if (edited) return replace(item);
-    if (isCommand) return null;
-    return showBatch(
-      turn,
-      b,
-      asking === 'review' ? `Não entendi o que mudar no item ${index + 1}.` : 'Não entendi.',
-    );
+  /** "item 3 às 15h e item 4 às 20h" / "3 às 15h, 4 sem aviso": uma mudança por item citado. */
+  function itemEdits(b: Batch, text: string) {
+    const parts = text.trim().split(ITEM_SPLIT_RE);
+    const edits = [];
+    for (const part of parts) {
+      const ed = EDIT_RE.exec(fold(part));
+      if (!ed?.[1] || !ed[2]) return null;
+      const index = Number(ed[1]) - 1;
+      const f = b.items[index] && itemField(b.items[index]);
+      edits.push({
+        index,
+        text: part.slice(part.length - ed[2].length).replace(ITEM_FILLER_RE, ''),
+        asking: f && f !== 'module' ? f : ('review' as const),
+      });
+    }
+    return edits;
   }
 
   /**
@@ -812,11 +862,17 @@ export function createAssistant(deps: AssistantDeps) {
     text: string,
     ruleCtx: RuleContext,
   ): Promise<string | null> {
-    if (looksCompound(text)) return null;
     const n = normalizeText(text);
     const pos = b.items.findIndex((it) => itemField(it) !== null);
     const item = b.items[pos];
     const field = item && itemField(item);
+    // Respostas que citam itens pelo número valem mesmo com vários horários na mensagem.
+    // Com uma pergunta aberta, um número solto ("9 30") é hora; só "item N" aponta para um item.
+    const edits = itemEdits(b, text);
+    if (edits && (edits.length > 1 || (field && /^item\b/.test(n)))) {
+      return editItems(turn, b, edits, ruleCtx, false);
+    }
+    if (looksCompound(text)) return null;
     // Respostas próprias do lote vêm antes dos comandos ("agenda" e "pular" também são comandos).
     if (field && SKIP_RE.test(n)) return removeItem(turn, b, pos);
     if (field === 'module' && MODULE_RE.test(n)) {

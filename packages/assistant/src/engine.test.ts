@@ -853,6 +853,44 @@ describe('vários itens numa mensagem', () => {
     expect(skipped).toContain('│ 🗂️ 2 ITENS · revisar');
   });
 
+  it('responde vários itens numa mensagem ("item 3 às 15h e item 4 às 20h") sem perder o lote', async () => {
+    const model = batch([
+      { title: 'Tomar o remédio', date: tomorrow(), time: '09:00' },
+      { title: 'Ligar pro banco', date: tomorrow(), time: '14:00' },
+      { title: 'Pegar chocolate', date: addDays(tomorrow(), 2) },
+      { title: 'Buscar Iuri', date: addDays(tomorrow(), 3) },
+    ]);
+    const ask = await say(
+      'me lembra de tomar o remédio amanhã às 9h, ligar pro banco às 14h, pegar chocolate na quinta, buscar Iuri na terça',
+      { model },
+    );
+    expect(ask.reply).toMatch(/^Item 3 de 4: Que horas é "Pegar chocolate"/);
+
+    // A IA não entende a resposta: o lote continua aberto, com a mesma pergunta.
+    const lost = await say('hmm às 15h e às 20h', { model: new FakeModel(null) });
+    expect(lost.reply).toMatch(/^Não entendi essa mensagem; nada mudou\.\nItem 3 de 4/);
+
+    const card = (await say('item 3 é as 15h e item 4 é as 20h', { model })).reply;
+    expect(model.calls).toHaveLength(1);
+    expect(card).toMatch(/│ 3\) "Pegar chocolate"\n│ {4}📅 Agenda · .+ 15:00/);
+    expect(card).toMatch(/│ 4\) "Buscar Iuri"\n│ {4}📅 Agenda · .+ 20:00/);
+
+    expect((await say('1 às 8h, 2 sem aviso')).reply).toMatch(
+      /08:00 · 🔔 1 h antes\n.+\n│ {4}.+ 14:00 · 🔕 sem aviso/,
+    );
+  });
+
+  it('com uma pergunta aberta, "item N" muda aquele item', async () => {
+    const model = batch([
+      { title: 'Pagar a luz', date: tomorrow() },
+      { title: 'Ligar pro banco', date: tomorrow() },
+    ]);
+    await say('me lembra de pagar a luz amanhã e ligar pro banco amanhã', { model });
+    const r = (await say('item 2 às 16h')).reply;
+    expect(r).toMatch(/^Item 1 de 2: Que horas é "Pagar a luz"/);
+    expect((await say('10h')).reply).toMatch(/│ 2\) "Ligar pro banco"\n│ {4}.+ 16:00/);
+  });
+
   it('sem IA ou com a IA fora do ar, pede um item por mensagem e não cria nada com o texto todo', async () => {
     const text =
       'me lembra de tomar o remédio às 9h, ligar pro banco às 14h e pagar a luz de noite';
@@ -863,6 +901,22 @@ describe('vários itens numa mensagem', () => {
       expect((await say('sim')).reply).toBe('Não há nada para confirmar agora.');
     }
     expect(await personalItems()).toEqual([]);
+  });
+
+  it('com vários itens, a IA é avisada; se ela responder outra coisa (ex.: ajuda), pede um item por mensagem', async () => {
+    const seen: { compound?: boolean }[] = [];
+    const model = {
+      async interpret(i: { compound?: boolean }) {
+        seen.push(i);
+        return { type: 'help' } as Intent;
+      },
+    };
+    const r = await say('me lembra de tomar o remédio amanhã às 9h e ligar pro banco às 14h', {
+      model,
+    });
+    expect(seen[0]?.compound).toBe(true);
+    expect(r.reply).toContain('Mande um item por mensagem');
+    expect(r.reply).not.toContain('Círculo de Estudos');
   });
 
   it('uma mensagem com várias linhas abre o lote mesmo com um rascunho aberto', async () => {
