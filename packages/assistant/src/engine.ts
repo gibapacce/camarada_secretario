@@ -39,15 +39,18 @@ import {
 } from './intents.ts';
 import type { ChatModel } from './model.ts';
 import {
+  agendaWeekHtmlMessages,
   agendaWeekReply,
   batchCard,
   batchCreatedCard,
   batchFallbackReply,
   batchQuestion,
   detailsCard,
+  dividir_mensagens,
   draftCard,
   draftNeedsTime,
   draftQuestion,
+  escapeHtml,
   formatOf,
   helpReply,
   listReply,
@@ -218,6 +221,8 @@ export interface AssistantActionInput {
 
 export interface AssistantReply {
   reply: string;
+  /** Mensagens em HTML escapado para o Telegram (`parse_mode: 'HTML'`), já divididas no limite de 4096 chars. */
+  telegramMessages?: string[];
   intent: string;
   usedAi: boolean;
   /** Algo foi gravado (o painel deve recarregar). */
@@ -247,6 +252,8 @@ interface Turn {
   event?: 'create' | 'list' | 'complete' | 'summary' | 'next';
   tutorialTask?: boolean;
   tip?: TipKey;
+  /** Versão HTML escapada da resposta para o Telegram, quando aplicável (ex.: /agenda). */
+  telegramMessages?: string[];
   /** Gravação em andamento: se falhar sem resposta, o resultado é incerto. */
   attempt?:
     { event: PanelEvent | null; title?: string; module?: string; count?: number } | undefined;
@@ -382,6 +389,8 @@ export function createAssistant(deps: AssistantDeps) {
     await saveState(turn);
     return {
       reply,
+      ...(turn.telegramMessages &&
+        turn.telegramMessages.length > 0 && { telegramMessages: turn.telegramMessages }),
       intent,
       usedAi,
       changed: turn.changed,
@@ -485,8 +494,16 @@ export function createAssistant(deps: AssistantDeps) {
       turn.next = { ...(turn.state.list && { list: turn.state.list }) };
       try {
         reply = await dispatch(turn, intent);
-        reply += await afterReply(turn, intent.type);
+        const extra = await afterReply(turn, intent.type);
+        reply += extra;
+        if (extra && turn.telegramMessages) {
+          turn.telegramMessages = dividir_mensagens([
+            ...turn.telegramMessages,
+            escapeHtml(extra.trim()),
+          ]);
+        }
       } catch (error) {
+        delete turn.telegramMessages;
         reply = failureReply(turn, error);
       }
     }
@@ -1214,14 +1231,16 @@ export function createAssistant(deps: AssistantDeps) {
       else outsideCount++;
     }
 
-    const ordered = [...todayItems, ...earlierItems, ...upcomingItems];
+    const overdueItems = [...earlierItems, ...todayItems.filter((t) => t.is_overdue)];
+    const activeTodayItems = todayItems.filter((t) => !t.is_overdue);
+    const ordered = [...overdueItems, ...activeTodayItems, ...upcomingItems];
     const shown = ordered.slice(0, MAX_LIST);
     const shownIds = new Set(shown.map((t) => t.id));
     turn.next = { list: shown.map((t) => t.id) };
     turn.event = 'list';
     if (shown.length > 0) turn.tip = 'done_number';
 
-    return agendaWeekReply(turn.rc, {
+    const payload = {
       today: turn.today,
       weekStart: start,
       weekEnd: end,
@@ -1230,7 +1249,9 @@ export function createAssistant(deps: AssistantDeps) {
       upcomingItems: upcomingItems.filter((t) => shownIds.has(t.id)),
       outsideCount,
       more: ordered.length > shown.length,
-    });
+    };
+    turn.telegramMessages = agendaWeekHtmlMessages(turn.rc, payload);
+    return agendaWeekReply(turn.rc, payload);
   }
 
   async function listTasks(turn: Turn, intent: IntentOf<'list_tasks'>): Promise<string> {

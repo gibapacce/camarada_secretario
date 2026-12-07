@@ -1,13 +1,22 @@
-import type { Assistant, QuickAction, QuickActionCode } from '@camarada/assistant';
+import type { Assistant, AssistantReply, QuickAction, QuickActionCode } from '@camarada/assistant';
 import type { MemberService, ReminderAction, ReminderService, Task } from '@camarada/db';
 import { reminderActionReply, type ReminderActionView } from '@camarada/persona';
 
 export type InlineButton = { text: string; url: string } | { text: string; callback_data: string };
 export type InlineKeyboard = InlineButton[][];
 
+export interface SendMessageOptions {
+  parseMode?: 'HTML';
+}
+
 /** Porta para o provedor de mensagens: só o Telegram sabe como enviar. */
 export interface TelegramPort {
-  sendMessage(chatId: number, text: string, keyboard?: InlineKeyboard): Promise<void>;
+  sendMessage(
+    chatId: number,
+    text: string,
+    keyboard?: InlineKeyboard,
+    options?: SendMessageOptions,
+  ): Promise<void>;
   /** Fecha o "carregando" do botão e mostra um aviso curto (`alert`: caixa que precisa fechar). */
   answerCallbackQuery(callbackId: string, text?: string, alert?: boolean): Promise<void>;
   /** Troca os botões de uma mensagem já enviada (sem `keyboard`, remove todos). */
@@ -96,11 +105,12 @@ export function createTelegramClient(options: {
   }
 
   return {
-    sendMessage: (chatId, text, keyboard) =>
+    sendMessage: (chatId, text, keyboard, sendOptions) =>
       call('sendMessage', {
         chat_id: chatId,
         text: text.slice(0, TELEGRAM_LIMIT),
-        // Sem parse_mode: o texto das tarefas é de usuário e nunca é interpretado como formatação.
+        // Só liga parse_mode quando a resposta já foi montada em HTML com dados do usuário escapados.
+        ...(sendOptions?.parseMode && { parse_mode: sendOptions.parseMode }),
         link_preview_options: { is_disabled: true },
         ...(keyboard && keyboard.length > 0 && { reply_markup: { inline_keyboard: keyboard } }),
       }),
@@ -321,6 +331,27 @@ async function bestEffort(task: Promise<void>): Promise<void> {
   }
 }
 
+async function sendAssistantReply(
+  chatId: number,
+  reply: AssistantReply,
+  deps: TelegramDeps,
+  keyboard?: InlineKeyboard,
+): Promise<void> {
+  const htmlChunks = reply.telegramMessages;
+  if (htmlChunks && htmlChunks.length > 0) {
+    for (let i = 0; i < htmlChunks.length; i++) {
+      const chunk = htmlChunks[i];
+      if (!chunk) continue;
+      const isLast = i === htmlChunks.length - 1;
+      await deps.telegram.sendMessage(chatId, chunk, isLast ? keyboard : undefined, {
+        parseMode: 'HTML',
+      });
+    }
+    return;
+  }
+  await deps.telegram.sendMessage(chatId, reply.reply, keyboard);
+}
+
 async function respondAssistantCallback(
   cb: IncomingCallback,
   code: QuickActionCode,
@@ -344,7 +375,7 @@ async function respondAssistantCallback(
     return;
   }
   await bestEffort(deps.telegram.answerCallbackQuery(cb.id));
-  await deps.telegram.sendMessage(cb.chatId, r.reply, actionKeyboard(r.actions));
+  await sendAssistantReply(cb.chatId, r, deps, actionKeyboard(r.actions));
 }
 
 async function respondCallback(cb: IncomingCallback, deps: TelegramDeps): Promise<void> {
@@ -481,6 +512,6 @@ async function respond(incoming: IncomingMessage, deps: TelegramDeps): Promise<v
   if (r.intent === 'help' && deps.panelUrl) {
     await send(r.reply, { text: 'Abrir painel', url: deps.panelUrl });
   } else {
-    await deps.telegram.sendMessage(chatId, r.reply, actionKeyboard(r.actions));
+    await sendAssistantReply(chatId, r, deps, actionKeyboard(r.actions));
   }
 }

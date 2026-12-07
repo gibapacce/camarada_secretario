@@ -7,6 +7,20 @@ Registro do que já foi entregue, do mais novo para o mais antigo. O que ainda f
 branch (ou PR) e uma ou duas linhas do que mudou, mais links. O detalhe longo mora em
 [architecture.md](architecture.md), [persona.md](persona.md) e [telegram.md](telegram.md), não aqui.
 
+## 07/12/2026 — Card escaneável de `/agenda` com HTML escapado no Telegram
+
+Refatora `/agenda` em funções pequenas e testáveis (`formatar_cabecalho`, `formatar_dia`,
+`formatar_item`, `escolher_icone`, `formatar_rodape`, `dividir_mensagens`) com rótulos relativos
+(`HOJE`, `AMANHÃ`, dia em maiúsculas + `(em N dias)`), bloco `⚠️ ATRASADOS` no topo, colunas
+alinhadas (padding para 10+ itens), ícones por mapa configurável (padrão `📌`), agrupamento por
+período em dias com > 6 itens e rodapé de comandos em uma linha. No Telegram usa `parse_mode: 'HTML'`
+com escape de `&`, `<` e `>` nos títulos do usuário, `<code>` tocável nos comandos e divisão por dia
+no limite de 4096 caracteres. Branch `feat/agenda-card-escaneavel`.
+([formatador](../packages/assistant/src/agenda-card.ts),
+[respostas](../packages/assistant/src/replies.ts),
+[motor](../packages/assistant/src/engine.ts),
+[telegram](../apps/worker/src/telegram.ts))
+
 ## 07/12/2026 — Rótulos funcionais no painel
 
 Navegação, títulos, botões e contadores do painel usam termos funcionais em todos os níveis da

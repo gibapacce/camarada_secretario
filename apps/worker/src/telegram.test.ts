@@ -32,7 +32,7 @@ let members: MemberService;
 let tasks: TaskService;
 let reminders: ReminderService;
 let f: Fixture;
-let sent: { chatId: number; text: string; keyboard?: InlineKeyboard }[];
+let sent: { chatId: number; text: string; keyboard?: InlineKeyboard; parseMode?: 'HTML' }[];
 let answers: { id: string; text?: string; alert?: boolean }[];
 let keyboards: { chatId: number; messageId: number; keyboard?: InlineKeyboard }[];
 let deps: TelegramDeps;
@@ -55,8 +55,13 @@ beforeEach(async () => {
   answers = [];
   keyboards = [];
   const telegram: TelegramPort = {
-    async sendMessage(chatId, text, keyboard) {
-      sent.push({ chatId, text, ...(keyboard && { keyboard }) });
+    async sendMessage(chatId, text, keyboard, options) {
+      sent.push({
+        chatId,
+        text,
+        ...(keyboard && { keyboard }),
+        ...(options?.parseMode && { parseMode: options.parseMode }),
+      });
     },
     async answerCallbackQuery(id, text, alert) {
       answers.push({
@@ -240,15 +245,21 @@ describe('conversa', () => {
     expect(sent[3]?.text).toContain('1) A');
   });
 
-  it('/agenda e "me lembra de..." usam a Agenda pessoal pelo Telegram', async () => {
+  it('/agenda e "me lembra de..." usam a Agenda pessoal em HTML escapado pelo Telegram', async () => {
     await post(update('tarefa: lavar a louça'));
     // Um pedido novo no meio da pergunta deixa o rascunho anterior de lado.
-    await post(update('Me lembra de ir ao dentista hoje às 23h'));
+    await post(update('Me lembra de ir ao dentista <A & B> hoje às 23h'));
     expect(sent[1]?.text).toContain('📅 COMPROMISSO · revisar');
+    expect(sent[1]?.parseMode).toBeUndefined();
     await post(update('sim'));
     await post(update('/agenda@camarada_bot'));
     expect(sent[2]?.text).toContain('📅 COMPROMISSO · criado');
-    expect(sent[3]?.text).toContain('1) 23:00 — Ir ao dentista');
+    expect(sent[3]?.parseMode).toBe('HTML');
+    expect(sent[3]?.text).toContain('📅 <b>AGENDA</b> · ');
+    expect(sent[3]?.text).toContain('<code>1  23:00</code> 📌 Ir ao dentista &lt;A &amp; B&gt;');
+    expect(sent[3]?.text).toContain(
+      '✓ <code>feito 1</code>   👁 <code>ver 1</code>   ✕ <code>cancelar 1</code>',
+    );
     expect(sent[3]?.text).not.toContain('louça');
     expect((await tasks.listTasks({ householdId: f.householdId })).tasks).toHaveLength(0);
   });
@@ -320,6 +331,14 @@ describe('parseUpdate e cliente', () => {
     expect(body).toMatchObject({ chat_id: 5, text: 'olá' });
     expect(body).not.toHaveProperty('parse_mode');
     expect(body.reply_markup).toEqual({ inline_keyboard: [[{ text: 'Abrir', url: PANEL }]] });
+
+    await client.sendMessage(5, '<b>AGENDA</b>', undefined, { parseMode: 'HTML' });
+    const htmlInit = (fetchMock.mock.calls[1] as unknown as [string, { body: string }])[1];
+    expect(JSON.parse(htmlInit.body)).toMatchObject({
+      chat_id: 5,
+      text: '<b>AGENDA</b>',
+      parse_mode: 'HTML',
+    });
 
     const broken = createTelegramClient({
       token: '123:SECRET',
