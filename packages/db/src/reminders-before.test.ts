@@ -247,6 +247,39 @@ describe('avisos escolhidos no item (modo custom)', () => {
     expect(summary(await sendAll('2026-11-21 15:00'))).toEqual([['due', null]]);
     expect(summary(await claim('2026-11-22 12:00'))).toEqual([['overdue', null]]);
   });
+
+  it('"dia todo" (prazo 23:59) avisa às 8h, 12h e 16h e mais nada', async () => {
+    await pg.query(`update households set quiet_end = '08:00' where id = $1`, [f.householdId]);
+    await pg.query('update household_members set remind_before_24h = true');
+    await task({
+      due: '2026-11-21 23:59',
+      offsets: [479, 719, 959],
+      mode: 'custom',
+      atDue: false,
+      module: 'personal',
+      assignee: null,
+      owner: f.ownerId,
+    });
+
+    expect(await claim('2026-11-21 07:55')).toEqual([]);
+    expect(summary(await sendAll('2026-11-21 08:00'))).toEqual([['before', 959]]);
+    expect(await claim('2026-11-21 11:55')).toEqual([]);
+    expect(summary(await sendAll('2026-11-21 12:00'))).toEqual([['before', 719]]);
+    expect(summary(await sendAll('2026-11-21 16:00'))).toEqual([['before', 479]]);
+    expect(await claim('2026-11-21 20:55')).toEqual([]);
+    expect(await claim('2026-11-22 09:00')).toEqual([]);
+  });
+
+  it('"dia todo" com o silêncio padrão (até 9h): o aviso das 8h sai às 9h', async () => {
+    await task({
+      due: '2026-11-21 23:59',
+      offsets: [479, 719, 959],
+      mode: 'custom',
+      atDue: false,
+    });
+    expect(await claim('2026-11-21 08:00')).toEqual([]);
+    expect(summary(await sendAll('2026-11-21 09:00'))).toEqual([['before', 959]]);
+  });
 });
 
 describe('configuração pelo serviço', () => {

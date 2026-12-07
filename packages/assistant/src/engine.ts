@@ -139,13 +139,21 @@ const stateSchema = z.object({
         task: createIntentSchema,
         /** Tarefa da casa sem horário, por escolha ("sem prazo"/"sem horário"). */
         noTime: z.boolean().optional(),
+        /** "Dia todo": sem horário, avisos às 8h, 12h e 16h. */
+        allDay: z.boolean().optional(),
       }),
       z.object({
         kind: z.literal('batch'),
         /** Chave da mensagem com os vários pedidos: o lote é gravado com uma derivada estável. */
         key: z.string().min(1).max(220),
         items: z
-          .array(z.object({ task: createIntentSchema, noTime: z.boolean().optional() }))
+          .array(
+            z.object({
+              task: createIntentSchema,
+              noTime: z.boolean().optional(),
+              allDay: z.boolean().optional(),
+            }),
+          )
           .min(1)
           .max(MAX_BATCH),
         truncated: z.boolean().optional(),
@@ -157,8 +165,8 @@ type State = z.infer<typeof stateSchema>;
 type Pending = NonNullable<State['pending']>;
 type Draft = Extract<Pending, { kind: 'draft' }>;
 type Batch = Extract<Pending, { kind: 'batch' }>;
-/** Um item em rascunho: o pedido e se "sem horário" foi escolhido. */
-type DraftItem = Pick<Draft, 'task' | 'noTime'>;
+/** Um item em rascunho: o pedido e se "sem horário" ou "dia todo" foi escolhido. */
+type DraftItem = Pick<Draft, 'task' | 'noTime' | 'allDay'>;
 
 // Respostas do lote: tirar o item perguntado, tirar um item pelo número, mudar um item, Agenda/casa.
 const SKIP_RE =
@@ -172,13 +180,15 @@ const ITEM_FILLER_RE = /^(?:é|e|eh|=|fica|vai ser|será|sera)\s+/iu;
 const MODULE_RE =
   /^(?:(?:na|no|pra|para|a|e)\s+)?(?:minha\s+)?(agenda|pessoal|compromisso|casa|tarefa(?: da casa)?)$/;
 
-/** Aviso sugerido no cartão quando há horário e a pessoa não disse nada. */
+/** Aviso usado quando a antecedência não foi perguntada (ex.: pedido completo da IA). */
 const DEFAULT_REMIND_MINUTES = 60;
+/** "Dia todo" vence às 23:59: avisos às 8h, 12h e 16h (15h59, 11h59 e 7h59 antes). */
+const ALL_DAY_OFFSETS = [479, 719, 959];
 
 /** Tempo para responder o número depois de "feito"/"ver"/"cancelar" sem número. */
 export const PICK_TTL_MS = 2 * 60_000;
 
-type LetterCode = 'y' | 'n' | 'c' | 'k' | 't' | 'h' | 'p' | 'm' | 'u';
+type LetterCode = 'y' | 'n' | 'c' | 'k' | 't' | 'h' | 'p' | 'm' | 'u' | 'q' | 'r' | 'o' | 'a';
 type DigitCode =
   | '1'
   | '2'
@@ -221,6 +231,10 @@ const LETTER_TO_TEXT: Record<LetterCode, string> = {
   p: 'agenda',
   m: 'casa',
   u: 'desfazer',
+  q: '15 min',
+  r: '30 min',
+  o: '1 h',
+  a: 'dia todo',
 };
 
 const DIGIT_CODES = Array.from({ length: MAX_LIST }, (_, i) => String(i + 1) as DigitCode);
@@ -359,6 +373,14 @@ export function createAssistant(deps: AssistantDeps) {
         if (p.task.module !== 'personal' && field === 'time') {
           return [[btn('Sem horário', 'h'), btn('❌ Cancelar', 'c')]];
         }
+        if (field === 'time') return [[btn('🌞 Dia todo', 'a'), btn('❌ Cancelar', 'c')]];
+        if (field === 'remind') {
+          return [
+            [btn('15 min', 'q'), btn('30 min', 'r'), btn('1 h', 'o')],
+            [btn('🌞 Dia todo (8h, 12h e 16h)', 'a')],
+            [btn('❌ Cancelar', 'c')],
+          ];
+        }
         return [[btn('❌ Cancelar', 'c')]];
       }
       case 'batch': {
@@ -376,6 +398,14 @@ export function createAssistant(deps: AssistantDeps) {
         }
         if (item.task.module !== 'personal' && field === 'time') {
           return [[btn('Sem horário', 'h')], controls];
+        }
+        if (field === 'time') return [[btn('🌞 Dia todo', 'a')], controls];
+        if (field === 'remind') {
+          return [
+            [btn('15 min', 'q'), btn('30 min', 'r'), btn('1 h', 'o')],
+            [btn('🌞 Dia todo (8h, 12h e 16h)', 'a')],
+            controls,
+          ];
         }
         return [controls];
       }
@@ -865,9 +895,12 @@ export function createAssistant(deps: AssistantDeps) {
   /** O que ainda falta perguntar; `null` = pronto para o cartão de revisão. */
   function draftField(d: DraftItem): DraftField | null {
     if (!d.task.title) return 'title';
+    if (d.allDay) return null;
     if (d.noTime && d.task.module !== 'personal') return null;
     if (!d.task.date && !d.task.time) return 'when';
     if (!d.task.time) return 'time';
+    // Agenda com horário e sem aviso escolhido: pergunta a antecedência (15 min, 30 min, 1 h ou dia todo).
+    if (d.task.module === 'personal' && d.task.remindBefore === undefined) return 'remind';
     return null;
   }
 
@@ -877,7 +910,20 @@ export function createAssistant(deps: AssistantDeps) {
   }
 
   function draftRemind(d: DraftItem): number[] {
+    if (d.allDay) return d.task.remindBefore ?? ALL_DAY_OFFSETS;
     return d.task.remindBefore ?? (d.task.time ? [DEFAULT_REMIND_MINUTES] : []);
+  }
+
+  /** Prazo do item: "dia todo" vence às 23:59 do dia escolhido (hoje, se não houver data). */
+  function draftDue(turn: Turn, d: DraftItem): string | undefined {
+    return d.allDay
+      ? dueAt(turn, d.task.date ?? turn.today)
+      : dueAt(turn, d.task.date, d.task.time);
+  }
+
+  /** "Dia todo" só avisa nos horários escolhidos: sem 24 h antes, sem aviso às 23:59 nem atraso. */
+  function allDayAlerts(d: DraftItem) {
+    return d.allDay ? { reminderMode: 'custom' as const, remindAtDue: false } : {};
   }
 
   function draftView(turn: Turn, d: DraftItem): DraftView {
@@ -885,7 +931,7 @@ export function createAssistant(deps: AssistantDeps) {
     return {
       title: d.task.title ?? '',
       personal,
-      dueAt: dueAt(turn, d.task.date, d.task.time),
+      dueAt: draftDue(turn, d),
       assignee: personal ? null : (assigneeId(turn, d.task.assignee) ?? null),
       remindBefore: draftRemind(d),
       priority: d.task.priority,
@@ -923,10 +969,21 @@ export function createAssistant(deps: AssistantDeps) {
     if (a.time) {
       task.time = a.time;
       delete item.noTime;
+      if (item.allDay) {
+        delete item.allDay;
+        delete task.remindBefore;
+      }
       edited = true;
     }
     if (a.assignee) {
       task.assignee = a.assignee;
+      edited = true;
+    }
+    if (a.allDay && !a.time) {
+      delete task.time;
+      delete task.remindBefore;
+      delete item.noTime;
+      item.allDay = true;
       edited = true;
     }
     if (a.remindBefore) {
@@ -935,6 +992,7 @@ export function createAssistant(deps: AssistantDeps) {
     }
     if (a.noTime) {
       delete task.time;
+      delete item.allDay;
       item.noTime = true;
       edited = true;
     }
@@ -1171,6 +1229,7 @@ export function createAssistant(deps: AssistantDeps) {
         ...(it.task.priority && { priority: it.task.priority }),
         ...(v.personal && { module: 'personal' as const }),
         ...(v.dueAt && v.remindBefore.length > 0 && { remindBeforeMinutes: v.remindBefore }),
+        ...allDayAlerts(it),
       };
     });
     const r = await write(
@@ -1204,7 +1263,13 @@ export function createAssistant(deps: AssistantDeps) {
     if (!title) return showDraft(turn, d);
     // Se a gravação falhar sem resposta, o rascunho fica aberto e um novo "sim" usa a mesma chave.
     turn.next = { ...(turn.state.list && { list: turn.state.list }), pending: d };
-    const r = await saveCreate(turn, { ...d.task, title }, `${d.key}:draft`, draftRemind(d));
+    const r = await saveCreate(
+      turn,
+      { ...d.task, title },
+      `${d.key}:draft`,
+      draftRemind(d),
+      d.allDay === true,
+    );
     turn.next = { ...(turn.state.list && { list: turn.state.list }) };
     return r.reply;
   }
@@ -1214,10 +1279,13 @@ export function createAssistant(deps: AssistantDeps) {
     intent: IntentOf<'create_task'> & { title: string },
     key: string,
     remindBefore = intent.remindBefore,
+    allDay = false,
   ): Promise<{ ok: boolean; reply: string }> {
     const personal = intent.module === 'personal';
     turn.subject = intent.module;
-    const due = dueAt(turn, intent.date, intent.time);
+    const due = allDay
+      ? dueAt(turn, intent.date ?? turn.today)
+      : dueAt(turn, intent.date, intent.time);
     const assignee = personal ? null : assigneeId(turn, intent.assignee);
     const remind = due && remindBefore?.length ? remindBefore : undefined;
     const r = await write(turn, 'created', intent.title, () =>
@@ -1229,6 +1297,7 @@ export function createAssistant(deps: AssistantDeps) {
         ...(intent.priority && { priority: intent.priority }),
         ...(personal && { module: 'personal' as const }),
         ...(remind && { remindBeforeMinutes: remind }),
+        ...allDayAlerts({ task: intent, allDay }),
         ...(!personal &&
           turn.training === 'active' &&
           turn.member.member.tutorial_step === 1 && { isTutorial: true }),

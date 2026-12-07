@@ -370,6 +370,8 @@ export interface DraftAnswer {
   remindBefore?: number[];
   /** "sem prazo"/"sem horário": só vale para tarefa da casa. */
   noTime?: boolean;
+  /** "dia todo": sem horário, com avisos às 8h, 12h e 16h. */
+  allDay?: boolean;
   cancel?: boolean;
 }
 
@@ -378,23 +380,38 @@ const DRAFT_CANCEL_RE =
 const NO_REMIND_RE =
   /\b(?:sem (?:aviso|avisos|lembrete)|nao (?:precisa|quero) (?:de )?(?:aviso|avisos|avisar|lembrete|lembrar)|nao (?:me )?avis[ae]|nenhum aviso)\b/;
 const NO_TIME_RE =
-  /^(?:nao|nao tem|nenhum|sem (?:prazo|horario|hora|data)|(?:o )?dia (?:todo|inteiro)|tanto faz|qualquer hora)$/;
+  /^(?:nao|nao tem|nenhum|sem (?:prazo|horario|hora|data)|tanto faz|qualquer hora)$/;
+const ALL_DAY_RE = /\b(?:(?:o|para o|pro|pra o)\s+)?dia\s+(?:todo|inteiro)\b/;
 const RENAME_RE =
   /^(?:titulo|nome|chama(?:r)? de|renomear? (?:para|pra)|muda(?:r)? o (?:nome|titulo) (?:para|pra))\s*:?\s+/;
 
+const NO_REMIND_SHORT_RE = /^(?:nao|n|nenhum|nada)$/;
+// Na pergunta do aviso, "30 min" vale como "30 min antes" (e não vira horário).
+const BARE_AMOUNT_RE =
+  /\b((?:\d{1,3}|um|uma|meia)\s*(?:minutos?|min|horas?|hrs?|h|dias?))\b(?!\s+antes)/giu;
+
 /**
  * Lê a resposta enquanto há um rascunho aberto. `asking: 'title'` usa o texto como título;
- * `'time'` aceita a hora sozinha ("15", "9:30"). Campos não citados ficam de fora.
+ * `'time'` aceita a hora sozinha ("15", "9:30"); `'remind'` aceita "30 min", "1 h" ou "não".
+ * "dia todo" vale fora do título. Campos não citados ficam de fora.
  */
 export function parseDraftAnswer(
   text: string,
   ctx: RuleContext,
-  asking: 'title' | 'when' | 'time' | 'review',
+  asking: 'title' | 'when' | 'time' | 'remind' | 'review',
   home: boolean,
 ): DraftAnswer {
   const n = normalizeText(text);
   if (DRAFT_CANCEL_RE.test(n)) return { cancel: true };
-  if (asking !== 'title' && NO_TIME_RE.test(n)) return { noTime: true };
+  let input = text;
+  if (asking === 'remind') {
+    if (NO_REMIND_SHORT_RE.test(n)) return { remindBefore: [] };
+    input = text.replace(BARE_AMOUNT_RE, '$1 antes');
+  }
+  if (asking !== 'title' && asking !== 'remind' && NO_TIME_RE.test(n)) return { noTime: true };
+  // Na casa, "dia todo" continua sendo "sem horário"; na Agenda vira avisos às 8h, 12h e 16h.
+  if (home && asking !== 'title' && /^(?:o )?dia (?:todo|inteiro)$/.test(n))
+    return { noTime: true };
   if (asking === 'time') {
     const bare = /^(?:as |a )?(\d{1,2})(?: (\d{2}))?$/.exec(n);
     const h = Number(bare?.[1]);
@@ -405,7 +422,14 @@ export function parseDraftAnswer(
   }
 
   const out: DraftAnswer = {};
-  let raw = text.trim();
+  let raw = input.trim();
+  if (asking !== 'title' && !home) {
+    const allDay = ALL_DAY_RE.exec(fold(raw));
+    if (allDay) {
+      out.allDay = true;
+      raw = `${raw.slice(0, allDay.index)} ${raw.slice(allDay.index + allDay[0].length)}`.trim();
+    }
+  }
   const folded = fold(raw);
   const noRemind = NO_REMIND_RE.exec(folded);
   if (noRemind) {
