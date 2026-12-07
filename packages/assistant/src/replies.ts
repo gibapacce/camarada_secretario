@@ -9,7 +9,16 @@ import {
   type MessageFormat,
   type PersonaIntensity,
 } from '@camarada/persona';
-import { dayKey, formatDateTime, formatDayLabel, utcToZonedInput } from '@camarada/shared';
+import { dayKey, formatDateTime, formatDayLabel } from '@camarada/shared';
+import {
+  dividir_mensagens,
+  formatar_atrasados,
+  formatar_cabecalho,
+  formatar_dia,
+  formatar_rodape,
+  TELEGRAM_MESSAGE_LIMIT,
+  type AgendaFormat,
+} from './agenda-card.ts';
 import { MAX_BATCH, type Intent, type IntentOf } from './intents.ts';
 
 export interface ReplyContext {
@@ -116,89 +125,117 @@ export interface AgendaWeekInput {
   more: boolean;
 }
 
-const shortDay = (key: string) =>
-  formatDayLabel(key, { weekday: 'short', day: '2-digit', month: '2-digit' });
-const shortDate = (key: string) => `${key.slice(8, 10)}/${key.slice(5, 7)}`;
+export {
+  AGENDA_ICON_RULES,
+  DEFAULT_AGENDA_ICON,
+  dividir_mensagens,
+  escolher_icone,
+  escapeHtml,
+  formatar_atrasados,
+  formatar_cabecalho,
+  formatar_dia,
+  formatar_item,
+  formatar_rodape,
+  type AgendaFormat,
+  type AgendaIconRule,
+} from './agenda-card.ts';
 
-function agendaItemLine(
-  ctx: ReplyContext,
-  t: Task,
-  index: number,
-  options: { showDetails?: boolean; omitOverdue?: boolean } = {},
-): string {
-  const time = t.due_at ? utcToZonedInput(t.due_at, ctx.tz).time : '';
-  const head = time && time !== '23:59' ? `${index}) ${time} — ${t.title}` : `${index}) ${t.title}`;
-  const tags: string[] = [];
-  if (t.is_overdue && !options.omitOverdue) tags.push('atrasado');
-  if (options.showDetails && t.location) tags.push(t.location);
-  if (options.showDetails && t.remind_before_minutes.length > 0) {
-    const offsets = [...t.remind_before_minutes]
-      .sort((a, b) => a - b)
-      .map((m) => `${offsetLabel(m)} antes`)
-      .join(', ');
-    tags.push(`aviso ${offsets}`);
+function groupTasksByDay(tasks: readonly Task[], tz: string, fallbackDay: string) {
+  const groups: { day: string; items: Task[] }[] = [];
+  for (const t of tasks) {
+    const d = t.due_at ? dayKey(t.due_at, tz) : fallbackDay;
+    let g = groups.at(-1);
+    if (!g || g.day !== d) {
+      g = { day: d, items: [] };
+      groups.push(g);
+    }
+    g.items.push(t);
   }
-  return tags.length > 0 ? `${head} (${tags.join(' · ')})` : head;
+  return groups;
+}
+
+function agendaWeekBlocks(
+  ctx: ReplyContext,
+  data: AgendaWeekInput,
+  format: AgendaFormat,
+): string[] {
+  const { today, weekEnd, todayItems, earlierItems, upcomingItems, outsideCount, more } = data;
+  const overdueItems = [...earlierItems, ...todayItems.filter((t) => t.is_overdue)];
+  const activeTodayItems = todayItems.filter((t) => !t.is_overdue);
+  const total = overdueItems.length + activeTodayItems.length + upcomingItems.length;
+
+  const blocks: string[] = [formatar_cabecalho(today, format)];
+
+  if (total === 0) {
+    blocks.push('Hoje: livre ✨');
+    blocks.push(formatar_rodape({ weekEnd, hasItems: false, format, outsideCount }));
+    return blocks;
+  }
+
+  const numWidth = total >= 10 ? String(total).length : 1;
+  let num = 1;
+
+  if (overdueItems.length > 0) {
+    blocks.push(
+      formatar_atrasados(overdueItems, {
+        today,
+        startIndex: num,
+        numWidth,
+        tz: ctx.tz,
+        format,
+      }),
+    );
+    num += overdueItems.length;
+  }
+
+  if (activeTodayItems.length > 0) {
+    blocks.push(
+      formatar_dia(today, activeTodayItems, {
+        today,
+        startIndex: num,
+        numWidth,
+        tz: ctx.tz,
+        format,
+      }),
+    );
+    num += activeTodayItems.length;
+  } else if (todayItems.length === 0) {
+    blocks.push('Hoje: livre ✨');
+  }
+
+  for (const g of groupTasksByDay(upcomingItems, ctx.tz, today)) {
+    const block = formatar_dia(g.day, g.items, {
+      today,
+      startIndex: num,
+      numWidth,
+      tz: ctx.tz,
+      format,
+    });
+    if (block) blocks.push(block);
+    num += g.items.length;
+  }
+
+  blocks.push(formatar_rodape({ weekEnd, hasItems: true, format, more, outsideCount }));
+  return blocks;
 }
 
 /**
- * Agenda da semana (segunda a domingo): compromissos de hoje dentro do cartão e os demais dias
- * da semana agrupados sob a data, sem repetir dia nem "Agenda" em cada linha.
+ * Agenda da semana (segunda a domingo) em texto puro (usado no painel web e em testes).
  */
 export function agendaWeekReply(ctx: ReplyContext, data: AgendaWeekInput): string {
-  const { today, weekStart, weekEnd, todayItems, earlierItems, upcomingItems, outsideCount, more } =
-    data;
-  const total = todayItems.length + earlierItems.length + upcomingItems.length;
-  const outsideNote =
-    outsideCount > 0
-      ? `${total > 0 ? 'Mais' : 'Há'} ${outsideCount} ${outsideCount === 1 ? 'compromisso fora' : 'compromissos fora'} desta semana — veja no painel.`
-      : null;
+  return agendaWeekBlocks(ctx, data, 'plain').join('\n\n');
+}
 
-  if (total === 0) {
-    const emptyCard = renderCard(
-      `📅 AGENDA · semana (${shortDate(weekStart)} a ${shortDate(weekEnd)})`,
-      ['Nenhum compromisso nesta semana.'],
-    );
-    return outsideNote ? `${emptyCard}\n\n${outsideNote}` : emptyCard;
-  }
-
-  let num = 1;
-  const todayLines =
-    todayItems.length > 0
-      ? todayItems.map((t) => agendaItemLine(ctx, t, num++, { showDetails: true }))
-      : ['Nenhum compromisso hoje.'];
-  const blocks: string[] = [renderCard(`📅 AGENDA · hoje (${shortDay(today)})`, todayLines)];
-
-  const groupByDay = (list: Task[], suffix = '', omitOverdue = false): string[] => {
-    const groups: { day: string; lines: string[] }[] = [];
-    for (const t of list) {
-      const d = t.due_at ? dayKey(t.due_at, ctx.tz) : today;
-      let g = groups.at(-1);
-      if (!g || g.day !== d) {
-        g = { day: d, lines: [] };
-        groups.push(g);
-      }
-      g.lines.push(agendaItemLine(ctx, t, num++, { omitOverdue }));
-    }
-    return groups.map((g) => `${shortDay(g.day)}${suffix}\n${g.lines.join('\n')}`);
-  };
-
-  if (earlierItems.length > 0) {
-    blocks.push(...groupByDay(earlierItems, ' (atrasados)', true));
-  }
-  if (upcomingItems.length > 0) {
-    blocks.push(
-      `Próximos dias (até ${shortDay(weekEnd)}):\n\n${groupByDay(upcomingItems).join('\n\n')}`,
-    );
-  }
-  if (more) blocks.push('…e mais. Use o painel para ver tudo.');
-  if (outsideNote) blocks.push(outsideNote);
-  const tail =
-    ctx.intensity === 'off'
-      ? 'Use o número: "feito 1", "ver 1" ou "cancelar 1".'
-      : 'Use o número, camarada: "feito 1", "ver 1" ou "cancelar 1".';
-  blocks.push(tail);
-  return blocks.join('\n\n');
+/**
+ * Agenda da semana em HTML escapado para o Telegram (`parse_mode: 'HTML'`),
+ * dividida por dia quando exceder o limite de 4096 caracteres.
+ */
+export function agendaWeekHtmlMessages(
+  ctx: ReplyContext,
+  data: AgendaWeekInput,
+  limit = TELEGRAM_MESSAGE_LIMIT,
+): string[] {
+  return dividir_mensagens(agendaWeekBlocks(ctx, data, 'html'), limit);
 }
 
 const HELP_TOPICS: Record<string, string> = {

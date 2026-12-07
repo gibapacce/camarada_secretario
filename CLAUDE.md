@@ -39,7 +39,7 @@ packages/shared/      Fuso horário (time.ts) e normalização de texto (text.ts
 packages/db/          Cliente PostgREST (client.ts), serviços zod→RPC (tasks, members, photos,
                       reminders, assistant-state), testing.ts (PGlite + fixture)
 packages/assistant/   Conversa: rules.ts (regex pt-BR), model.ts (Gemini + Workers AI), engine.ts
-                      (dispatch/estado), intents.ts (schema), replies.ts, training.ts, dates.ts
+                      (dispatch/estado), intents.ts (schema), replies.ts, agenda-card.ts, training.ts, dates.ts
 packages/persona/     Textos: panel.ts (rótulos/erros), results.ts (confirmações), reminders.ts,
                       card.ts (cartão do Telegram)
 supabase/migrations/  Esquema + funções SQL (fonte da verdade, ordem por nome)
@@ -150,16 +150,16 @@ Migrations: `supabase/migrations/*.sql`. Tabelas (todas com RLS ligado e **sem p
 
 Projeto Supabase de produção: `camarada_secretario_miau` (único; não há homologação — local e produção usam o mesmo banco).
 
-| Serviço            | Onde no código                                                                                                                                           | Notas                                                       |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| Supabase PostgREST | `packages/db/src/client.ts` (`/rest/v1/rpc/<fn>`, header `apikey`)                                                                                       | Só no servidor                                              |
-| Supabase Auth      | `apps/worker/src/auth.ts` (JWKS `/auth/v1/.well-known/jwks.json`, aud `authenticated`); `apps/web/src/lib/auth.ts` (login, sessão no localStorage)       | Sem cadastro público                                        |
-| Supabase Storage   | `apps/worker/src/storage.ts` (bucket privado `task-photos`, URLs assinadas)                                                                              | Bucket criado em `20261026180000_task_photos.sql`           |
-| Telegram Bot API   | `apps/worker/src/telegram.ts` (`createTelegramClient`, webhook, callbacks `r:<c\|h\|t>:<id>` e `a:<código>:<token>`); `scripts/telegram-webhook.mjs`     | Texto sem `parse_mode`; só chat privado de membro vinculado |
-| Groq API           | `packages/assistant/src/model.ts` (`createGroqModel`, `POST /openai/v1/chat/completions`, `json_schema`)                                                 | Plano free sem cartão; não treina nos prompts; ZDR opcional |
-| Gemini API         | `packages/assistant/src/model.ts` (`createGeminiModel`, `POST /v1beta/interactions`, header `x-goog-api-key`, `store: false`, `thinking_level: minimal`) | Plano free: Google pode usar o conteúdo (decisão D4)        |
-| Workers AI         | `packages/assistant/src/model.ts` (`createWorkersAiModel`, `@cf/google/gemma-4-26b-a4b-it`, `enable_thinking: false`)                                    | Máx. 1000 chars de entrada; 10k neurons/dia; Zero Data Ret. |
-| Cloudflare Cron    | `wrangler.jsonc` `triggers.crons` + `runScheduled` em `index.ts`                                                                                         | `CLEANUP_CRON = '0 6 * * *'` deve casar com o wrangler      |
+| Serviço            | Onde no código                                                                                                                                           | Notas                                                                                              |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Supabase PostgREST | `packages/db/src/client.ts` (`/rest/v1/rpc/<fn>`, header `apikey`)                                                                                       | Só no servidor                                                                                     |
+| Supabase Auth      | `apps/worker/src/auth.ts` (JWKS `/auth/v1/.well-known/jwks.json`, aud `authenticated`); `apps/web/src/lib/auth.ts` (login, sessão no localStorage)       | Sem cadastro público                                                                               |
+| Supabase Storage   | `apps/worker/src/storage.ts` (bucket privado `task-photos`, URLs assinadas)                                                                              | Bucket criado em `20261026180000_task_photos.sql`                                                  |
+| Telegram Bot API   | `apps/worker/src/telegram.ts` (`createTelegramClient`, webhook, callbacks `r:<c\|h\|t>:<id>` e `a:<código>:<token>`); `scripts/telegram-webhook.mjs`     | Sem `parse_mode` por padrão (`HTML` escapado só em `/agenda`); só chat privado de membro vinculado |
+| Groq API           | `packages/assistant/src/model.ts` (`createGroqModel`, `POST /openai/v1/chat/completions`, `json_schema`)                                                 | Plano free sem cartão; não treina nos prompts; ZDR opcional                                        |
+| Gemini API         | `packages/assistant/src/model.ts` (`createGeminiModel`, `POST /v1beta/interactions`, header `x-goog-api-key`, `store: false`, `thinking_level: minimal`) | Plano free: Google pode usar o conteúdo (decisão D4)                                               |
+| Workers AI         | `packages/assistant/src/model.ts` (`createWorkersAiModel`, `@cf/google/gemma-4-26b-a4b-it`, `enable_thinking: false`)                                    | Máx. 1000 chars de entrada; 10k neurons/dia; Zero Data Ret.                                        |
+| Cloudflare Cron    | `wrangler.jsonc` `triggers.crons` + `runScheduled` em `index.ts`                                                                                         | `CLEANUP_CRON = '0 6 * * *'` deve casar com o wrangler                                             |
 
 ## 10. Armadilhas e decisões
 

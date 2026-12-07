@@ -533,9 +533,11 @@ describe('Agenda pessoal pelo bot', () => {
     await addTask('varrer a sala');
 
     const agenda = await say('/agenda');
-    expect(agenda.reply).toContain('📅 AGENDA · hoje (');
-    expect(agenda.reply).toContain('1) 23:00 — Ir ao dentista');
+    expect(agenda.reply).toContain('📅 AGENDA · ');
+    expect(agenda.reply).toContain('1  23:00  📌 Ir ao dentista');
     expect(agenda.reply).not.toContain('louça');
+    expect(agenda.telegramMessages?.[0]).toContain('📅 <b>AGENDA</b> · ');
+    expect(agenda.telegramMessages?.[0]).toContain('<code>1  23:00</code> 📌 Ir ao dentista');
 
     const home = (await say('pendentes')).reply;
     expect(home).toContain('Lavar a louça');
@@ -544,8 +546,9 @@ describe('Agenda pessoal pelo bot', () => {
     expect((await say('/hoje')).reply).not.toContain('dentista');
 
     const other = await sayAsPedro('/agenda');
-    expect(other.reply).toContain('📅 AGENDA · semana (');
-    expect(other.reply).toContain('Nenhum compromisso nesta semana.');
+    expect(other.reply).toContain('📅 AGENDA · ');
+    expect(other.reply).toContain('Hoje: livre ✨');
+    expect(other.reply).toContain('Sem compromissos até ');
   });
 
   it('"tarefas" abre com a próxima pendência em cartão e "agenda" mostra a semana agrupada por dia', async () => {
@@ -580,18 +583,25 @@ describe('Agenda pessoal pelo bot', () => {
     expect(home).toContain('1) Lavar a louça');
     expect(home).toContain('2) Varrer a sala');
 
-    const agenda = (await say('agenda', monday)).reply;
-    expect(agenda).toContain('📅 AGENDA · hoje (seg., 07/01)');
-    expect(agenda).toContain('Nenhum compromisso hoje.');
-    expect(agenda).toContain('Próximos dias (até dom., 13/01):');
-    expect(agenda).toContain('ter., 08/01\n1) 15:00 — Ir ao dentista');
-    expect(agenda).toContain('qua., 09/01\n2) 10:00 — Ligar para a escola');
+    const agendaRes = await say('agenda', monday);
+    const agenda = agendaRes.reply;
+    expect(agenda).toContain('📅 AGENDA · seg., 07/01');
+    expect(agenda).toContain('Hoje: livre ✨');
+    expect(agenda).toContain('▸ AMANHÃ · ter., 08/01\n1  15:00  📌 Ir ao dentista');
+    expect(agenda).toContain(
+      '▸ QUARTA · qua., 09/01 (em 2 dias)\n2  10:00  📞 Ligar para a escola',
+    );
+    expect(agenda).toContain('Até dom., 13/01');
     expect(agenda).not.toContain('louça');
+    expect(agendaRes.telegramMessages?.[0]).toContain('▸ <b>AMANHÃ</b> · ter., 08/01');
+    expect(agendaRes.telegramMessages?.[0]).toContain(
+      '✓ <code>feito 1</code>   👁 <code>ver 1</code>   ✕ <code>cancelar 1</code>',
+    );
 
     expect((await say('feito 1', monday)).reply).toContain('"Ir ao dentista"');
   });
 
-  it('/agenda mostra hoje no cartão, agrupa próximos dias da semana (segunda a domingo) e exclui itens de outras semanas', async () => {
+  it('/agenda mostra hoje, agrupa próximos dias da semana (segunda a domingo), lista atrasados no topo e exclui outras semanas', async () => {
     const monday = { now: () => new Date('2030-01-07T08:00:00-03:00') };
     const sunday = { now: () => new Date('2030-01-13T08:00:00-03:00') };
     const addPersonal = (title: string, day: string, time: string) =>
@@ -614,43 +624,39 @@ describe('Agenda pessoal pelo bot', () => {
 
     const monReply = (await say('/agenda', monday)).reply;
     expect(monReply).not.toMatch(/[┌├│└]/);
-    const [monCard] = monReply.split('\n\n');
-    expect(monCard).toBe(
-      [
-        CARD_RULE,
-        '📅 AGENDA · hoje (seg., 07/01)',
-        CARD_RULE,
-        '1) 09:00 — Tomar o remédio (aviso 1 h antes)',
-        CARD_RULE,
-      ].join('\n'),
+    expect(monReply).toContain('📅 AGENDA · seg., 07/01');
+    expect(monReply).toContain('▸ HOJE · seg., 07/01\n1  09:00  💊 Tomar o remédio');
+    expect(monReply).toContain(
+      '▸ AMANHÃ · ter., 08/01\n2  11:00  🛒 Ir no mercado\n3  14:00  📞 Ligar pro banco',
     );
-    expect(monReply).toContain('Próximos dias (até dom., 13/01):');
-    expect(monReply).toContain('ter., 08/01\n2) 11:00 — Ir no mercado\n3) 14:00 — Ligar pro banco');
-    expect(monReply).toContain('qui., 10/01\n4) 15:00 — Pegar chocolate');
-    expect(monReply).toContain('dom., 13/01\n5) 18:00 — Jantar de domingo');
+    expect(monReply).toContain('▸ QUINTA · qui., 10/01 (em 3 dias)\n4  15:00  🍫 Pegar chocolate');
+    expect(monReply).toContain(
+      '▸ DOMINGO · dom., 13/01 (em 6 dias)\n5  18:00  📌 Jantar de domingo',
+    );
     expect(monReply).not.toContain('Reunião próxima semana');
     expect(monReply).not.toContain('Domingo passado');
-    expect(monReply).toContain('Mais 2 compromissos fora desta semana — veja no painel.');
+    expect(monReply).toContain('Mais 2 fora da semana (painel).');
 
     // Número 3 corresponde ao item agrupado em terça-feira ("Ligar pro banco").
     expect((await say('feito 3', monday)).reply).toContain('"Ligar pro banco"');
 
-    // No domingo (último dia da semana), o item do domingo aparece no cartão e segunda (14/01) fica fora.
+    // No domingo (último dia da semana), atrasados vêm no topo antes de HOJE e segunda (14/01) fica fora.
     const sunReply = (await say('/agenda', sunday)).reply;
-    const [sunCard] = sunReply.split('\n\n');
-    expect(sunCard).toBe(
+    expect(sunReply).toContain(
       [
-        CARD_RULE,
-        '📅 AGENDA · hoje (dom., 13/01)',
-        CARD_RULE,
-        '1) 18:00 — Jantar de domingo (aviso 1 h antes)',
-        CARD_RULE,
+        '⚠️ ATRASADOS',
+        '1  07/01  💊 Tomar o remédio',
+        '2  08/01  🛒 Ir no mercado',
+        '3  10/01  🍫 Pegar chocolate',
       ].join('\n'),
     );
-    expect(sunReply).toContain('seg., 07/01 (atrasados)\n2) 09:00 — Tomar o remédio');
-    expect(sunReply).not.toContain('Próximos dias');
+    expect(sunReply).toContain('▸ HOJE · dom., 13/01\n4  18:00  📌 Jantar de domingo');
+    expect(sunReply.indexOf('⚠️ ATRASADOS')).toBeLessThan(sunReply.indexOf('▸ HOJE'));
     expect(sunReply).not.toContain('Reunião próxima semana');
-    expect(sunReply).toContain('Mais 2 compromissos fora desta semana — veja no painel.');
+    expect(sunReply).toContain('Mais 2 fora da semana (painel).');
+
+    // Número 1 no domingo aponta para o primeiro atrasado ("Tomar o remédio").
+    expect((await say('feito 1', sunday)).reply).toContain('"Tomar o remédio"');
   });
 
   it('/hoje mostra só a casa: o que vence hoje e o que está atrasado', async () => {

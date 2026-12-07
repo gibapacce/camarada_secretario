@@ -86,11 +86,18 @@ Missão registrada. Que as patas do proletariado façam o seu trabalho. Miau!
 ```
 
 - **Cabeçalhos:** `📋 TAREFA · criada`, `📅 COMPROMISSO · criado` (concordância correta),
-  `📅 AGENDA · hoje (seg., 07/12)`, `📅 4 ITENS · Agenda · revisar`, `⏰ LEMBRETE · TAREFA`,
-  `⏰ LEMBRETE · COMPROMISSO`, `⚠️ ATRASADA · TAREFA`, `⚠️ ATRASADO · COMPROMISSO` e `... · detalhes`.
-- **Separações horizontais, sem barra vertical (`│`) nem `parse_mode`:** o Telegram usa fonte
-  proporcional e o título é dado de usuário; só divisórias horizontais separam as áreas sem
-  quebrar linhas longas tortas no celular (`renderCard`, em [card.ts](../packages/persona/src/card.ts)).
+  `📅 4 ITENS · Agenda · revisar`, `⏰ LEMBRETE · TAREFA`, `⏰ LEMBRETE · COMPROMISSO`,
+  `⚠️ ATRASADA · TAREFA`, `⚠️ ATRASADO · COMPROMISSO` e `... · detalhes`.
+- **Agenda semanal (`/agenda`):** layout escaneável sem divisórias longas ([agenda-card.ts](../packages/assistant/src/agenda-card.ts)),
+  com cabeçalho `📅 AGENDA · seg., 07/12`, bloco `⚠️ ATRASADOS` no topo quando houver, `Hoje: livre ✨`
+  ou `▸ HOJE · ...`, rótulos relativos (`AMANHÃ`, dia da semana + `(em N dias)`), colunas alinhadas,
+  ícones por categoria (padrão `📌`), agrupamento por período em dias com > 6 itens e rodapé de
+  comandos em uma linha. No Telegram usa `parse_mode: 'HTML'` (com escape obrigatório de `&`, `<` e `>`
+  nos títulos do usuário e divisão automática por dia no limite de 4096 chars); no painel web sai em
+  texto puro.
+- **Separações horizontais, sem barra vertical (`│`) nem `parse_mode` nos demais cartões:** só
+  divisórias horizontais separam as áreas sem quebrar linhas longas tortas no celular (`renderCard`,
+  em [card.ts](../packages/persona/src/card.ts)).
 - **Compromissos (Agenda):** tom sempre objetivo de secretário, sem tema, sem as palavras
   "tarefa" e "missão", em qualquer intensidade. Os lembretes citam local e "levar/preparar".
 - **Tarefas da casa:** o tema entra só como a linha depois do cartão (sem emojis extras); assuntos
