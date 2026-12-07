@@ -68,7 +68,7 @@ Resto ─> env.ASSETS (SPA, not_found → index.html)
 - `index.ts` monta dependências por request (`buildDeps`/`buildTelegramDeps`); sem segredos → API 503 `not_configured`, webhook 503.
 - Casa e pessoa **sempre** vêm do banco (token → `household_members.auth_user_id`), nunca do corpo.
 - Resultado estruturado `{ok, event, task, changes, replayed}` → `packages/persona` gera o texto (bot e painel usam os mesmos textos).
-- Assistente: `parseRules` primeiro; só se retornar `null` e houver `AI` chama o modelo; saída da IA é revalidada (`toIntent`). Estado de conversa (última lista, pendência de confirmação) em `assistant_state` via `get/set_assistant_state`.
+- Assistente: `parseRules` primeiro; só se retornar `null` e houver `AI` chama o modelo; saída da IA é revalidada (`toIntent`). Estado de conversa (última lista, pendência de confirmação, rascunho de criação) em `assistant_state` via `get/set_assistant_state`. Criar pela conversa sempre passa por rascunho → perguntas do que falta → cartão `· revisar` → "sim".
 - Painel: `runAction(fn(key), event)` em `App.tsx` gera `Idempotency-Key` (UUID), mostra toast com "Desfazer" e incrementa `version` (recarrega consultas via `useLoad`).
 - Fotos: painel reduz p/ 1600px JPEG (`lib/image.ts`) → Worker valida bytes reais → upload no Storage → `add_task_photo`; se falhar/replay, apaga o arquivo. Leitura por URL assinada 15 min.
 

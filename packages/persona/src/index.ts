@@ -26,6 +26,7 @@ export {
   changeLines,
   factLines,
   isNoop,
+  offsetLabel,
   resultMessage,
   type ActionResult,
   type MessageFormat,

@@ -83,6 +83,7 @@ export function systemPrompt(input: InterpretInput): string {
     '  reopen_task, cancel_task, task_details, update_task (mudar prazo/título/responsável),',
     '  weekly_summary, undo (desfazer a última ação), help, out_of_scope (assunto não doméstico), unknown.',
     '- title: título curto da tarefa, sem data, hora ou responsável. Copie as palavras do usuário.',
+    '  Omita se o usuário não disse o que é (ex.: "me lembra amanhã às 9h"); o app pergunta.',
     '- when: o trecho de data/hora exatamente como o usuário escreveu (ex.: "amanhã às 20h"). Omita se não houver.',
     '  Nunca invente prazo.',
     '- assignee: "me" se for para quem escreve; "shared" se for para os dois; ou o nome do membro.',
@@ -120,9 +121,11 @@ export function toIntent(out: AiOutput, input: InterpretInput): Intent | null {
   switch (out.intent) {
     case 'create_task': {
       const module = out.module;
+      const title = out.title?.trim();
+      if (!title && !dateTime.date && !dateTime.time && module !== 'personal') return null;
       candidate = {
         type: 'create_task',
-        title: out.title?.trim(),
+        ...(title && { title }),
         ...dateTime,
         // Item pessoal não tem responsável.
         ...(who && module !== 'personal' && { assignee: who }),
