@@ -86,8 +86,8 @@ Missão registrada. Que as patas do proletariado façam o seu trabalho. Miau!
 ```
 
 - **Cabeçalhos:** `📋 TAREFA · criada`, `📅 COMPROMISSO · criado` (concordância correta),
-  `📅 4 ITENS · Agenda · revisar`, `⏰ LEMBRETE · TAREFA`, `⏰ LEMBRETE · COMPROMISSO`,
-  `⚠️ ATRASADA · TAREFA`, `⚠️ ATRASADO · COMPROMISSO` e `... · detalhes`.
+  `📅 4 ITENS · Agenda · revisar`, `⚠️ ATRASADA · TAREFA`, `⚠️ ATRASADO · COMPROMISSO` e
+  `... · detalhes`.
 - **Agenda semanal (`/agenda`):** layout escaneável sem divisórias longas ([agenda-card.ts](../packages/assistant/src/agenda-card.ts)),
   com cabeçalho `📅 AGENDA · seg., 07/12`, bloco `⚠️ ATRASADOS` no topo quando houver, `Hoje: livre ✨`
   ou `▸ HOJE · ...`, rótulos relativos (`AMANHÃ`, dia da semana + `(em N dias)`), colunas alinhadas,
@@ -100,7 +100,8 @@ Missão registrada. Que as patas do proletariado façam o seu trabalho. Miau!
   divisórias horizontais separam as áreas sem quebrar linhas longas tortas no celular (`renderCard`,
   em [card.ts](../packages/persona/src/card.ts)).
 - **Compromissos (Agenda):** tom sempre objetivo de secretário, sem tema, sem as palavras
-  "tarefa" e "missão", em qualquer intensidade. Os lembretes citam local e "levar/preparar".
+  "tarefa" e "missão", em qualquer intensidade. Exceção: a saudação do lembrete ("Olá, camarada")
+  segue o nível de tema da pessoa também nos compromissos.
 - **Tarefas da casa:** o tema entra só como a linha depois do cartão (sem emojis extras); assuntos
   sensíveis ficam neutros.
 - **Painel (toasts):** continua em texto corrido (`MessageFormat.style` ausente), mas também fala
@@ -108,11 +109,18 @@ Missão registrada. Que as patas do proletariado façam o seu trabalho. Miau!
 
 ## Lembretes
 
-Os textos de lembrete ficam em [reminders.ts](../packages/persona/src/reminders.ts): o cartão traz
-os fatos (título e prazo exatos do banco, antecedência, local) e o tempero é uma linha depois dele,
-com 2 variantes no modo leve e 5 no completo, por tipo. A variante é escolhida pela chave do
-lembrete, então uma nova tentativa de envio repete a mesma frase. Assuntos sensíveis ficam
-neutros; atraso é cobrado com leveza, sem zombar.
+Os lembretes ([reminders.ts](../packages/persona/src/reminders.ts)) são duas linhas curtas, sem
+cartão, para a notificação do celular mostrar tudo: uma saudação do secretário e o lembrete.
+
+```text
+Olá, camarada, lembre que:
+08/12 | 20h00 | 🚌 Buscar Iuri e Tamiris na rodoviária
+```
+
+Data e horário no fuso da casa, ícone por categoria do mesmo mapa da agenda
+([icons.ts](../packages/persona/src/icons.ts)). Item só com data omite o horário; atrasado começa
+com "isto ficou para trás:" e ganha `⚠️` na frente da linha. No modo sério a saudação é neutra
+("Olá! Lembre que:"). Vale para tarefas da casa e compromissos.
 
 ## Ainda por fazer
 

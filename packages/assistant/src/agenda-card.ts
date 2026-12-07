@@ -1,31 +1,21 @@
 import type { Task } from '@camarada/db';
+import { DEFAULT_ICON, ICON_RULES, iconFor, type IconRule } from '@camarada/persona';
 import {
   DEFAULT_TIMEZONE,
   dayKey,
   formatDayLabel,
-  normalizeText,
   utcToZonedInput,
   weekday,
 } from '@camarada/shared';
 
 export type AgendaFormat = 'plain' | 'html';
 
-export interface AgendaIconRule {
-  icon: string;
-  keywords: readonly string[];
-}
+export type AgendaIconRule = IconRule;
 
-/** Mapa configurável de ícones por palavras-chave no título (fácil de estender). */
-export const AGENDA_ICON_RULES: readonly AgendaIconRule[] = [
-  { icon: '💊', keywords: ['remedio', 'remedios', 'medicamento', 'medicamentos'] },
-  { icon: '🛒', keywords: ['mercado', 'supermercado', 'compras', 'compra'] },
-  { icon: '🧺', keywords: ['lavanderia', 'lavanderias'] },
-  { icon: '📞', keywords: ['ligar', 'telefonar', 'ligacao', 'telefonema'] },
-  { icon: '🚌', keywords: ['rodoviaria', 'buscar', 'viagem', 'viagens'] },
-  { icon: '🍫', keywords: ['chocolate', 'chocolates', 'cafe', 'cafes', 'comida', 'comidas'] },
-];
+/** Mapa de ícones por palavras-chave (o mesmo dos lembretes, em @camarada/persona). */
+export const AGENDA_ICON_RULES: readonly AgendaIconRule[] = ICON_RULES;
 
-export const DEFAULT_AGENDA_ICON = '📌';
+export const DEFAULT_AGENDA_ICON = DEFAULT_ICON;
 export const TELEGRAM_MESSAGE_LIMIT = 4096;
 
 const WEEKDAY_UPPER = [
@@ -70,16 +60,7 @@ export function escolher_icone(
   titulo: string,
   regras: readonly AgendaIconRule[] = AGENDA_ICON_RULES,
 ): string {
-  const normalized = normalizeText(titulo);
-  if (!normalized) return DEFAULT_AGENDA_ICON;
-  const padded = ` ${normalized} `;
-  for (const regra of regras) {
-    for (const kw of regra.keywords) {
-      const target = normalizeText(kw);
-      if (target && padded.includes(` ${target} `)) return regra.icon;
-    }
-  }
-  return DEFAULT_AGENDA_ICON;
+  return iconFor(titulo, regras);
 }
 
 export function formatar_cabecalho(today: string, format: AgendaFormat = 'plain'): string {

@@ -7,6 +7,17 @@ Registro do que já foi entregue, do mais novo para o mais antigo. O que ainda f
 branch (ou PR) e uma ou duas linhas do que mudou, mais links. O detalhe longo mora em
 [architecture.md](architecture.md), [persona.md](persona.md) e [telegram.md](telegram.md), não aqui.
 
+## 07/12/2026 — Lembrete do Telegram curto, com saudação do secretário
+
+O lembrete deixa de ser um cartão e vira duas linhas legíveis na notificação: a saudação ("Olá,
+camarada, lembre que:"; no modo sério, "Olá! Lembre que:") e
+`08/12 | 20h00 | 🚌 Buscar Iuri e Tamiris na rodoviária`. Item só com data omite o horário e
+atrasado diz "isto ficou para trás:" com `⚠️` na frente; os botões (Concluir, Adiar 1 h, Amanhã,
+abrir) continuam. O mapa de ícones da agenda passou para `@camarada/persona` e é compartilhado.
+Branch `feat/lembrete-uma-linha`.
+([lembrete](../packages/persona/src/reminders.ts), [ícones](../packages/persona/src/icons.ts),
+[envio](../apps/worker/src/reminders.ts))
+
 ## 07/12/2026 — Rodapé da agenda sem número e "feito", "ver" e "cancelar" sem número
 
 O rodapé do card de `/agenda` passa a `✓ feito   👁 ver   ✕ cancelar` (em `<code>` no Telegram):

@@ -57,18 +57,10 @@ beforeEach(async () => {
 
 const run = (local: string) => runReminders({ reminders, telegram, panelUrl: PANEL }, at(local));
 
-const RULE = '──────────────────────';
-const CARD_TEXT = [
-  RULE,
-  '⏰ LEMBRETE · TAREFA',
-  RULE,
-  '"Levar o lixo"',
-  'Vence hoje às 15:00',
-  RULE,
-].join('\n');
+const CARD_TEXT = 'Olá! Lembre que:\n20/11 | 15h00 | 📌 Levar o lixo';
 
 describe('runReminders', () => {
-  it('envia o lembrete em cartão com os botões de ação e o da tarefa, uma única vez', async () => {
+  it('envia o lembrete em uma linha com os botões de ação e o da tarefa, uma única vez', async () => {
     expect(await run('2026-11-20 15:00')).toEqual({ sent: 1, retry: 0, failed: 0 });
     const delivery = await pg.query<{ id: string }>('select id from reminder_deliveries');
     const id = must(delivery.rows[0]).id;
@@ -95,7 +87,7 @@ describe('runReminders', () => {
     expect(sent[0]?.keyboard?.[0]).toHaveLength(3);
   });
 
-  it('compromisso da Agenda: cartão próprio com local e levar/preparar, e botão para /agenda', async () => {
+  it('compromisso da Agenda: mesma linha, sem local nem levar/preparar, e botão para /agenda', async () => {
     await pg.query(
       `insert into tasks (household_id, title, due_at, created_at, module, owner_member_id,
          location, preparation)
@@ -104,19 +96,8 @@ describe('runReminders', () => {
     );
     // O lembrete do lixo (15:00) ainda está na janela de 2 h e sai junto.
     expect(await run('2026-11-20 16:00')).toEqual({ sent: 2, retry: 0, failed: 0 });
-    const message = must(sent.find((s) => s.text.includes('COMPROMISSO')));
-    expect(message.text).toBe(
-      [
-        RULE,
-        '⏰ LEMBRETE · COMPROMISSO',
-        RULE,
-        '"Dentista"',
-        'Hoje às 16:00',
-        'Local: Clínica Sorriso',
-        'Levar/preparar: Carteirinha',
-        RULE,
-      ].join('\n'),
-    );
+    const message = must(sent.find((s) => s.text.includes('Dentista')));
+    expect(message.text).toBe('Olá! Lembre que:\n20/11 | 16h00 | 📌 Dentista');
     const link = message.keyboard?.[1]?.[0];
     expect(link).toMatchObject({ text: 'Abrir compromisso' });
     expect((link as { url: string }).url).toMatch(new RegExp(`^${PANEL}/agenda/[0-9a-f-]{36}$`));
