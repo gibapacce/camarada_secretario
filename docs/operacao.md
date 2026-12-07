@@ -21,6 +21,7 @@ banco real.
 | ----------------------------------------------- | ----------------------------------------------------------- |
 | `SUPABASE_URL`, `SUPABASE_SECRET_KEY`           | Segredos do Worker (`npx wrangler secret put NOME`)         |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET` | Segredos do Worker                                          |
+| `GROQ_API_KEY` (opcional)                       | Segredo do Worker. Chave da Groq (plano free, sem cartão)   |
 | `GEMINI_API_KEY` (opcional)                     | Segredo do Worker. Chave do Google AI Studio (plano free)   |
 | `TELEGRAM_BOT_USERNAME`, `PANEL_URL`            | `vars` em `apps/worker/wrangler.jsonc` (não secretos)       |
 | `VITE_SUPABASE_*`                               | `apps/web/.env.local`, embutidos no painel na hora do build |

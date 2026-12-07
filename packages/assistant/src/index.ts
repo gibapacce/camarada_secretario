@@ -10,9 +10,13 @@ export { intentSchema, type Intent } from './intents.ts';
 export {
   DEFAULT_AI_MODEL,
   DEFAULT_GEMINI_MODEL,
+  DEFAULT_GROQ_MODEL,
   GEMINI_BUDGET_MS,
   GEMINI_MODELS,
+  GROQ_BUDGET_MS,
+  GROQ_MODELS,
   createGeminiModel,
+  createGroqModel,
   createModelChain,
   createWorkersAiModel,
   type AiBinding,
