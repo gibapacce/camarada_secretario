@@ -195,17 +195,16 @@ export function actionMessage(
 }
 
 const LIGHT_FLAVOR: Partial<Record<PanelEvent, string>> = {
-  created: '🚩 Missão registrada.',
-  completed: '✅ Vitória do proletariado.',
+  created: 'Missão registrada.',
+  completed: 'Vitória do proletariado.',
   reopened: 'A luta continua.',
 };
 const FULL_FLAVOR: Partial<Record<PanelEvent, string>> = {
-  created: '🚩 Missão registrada. Que as patas do proletariado façam o seu trabalho. Miau!',
-  completed: '✅ Vitória do proletariado! A burguesia da pia treme. 🐱🚩',
-  reopened: 'A luta continua, camarada. 🐱',
+  created: 'Missão registrada. Que as patas do proletariado façam o seu trabalho. Miau!',
+  completed: 'Vitória do proletariado! A burguesia da pia treme.',
+  reopened: 'A luta continua, camarada.',
   cancelled: 'Missão cancelada.',
-  undone: 'Autocrítica aceita. 🐱',
-  photo_added: '📸 Arquivada no Arquivo Nacional, em segurança.',
+  photo_added: 'Arquivada no Arquivo Nacional, em segurança.',
 };
 
 /**

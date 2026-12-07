@@ -68,30 +68,29 @@ com a IA fora do ar. A IA só interpreta o que a pessoa escreveu; o backend vali
 ## Cartões: tarefa, compromisso e lembrete
 
 No bot (Telegram e conversa do painel), confirmações, detalhes e lembretes saem em um **cartão**
-com cabeçalho que diz o que é o item. O tema da persona vem em uma linha **depois** do cartão.
+limpo e arejado, sem bordas de desenho (`┌│└`) e com no máximo um emoji por bloco (no cabeçalho).
+O tema da persona vem em uma linha **depois** do cartão, separado por linha em branco.
 
 ```text
-┌──────────────────────
-│ 📋 TAREFA · criada
-├──────────────────────
-│ "Lavar a louça"
-│ 👤 Responsável: Pedro
-│ ⏰ Prazo: sex., 20/11, 20:00
-└──────────────────────
-🚩 Missão registrada. Que as patas do proletariado façam o seu trabalho. Miau!
+📋 TAREFA · criada
+
+"Lavar a louça"
+Responsável: Pedro
+Prazo: sex., 20/11, 20:00
+
+Missão registrada. Que as patas do proletariado façam o seu trabalho. Miau!
 ```
 
 - **Cabeçalhos:** `📋 TAREFA · criada`, `📅 COMPROMISSO · criado` (concordância correta),
-  `⏰ LEMBRETE · TAREFA`, `⏰ LEMBRETE · COMPROMISSO`, `⚠️ ATRASADA · TAREFA`,
-  `⚠️ ATRASADO · COMPROMISSO` e `... · detalhes`.
-- **Sem borda direita, de propósito:** o Telegram usa fonte proporcional e o texto vai sem
-  formatação (título é dado de usuário), então um quadro fechado ficaria torto. O cartão é só
-  cabeçalho, linha divisória e borda esquerda (`renderCard`, em
-  [card.ts](../packages/persona/src/card.ts)).
+  `📅 4 ITENS · Agenda · revisar`, `⏰ LEMBRETE · TAREFA`, `⏰ LEMBRETE · COMPROMISSO`,
+  `⚠️ ATRASADA · TAREFA`, `⚠️ ATRASADO · COMPROMISSO` e `... · detalhes`.
+- **Sem bordas nem `parse_mode`, de propósito:** o Telegram usa fonte proporcional e o título é
+  dado de usuário; cabeçalho + linha em branco + fatos sem emojis repetidos lê melhor no celular
+  (`renderCard`, em [card.ts](../packages/persona/src/card.ts)).
 - **Compromissos (Agenda):** tom sempre objetivo de secretário, sem tema, sem as palavras
   "tarefa" e "missão", em qualquer intensidade. Os lembretes citam local e "levar/preparar".
-- **Tarefas da casa:** o tema entra só como a linha depois do cartão; assuntos sensíveis ficam
-  neutros.
+- **Tarefas da casa:** o tema entra só como a linha depois do cartão (sem emojis extras); assuntos
+  sensíveis ficam neutros.
 - **Painel (toasts):** continua em texto corrido (`MessageFormat.style` ausente), mas também fala
   "compromisso" para itens da Agenda.
 

@@ -681,7 +681,7 @@ describe('App', () => {
     const toast = await screen.findByRole('status');
     await waitFor(() =>
       expect(toast.textContent).toContain(
-        'Tarefa atualizada: "Lavar a louça".\n⏰ Novo prazo: sex., 30/10, 18:00.',
+        'Tarefa atualizada: "Lavar a louça".\nNovo prazo: sex., 30/10, 18:00.',
       ),
     );
     expect(within(toast).getByRole('button', { name: 'Desfazer' })).toBeDefined();
