@@ -321,6 +321,29 @@ export function parseRules(text: string, ctx: RuleContext): Intent | null {
   return null;
 }
 
+const TIME_MENTION_RE =
+  /\b\d{1,2}\s*(?:h(?:\d{2})?|:\d{2}|horas?)(?:\s+(?:da|de)\s+(?:manha|tarde|noite))?(?![\p{L}\d])|\b\d{1,2}\s+(?:da|de)\s+(?:manha|tarde|noite)\b|\bmeio[\s-]dia\b|\b(?:de|da|a|pela|na)\s+(?:manha|tarde|noite)\b/gu;
+const DATE_MENTION_RE =
+  /\b(?:depois de amanha|amanha|hoje|domingo|segunda|terca|quarta|quinta|sexta|sabado)\b|\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b|\bdia\s+\d{1,2}\b(?!\s*(?:h|:|horas?)\b)/g;
+// "das 9h às 10h" é um horário só (intervalo), não dois itens.
+const TIME_RANGE_RE =
+  /\b(?:das?|de)\s+\d{1,2}\s*(?:h\d{0,2}|:\d{2})?\s+(?:as|a|ate)\s+\d{1,2}\s*(?:h\d{0,2}|:\d{2}|horas?)?/g;
+
+/**
+ * Mensagem com cara de vários pedidos: mais de uma linha, ou mais de um horário ou de um dia
+ * ("me lembra de X às 9h, Y às 14h e Z de noite"). Antecedências de aviso não contam.
+ */
+export function looksCompound(text: string): boolean {
+  const lines = text.split(/\r?\n/).filter((l) => /[\p{L}\d]/u.test(l));
+  // "Me lembra amanhã:" na primeira linha é cabeçalho, não item.
+  if (lines.length > 1 && /:\s*$/.test(lines[0] ?? '')) lines.shift();
+  if (lines.length >= 2) return true;
+  const f = fold(parseRemindBefore(text).rest).replace(TIME_RANGE_RE, ' ');
+  const times = f.match(TIME_MENTION_RE)?.length ?? 0;
+  const dates = f.match(DATE_MENTION_RE)?.length ?? 0;
+  return times >= 2 || dates >= 2;
+}
+
 /** O que uma resposta ao rascunho muda: campos novos, "sem aviso", "sem horário" ou desistência. */
 export interface DraftAnswer {
   title?: string;

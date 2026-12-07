@@ -12,6 +12,8 @@ export interface TelegramPort {
   answerCallbackQuery(callbackId: string, text?: string, alert?: boolean): Promise<void>;
   /** Troca os botões de uma mensagem já enviada (sem `keyboard`, remove todos). */
   setKeyboard(chatId: number, messageId: number, keyboard?: InlineKeyboard): Promise<void>;
+  /** Mostra "digitando…" na conversa por alguns segundos (o Telegram apaga sozinho). */
+  sendTyping?(chatId: number): Promise<void>;
 }
 
 export interface TelegramDeps {
@@ -105,7 +107,34 @@ export function createTelegramClient(options: {
         message_id: messageId,
         reply_markup: { inline_keyboard: keyboard ?? [] },
       }),
+    sendTyping: (chatId) => call('sendChatAction', { chat_id: chatId, action: 'typing' }),
   };
+}
+
+/** Depois disso sem resposta, mostra "digitando…"; o Telegram apaga o aviso em ~5 s. */
+const TYPING_AFTER_MS = 1500;
+const TYPING_EVERY_MS = 4500;
+
+/** Mantém "digitando…" enquanto `work` demora (a IA pode levar dezenas de segundos). */
+export async function withTyping<T>(
+  telegram: TelegramPort,
+  chatId: number,
+  work: () => Promise<T>,
+): Promise<T> {
+  const send = telegram.sendTyping;
+  if (!send) return work();
+  const ping = () => void send.call(telegram, chatId).catch(() => undefined);
+  let repeat: ReturnType<typeof setInterval> | undefined;
+  const start = setTimeout(() => {
+    ping();
+    repeat = setInterval(ping, TYPING_EVERY_MS);
+  }, TYPING_AFTER_MS);
+  try {
+    return await work();
+  } finally {
+    clearTimeout(start);
+    clearInterval(repeat);
+  }
 }
 
 interface IncomingMessage {
@@ -377,11 +406,13 @@ async function respond(incoming: IncomingMessage, deps: TelegramDeps): Promise<v
 
   // "/start CODIGO" de quem já está vinculado vira o "/start" comum (ajuda).
   const message = LINK_START.test(text) ? '/start' : text;
-  const r = await deps.assistant.handle({
-    member,
-    text: message,
-    key: `telegram:${chatId}:${incoming.messageId}`,
-  });
+  const r = await withTyping(deps.telegram, chatId, () =>
+    deps.assistant.handle({
+      member,
+      text: message,
+      key: `telegram:${chatId}:${incoming.messageId}`,
+    }),
+  );
   if (r.intent === 'help' && deps.panelUrl) {
     await send(r.reply, { text: 'Abrir painel', url: deps.panelUrl });
   } else {

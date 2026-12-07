@@ -80,6 +80,14 @@ describe('failureMessage', () => {
     expect(
       failureMessage('full', { event: 'completed', uncertain: true, channel: 'chat' }),
     ).toMatch(/^😿 Não consegui confirmar se a tarefa foi concluída\..*"pendentes"/);
+    expect(
+      failureMessage('off', {
+        event: 'created',
+        count: 3,
+        code: 'db_unavailable',
+        uncertain: true,
+      }),
+    ).toMatch(/^Não consegui confirmar se os 3 itens foram criados\./);
   });
 });
 
@@ -289,5 +297,16 @@ describe('resultMessage', () => {
       'Conclusão desfeita: "Lavar a louça" voltou a ficar pendente.\n🔁 A próxima repetição criada por essa ação foi removida.',
     );
     expect(resultMessage('undone', r, 'light', fmt)).toMatch(/^Autocrítica aceita\. Conclusão/);
+  });
+
+  it('ao desfazer um lote, cita todos os itens cancelados juntos', () => {
+    const tasks = [
+      { ...base, status: 'cancelled' },
+      { ...base, title: 'Dentista', status: 'cancelled', module: 'personal' },
+    ];
+    const r = { event: 'action_undone', undone_event_type: 'created', task: tasks[0], tasks };
+    expect(resultMessage('undone', r as never, 'full', fmt)).toBe(
+      'Criação desfeita: os 2 itens criados juntos foram cancelados.\n• "Lavar a louça"\n• "Dentista"',
+    );
   });
 });

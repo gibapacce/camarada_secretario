@@ -43,8 +43,17 @@ export const createIntentSchema = z.object({
   remindBefore: z.array(z.number().int().min(5).max(10080)).max(3).optional(),
 });
 
+/** Máximo de itens num mesmo pedido ("me lembra de X às 9h, Y às 14h e Z de noite"). */
+export const MAX_BATCH = 10;
+
 export const intentSchema = z.discriminatedUnion('type', [
   createIntentSchema,
+  z.object({
+    type: z.literal('create_batch'),
+    items: z.array(createIntentSchema).min(2).max(MAX_BATCH),
+    /** A mensagem tinha mais itens que o máximo; os excedentes ficaram de fora. */
+    truncated: z.boolean().optional(),
+  }),
   z.object({
     type: z.literal('list_tasks'),
     view: z.enum(LIST_VIEWS),

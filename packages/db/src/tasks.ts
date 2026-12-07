@@ -142,6 +142,36 @@ export const createTaskSchema = z
     'item pessoal não tem responsável nem é de treino',
   );
 
+/** Máximo de itens gravados de uma vez (vários pedidos numa mesma mensagem). */
+export const MAX_BATCH = 10;
+
+export const createTasksSchema = z.object({
+  ...actorScope,
+  items: z
+    .array(
+      z
+        .object({
+          title: z.string().trim().min(1).max(200),
+          assignedToMemberId: id.nullable().optional(),
+          dueAt: isoDateTime.optional(),
+          priority: z.enum(['low', 'normal', 'high']).optional(),
+          module: z.enum(['home', 'personal']).optional(),
+          remindBeforeMinutes: remindBefore.optional(),
+        })
+        .refine(
+          (t) => t.module !== 'personal' || !t.assignedToMemberId,
+          'item pessoal não tem responsável',
+        ),
+    )
+    .min(1)
+    .max(MAX_BATCH),
+});
+
+/** Resultado de `createTasks`: o lote inteiro foi gravado, ou nada. */
+export type TaskBatchResult =
+  | { ok: true; event: 'tasks_created'; batch_id: string; tasks: Task[]; replayed?: boolean }
+  | { ok: false; error: string; replayed?: boolean };
+
 const taskActionSchema = z.object({ ...actorScope, taskId: id });
 
 export const updateTaskSchema = z.object({
@@ -247,6 +277,24 @@ export function createTaskService(db: DbClient) {
         p_preparation: t.preparation,
         p_reminder_mode: t.reminderMode,
         p_remind_at_due: t.remindAtDue,
+      });
+    },
+
+    /** Grava vários itens numa transação só; "desfazer" depois cancela o lote inteiro. */
+    async createTasks(input: z.input<typeof createTasksSchema>): Promise<TaskBatchResult> {
+      const t = parse(createTasksSchema, input);
+      return call('create_tasks', {
+        p_household_id: t.householdId,
+        p_actor_member_id: t.actorMemberId,
+        p_items: t.items.map((i) => ({
+          title: i.title,
+          assigned_to_member_id: i.assignedToMemberId ?? null,
+          due_at: i.dueAt ?? null,
+          priority: i.priority ?? 'normal',
+          module: i.module ?? 'home',
+          remind_before_minutes: i.remindBeforeMinutes ?? null,
+        })),
+        p_idempotency_key: t.idempotencyKey,
       });
     },
 

@@ -17,6 +17,7 @@ import {
   handleTelegramWebhook,
   parseCallback,
   parseUpdate,
+  withTyping,
   type InlineKeyboard,
   type TelegramDeps,
   type TelegramPort,
@@ -544,5 +545,42 @@ describe('botões do lembrete', () => {
     });
     expect(parseCallback(update('oi'))).toBeNull();
     expect(parseCallback(null)).toBeNull();
+  });
+});
+
+describe('withTyping', () => {
+  const port = () => {
+    const sendTyping = vi.fn(async (_chatId: number) => undefined);
+    const telegram: TelegramPort = {
+      sendMessage: async () => undefined,
+      answerCallbackQuery: async () => undefined,
+      setKeyboard: async () => undefined,
+      sendTyping,
+    };
+    return { telegram, sendTyping };
+  };
+
+  it('resposta rápida não mostra "digitando…"; demorada mostra e repete até terminar', async () => {
+    vi.useFakeTimers();
+    try {
+      const fast = port();
+      await withTyping(fast.telegram, 5, async () => 'ok');
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(fast.sendTyping).not.toHaveBeenCalled();
+
+      const slow = port();
+      const done = withTyping(
+        slow.telegram,
+        5,
+        () => new Promise<string>((r) => setTimeout(() => r('ok'), 11_000)),
+      );
+      await vi.advanceTimersByTimeAsync(11_000);
+      expect(await done).toBe('ok');
+      expect(slow.sendTyping.mock.calls).toEqual([[5], [5], [5]]);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(slow.sendTyping).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

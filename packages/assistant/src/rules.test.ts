@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseRules, type RuleContext } from './rules.ts';
+import { looksCompound, parseRules, type RuleContext } from './rules.ts';
 
 const GIBA = '00000000-0000-4000-8000-000000000011';
 const DEISE = '00000000-0000-4000-8000-000000000012';
@@ -252,5 +252,27 @@ describe('parseRules', () => {
       });
       expect(parseRules('Treino: regar as plantas amanhã', ctx)).toBeNull();
     });
+  });
+});
+
+describe('looksCompound', () => {
+  it.each([
+    'me lembra de tomar o remédio às 9h, ligar pro banco às 14h e pagar a luz de noite',
+    'amanhã lavar o carro e sexta levar o lixo',
+    'me lembra amanhã:\n- comprar pão\n- buscar a encomenda',
+    '1) varrer a sala\n2) lavar a louça',
+  ])('vários itens: %s', (text) => {
+    expect(looksCompound(text)).toBe(true);
+  });
+
+  it.each([
+    'me lembra de ir ao dentista quinta às 15h',
+    'me lembra de pagar o IPTU dia 10 às 9h e me avisa 1 dia antes e 1 hora antes',
+    'reunião amanhã das 9h às 10h',
+    'jantar hoje às 8 da noite',
+    'Nova tarefa:\nlavar a louça amanhã às 20h',
+    'comprar pão e leite',
+  ])('um item só: %s', (text) => {
+    expect(looksCompound(text)).toBe(false);
   });
 });

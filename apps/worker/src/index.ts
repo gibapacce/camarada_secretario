@@ -1,4 +1,12 @@
-import { createAssistant, createWorkersAiModel, type AiBinding } from '@camarada/assistant';
+import {
+  GEMINI_BUDGET_MS,
+  GEMINI_MODELS,
+  createAssistant,
+  createGeminiModel,
+  createModelChain,
+  createWorkersAiModel,
+  type AiBinding,
+} from '@camarada/assistant';
 import {
   PostgrestDbClient,
   createAssistantStateStore,
@@ -28,6 +36,11 @@ export interface Env {
   PANEL_URL?: string;
   /** Workers AI (opcional): sem o binding, o assistente funciona só com regras. */
   AI?: AiBinding;
+  /**
+   * Chave da API do Gemini (segredo, opcional). Com ela o Gemini é a IA principal e o Workers AI
+   * fica de reserva. No plano gratuito o Google pode usar as mensagens para melhorar os produtos.
+   */
+  GEMINI_API_KEY?: string;
 }
 
 const BOT_USERNAME_RE = /^[A-Za-z][A-Za-z0-9_]{4,31}$/;
@@ -41,6 +54,14 @@ export function buildDeps(env: Env): ApiDeps | null {
   const maxPhotoBytes = Number(env.PHOTO_MAX_BYTES);
   const tasks = createTaskService(db);
   const members = createMemberService(db);
+  // Os modelos do Gemini dividem um tempo total; o Workers AI fica de reserva depois dele.
+  const apiKey = env.GEMINI_API_KEY;
+  const gemini = apiKey
+    ? createModelChain(
+        GEMINI_MODELS.map((model) => createGeminiModel({ apiKey, model })),
+        { budgetMs: GEMINI_BUDGET_MS },
+      )
+    : null;
   return {
     tasks,
     members,
@@ -54,7 +75,10 @@ export function buildDeps(env: Env): ApiDeps | null {
       tasks,
       members,
       state: createAssistantStateStore(db),
-      model: env.AI ? createWorkersAiModel({ binding: env.AI }) : null,
+      model: createModelChain([
+        ...(gemini ? [gemini] : []),
+        ...(env.AI ? [createWorkersAiModel({ binding: env.AI })] : []),
+      ]),
     }),
     verifyToken: getTokenVerifier(env.SUPABASE_URL),
     ...(Number.isInteger(maxPhotoBytes) && maxPhotoBytes > 0 && { maxPhotoBytes }),

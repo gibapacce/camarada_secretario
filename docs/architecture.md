@@ -6,22 +6,22 @@ Planos e preços mudam: reconfira antes de cada publicação.
 
 ## Decisões
 
-| #   | Decisão                                                                                 | Motivo                                                                                 |
-| --- | --------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| D1  | Canal de conversa: **bot do Telegram** (grupo do casal e/ou chats individuais)          | Grupo de WhatsApp oficial inviável para pessoa física; lembretes no WhatsApp são pagos |
-| D2  | Backend, webhooks, cron e hospedagem do painel: **Cloudflare Workers** (plano gratuito) | Sem servidor próprio; painel como assets estáticos no mesmo domínio (sem CORS)         |
-| D3  | Banco, autenticação e fotos: **Supabase** (plano gratuito)                              | Postgres com transações e RLS, Auth e Storage privado sem cartão                       |
-| D4  | IA: regras primeiro; **Workers AI** gratuito; Gemini gratuito só como fallback opcional | Custo zero; Gemini gratuito usa o conteúdo para melhorar produtos [C]                  |
-| D5  | Persona e Modo Aprendiz 100% por catálogo e regras                                      | Não gasta cota de IA e funciona com a IA fora do ar                                    |
-| D6  | Adaptador de mensageria isolado                                                         | Permite adicionar WhatsApp no futuro sem reescrever regras                             |
-| D7  | Sem custos: nenhum recurso que exija cartão (ex.: R2, Workers Paid, Supabase Pro)       | Condição de aprovação do usuário                                                       |
-| D8  | Casa e Secretário pessoal são **módulos lógicos** (`tasks.module`), não apps separados  | Reaproveita Worker, bot, Auth, banco e lembretes; o isolamento fica nas funções SQL    |
-| D9  | Mensagens do bot em **cartão de texto puro**, sem `parse_mode` nem borda direita        | O título é dado de usuário e o Telegram usa fonte proporcional                         |
+| #   | Decisão                                                                                                                                                                                                         | Motivo                                                                                                                                                                                                                                                                                                                            |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | Canal de conversa: **bot do Telegram** (grupo do casal e/ou chats individuais)                                                                                                                                  | Grupo de WhatsApp oficial inviável para pessoa física; lembretes no WhatsApp são pagos                                                                                                                                                                                                                                            |
+| D2  | Backend, webhooks, cron e hospedagem do painel: **Cloudflare Workers** (plano gratuito)                                                                                                                         | Sem servidor próprio; painel como assets estáticos no mesmo domínio (sem CORS)                                                                                                                                                                                                                                                    |
+| D3  | Banco, autenticação e fotos: **Supabase** (plano gratuito)                                                                                                                                                      | Postgres com transações e RLS, Auth e Storage privado sem cartão                                                                                                                                                                                                                                                                  |
+| D4  | IA: regras primeiro; **Gemini gratuito** (`gemini-4-hydrogen`, depois `gemini-3.5-flash-lite` e `gemini-3.1-flash-lite`, em até 30 s no total) como principal, **Workers AI** (8 s) de reserva, se configurados | Entende melhor o português e o JSON. Escolha do usuário (07/12/2026) ciente de que o plano gratuito do Gemini **pode usar e ler o conteúdo** para melhorar produtos [C]. Espera de até ~40 s aceita pelo usuário; o Telegram mostra "digitando…". Só vai à IA o que as regras não entendem, mais os nomes da casa; `store: false` |
+| D5  | Persona e Modo Aprendiz 100% por catálogo e regras                                                                                                                                                              | Não gasta cota de IA e funciona com a IA fora do ar                                                                                                                                                                                                                                                                               |
+| D6  | Adaptador de mensageria isolado                                                                                                                                                                                 | Permite adicionar WhatsApp no futuro sem reescrever regras                                                                                                                                                                                                                                                                        |
+| D7  | Sem custos: nenhum recurso que exija cartão (ex.: R2, Workers Paid, Supabase Pro)                                                                                                                               | Condição de aprovação do usuário                                                                                                                                                                                                                                                                                                  |
+| D8  | Casa e Secretário pessoal são **módulos lógicos** (`tasks.module`), não apps separados                                                                                                                          | Reaproveita Worker, bot, Auth, banco e lembretes; o isolamento fica nas funções SQL                                                                                                                                                                                                                                               |
+| D9  | Mensagens do bot em **cartão de texto puro**, sem `parse_mode` nem borda direita                                                                                                                                | O título é dado de usuário e o Telegram usa fonte proporcional                                                                                                                                                                                                                                                                    |
 
 ## Fluxo
 
 ```text
-Telegram ──webhook (secret_token)──> Worker ──> regras pt-BR ──(se preciso)──> Workers AI
+Telegram ──webhook (secret_token)──> Worker ──> regras pt-BR ──(se preciso)──> Gemini ──(fora do ar)──> Workers AI
 Painel (assets do Worker) ─────────> Worker ──> Supabase (Postgres + Auth + Storage privado)
 Cron Trigger ──────────────────────> Worker ──> lembretes deduplicados ──> Telegram
 Resultado estruturado {ok, event, dados} ──> packages/persona ──> texto final
@@ -29,12 +29,13 @@ Resultado estruturado {ok, event, dados} ──> packages/persona ──> texto 
 
 ## Limites gratuitos relevantes
 
-| Serviço            | Limite [C]                                                                | Risco                                                               |
-| ------------------ | ------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| Cloudflare Workers | 100 mil req/dia; **10 ms de CPU por execução**; 5 Cron Triggers por conta | Exceder retorna erro (não cobra). CPU baixa exige código enxuto     |
-| Workers AI         | 10.000 neurons/dia                                                        | Ao esgotar, erro → fallback por regras                              |
-| Supabase           | 500 MB banco; 1 GB arquivos; 5 GB tráfego; 2 projetos                     | **Pausa após 7 dias de pouca atividade**; **sem backup automático** |
-| Telegram Bot API   | Gratuito; download de arquivos até 20 MB                                  | Privacy mode em grupos: bot só vê comandos, menções e respostas     |
+| Serviço            | Limite [C]                                                                                                                                       | Risco                                                                            |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| Cloudflare Workers | 100 mil req/dia; **10 ms de CPU por execução**; 5 Cron Triggers por conta                                                                        | Exceder retorna erro (não cobra). CPU baixa exige código enxuto                  |
+| Workers AI         | 10.000 neurons/dia                                                                                                                               | Ao esgotar, erro → fallback por regras                                           |
+| Gemini API (free)  | Hydrogen: 5/min e 20/dia; 3.5 e 3.1 Flash Lite: 15/min e 500/dia cada (dashboard, 07/12/2026). Sob demanda alta respondem 503 ou demoram (~19 s) | 429/503/tempo → próximo modelo → Workers AI; conteúdo pode ser usado pelo Google |
+| Supabase           | 500 MB banco; 1 GB arquivos; 5 GB tráfego; 2 projetos                                                                                            | **Pausa após 7 dias de pouca atividade**; **sem backup automático**              |
+| Telegram Bot API   | Gratuito; download de arquivos até 20 MB                                                                                                         | Privacy mode em grupos: bot só vê comandos, menções e respostas                  |
 
 Mitigações planejadas:
 
@@ -144,6 +145,27 @@ Regras de dados:
 - Se outra pessoa alterou a mesma tarefa depois, o resultado é `undo_conflict` (nada muda).
   "Depois" usa a sequência `task_events.seq`, não o horário: carimbos de tempo podem empatar.
 - Desfazer uma conclusão recorrente cancela a próxima ocorrência gerada, se ninguém mexeu nela.
+- Lote (vários itens pedidos numa mesma mensagem): `create_tasks` grava tudo numa transação e marca
+  os eventos `created` com o mesmo `task_events.batch_id`. Se a última ação da pessoa foi um lote,
+  `undo_last_action` cancela todos os itens de uma vez; se outra pessoa mexeu em algum depois, nada
+  é desfeito (`undo_conflict`). A ação isolada continua em `_undo_single_action`, chamada pela
+  `undo_last_action` (migration `20261207100000_task_batches.sql`).
+
+### Vários itens numa mensagem (conversa)
+
+- `looksCompound` (`packages/assistant/src/rules.ts`) detecta mensagem com mais de uma linha (fora
+  um cabeçalho terminado em ":"), ou com dois horários ou dois dias (antecedências de aviso e
+  intervalos "das 9h às 10h" não contam). Nesse caso o motor vai direto à IA, mesmo que as regras
+  tenham entendido "me lembra de…" como um item só.
+- A IA devolve `items[]` (máx. 10; excedentes ficam de fora com aviso). Cada item passa pelas mesmas
+  regras de data (`parseWhen`, sem prazo inventado) e vira um `create_task` validado. O prefixo
+  "me lembra de" manda para a Agenda os itens sem módulo.
+- O lote fica em `assistant_state` (`pending.kind = 'batch'`): o bot pergunta o que falta item a
+  item ("Item 2 de 3: …", inclusive Agenda ou casa), depois mostra um cartão numerado
+  `🗂️ N ITENS · revisar`. Dá para mudar pelo número ("2 às 16h", "2 na agenda"), tirar ("tirar 2",
+  "pula") e confirmar ou descartar tudo. O "sim" grava com `createTasks` e uma chave derivada da
+  mensagem original (`<chave>:batch`).
+- Sem IA, ou com a IA fora do ar, o bot pede um item por mensagem; nada é criado com o texto todo.
 
 ### Pendências conhecidas
 

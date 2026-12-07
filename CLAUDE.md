@@ -13,17 +13,17 @@
 
 ## 2. Stack
 
-| Camada      | Tecnologia                                                                                                                |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Linguagem   | TypeScript ^6 estrito (`tsconfig.base.json`: `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`, imports com `.ts`) |
-| Runtime     | Node ≥ 22 (CI usa 24); monorepo **npm workspaces**                                                                        |
-| Backend     | Cloudflare Worker (wrangler ^4), `jose` p/ JWT; serve também o painel (assets)                                            |
-| Front       | React 19 + Vite 8, sem router lib, sem lib de estado; `@supabase/auth-js` só p/ login                                     |
-| Banco       | Supabase Postgres (PostgREST RPC), Auth, Storage privado (`task-photos`)                                                  |
-| Validação   | zod ^4 (`packages/db`, `packages/assistant`)                                                                              |
-| IA          | Workers AI (binding `AI`, modelo `@cf/meta/llama-3.3-70b-instruct-fp8-fast`), opcional                                    |
-| Testes      | Vitest ^5; PGlite (Postgres em memória) roda as migrations reais; jsdom no web                                            |
-| Lint/format | ESLint 10 (typescript-eslint strict + react-hooks), Prettier (single quote, 100 col)                                      |
+| Camada      | Tecnologia                                                                                                                                                                                                                                                                                                                                         |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Linguagem   | TypeScript ^6 estrito (`tsconfig.base.json`: `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`, imports com `.ts`)                                                                                                                                                                                                                          |
+| Runtime     | Node ≥ 22 (CI usa 24); monorepo **npm workspaces**                                                                                                                                                                                                                                                                                                 |
+| Backend     | Cloudflare Worker (wrangler ^4), `jose` p/ JWT; serve também o painel (assets)                                                                                                                                                                                                                                                                     |
+| Front       | React 19 + Vite 8, sem router lib, sem lib de estado; `@supabase/auth-js` só p/ login                                                                                                                                                                                                                                                              |
+| Banco       | Supabase Postgres (PostgREST RPC), Auth, Storage privado (`task-photos`)                                                                                                                                                                                                                                                                           |
+| Validação   | zod ^4 (`packages/db`, `packages/assistant`)                                                                                                                                                                                                                                                                                                       |
+| IA          | Gemini API (plano gratuito, segredo `GEMINI_API_KEY`): `gemini-4-hydrogen` (20/dia), `gemini-3.5-flash-lite` e `gemini-3.1-flash-lite` (500/dia cada), com 30 s no total (`GEMINI_BUDGET_MS`); Workers AI (binding `AI`, `@cf/meta/llama-3.3-70b-instruct-fp8-fast`, 8 s) de reserva; todos opcionais. Telegram mostra "digitando…" (`withTyping`) |
+| Testes      | Vitest ^5; PGlite (Postgres em memória) roda as migrations reais; jsdom no web                                                                                                                                                                                                                                                                     |
+| Lint/format | ESLint 10 (typescript-eslint strict + react-hooks), Prettier (single quote, 100 col)                                                                                                                                                                                                                                                               |
 
 ## 3. Estrutura de pastas
 
@@ -38,7 +38,7 @@ apps/web/public/_headers  CSP e headers de segurança
 packages/shared/      Fuso horário (time.ts) e normalização de texto (text.ts)
 packages/db/          Cliente PostgREST (client.ts), serviços zod→RPC (tasks, members, photos,
                       reminders, assistant-state), testing.ts (PGlite + fixture)
-packages/assistant/   Conversa: rules.ts (regex pt-BR), model.ts (Workers AI), engine.ts
+packages/assistant/   Conversa: rules.ts (regex pt-BR), model.ts (Gemini + Workers AI), engine.ts
                       (dispatch/estado), intents.ts (schema), replies.ts, training.ts, dates.ts
 packages/persona/     Textos: panel.ts (rótulos/erros), results.ts (confirmações), reminders.ts,
                       card.ts (cartão do Telegram)
@@ -68,7 +68,7 @@ Resto ─> env.ASSETS (SPA, not_found → index.html)
 - `index.ts` monta dependências por request (`buildDeps`/`buildTelegramDeps`); sem segredos → API 503 `not_configured`, webhook 503.
 - Casa e pessoa **sempre** vêm do banco (token → `household_members.auth_user_id`), nunca do corpo.
 - Resultado estruturado `{ok, event, task, changes, replayed}` → `packages/persona` gera o texto (bot e painel usam os mesmos textos).
-- Assistente: `parseRules` primeiro; só se retornar `null` e houver `AI` chama o modelo; saída da IA é revalidada (`toIntent`). Estado de conversa (última lista, pendência de confirmação, rascunho de criação) em `assistant_state` via `get/set_assistant_state`. Criar pela conversa sempre passa por rascunho → perguntas do que falta → cartão `· revisar` → "sim".
+- Assistente: `parseRules` primeiro; só se retornar `null` e houver IA chama o modelo (`createModelChain`: Gemini, e o Workers AI só se o Gemini estiver fora — erro, 429, tempo ou JSON quebrado; "não entendi" não aciona a reserva); saída da IA é revalidada (`toIntent`). Estado de conversa (última lista, pendência de confirmação, rascunho de criação) em `assistant_state` via `get/set_assistant_state`. Criar pela conversa sempre passa por rascunho → perguntas do que falta → cartão `· revisar` → "sim". Mensagem com vários pedidos (`looksCompound`) vai direto à IA, que devolve `items[]`; o lote (`pending.kind = 'batch'`) é gravado por `create_tasks` numa transação e desfeito inteiro.
 - Painel: `runAction(fn(key), event)` em `App.tsx` gera `Idempotency-Key` (UUID), mostra toast com "Desfazer" e incrementa `version` (recarrega consultas via `useLoad`).
 - Fotos: painel reduz p/ 1600px JPEG (`lib/image.ts`) → Worker valida bytes reais → upload no Storage → `add_task_photo`; se falhar/replay, apaga o arquivo. Leitura por URL assinada 15 min.
 
@@ -129,19 +129,19 @@ Migrations: `supabase/migrations/*.sql`. Tabelas (todas com RLS ligado e **sem p
 
 ## 8. Variáveis de ambiente
 
-| Nome                                                 | Onde                                                 | Propósito                                  |
-| ---------------------------------------------------- | ---------------------------------------------------- | ------------------------------------------ |
-| `SUPABASE_URL`                                       | `apps/worker/.dev.vars` / `wrangler secret`          | Projeto Supabase (RPC, Storage, JWKS)      |
-| `SUPABASE_SECRET_KEY`                                | idem (secreta)                                       | Chave `sb_secret_` (ou JWT legado `eyJ`)   |
-| `TELEGRAM_BOT_TOKEN`                                 | idem (secreta)                                       | API do bot; sem ela Cron só faz limpeza    |
-| `TELEGRAM_WEBHOOK_SECRET`                            | idem (secreta)                                       | Header `X-Telegram-Bot-Api-Secret-Token`   |
-| `TELEGRAM_BOT_USERNAME`                              | `vars` em `wrangler.jsonc`                           | Link `t.me/<bot>?start=<código>`           |
-| `PANEL_URL`                                          | `vars` (precisa `https://`)                          | Link do painel no bot/lembretes            |
-| `APP_ENV`                                            | `vars` (deploy força `production`)                   | Ambiente                                   |
-| `PHOTO_MAX_BYTES`                                    | `vars`                                               | Limite de foto (padrão 5 MB)               |
-| `AI` (binding)                                       | `wrangler.jsonc`                                     | Workers AI; ausente → só regras            |
-| `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` | `apps/web/.env.local` (públicas, embutidas no build) | Login no painel                            |
-| `GEMINI_API_KEY`                                     | só em `.env.example`                                 | Não usada no código [verificar se remover] |
+| Nome                                                 | Onde                                                  | Propósito                                 |
+| ---------------------------------------------------- | ----------------------------------------------------- | ----------------------------------------- |
+| `SUPABASE_URL`                                       | `apps/worker/.dev.vars` / `wrangler secret`           | Projeto Supabase (RPC, Storage, JWKS)     |
+| `SUPABASE_SECRET_KEY`                                | idem (secreta)                                        | Chave `sb_secret_` (ou JWT legado `eyJ`)  |
+| `TELEGRAM_BOT_TOKEN`                                 | idem (secreta)                                        | API do bot; sem ela Cron só faz limpeza   |
+| `TELEGRAM_WEBHOOK_SECRET`                            | idem (secreta)                                        | Header `X-Telegram-Bot-Api-Secret-Token`  |
+| `TELEGRAM_BOT_USERNAME`                              | `vars` em `wrangler.jsonc`                            | Link `t.me/<bot>?start=<código>`          |
+| `PANEL_URL`                                          | `vars` (precisa `https://`)                           | Link do painel no bot/lembretes           |
+| `APP_ENV`                                            | `vars` (deploy força `production`)                    | Ambiente                                  |
+| `PHOTO_MAX_BYTES`                                    | `vars`                                                | Limite de foto (padrão 5 MB)              |
+| `AI` (binding)                                       | `wrangler.jsonc`                                      | Workers AI; ausente → só regras           |
+| `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` | `apps/web/.env.local` (públicas, embutidas no build)  | Login no painel                           |
+| `GEMINI_API_KEY`                                     | `apps/worker/.dev.vars` / `wrangler secret` (secreta) | Gemini principal; ausente → só Workers AI |
 
 `ASSETS` é binding de assets. Tipos do `Env`: `apps/worker/src/index.ts`; `worker-configuration.d.ts` é **gerado** (`wrangler types`, gitignored).
 
@@ -149,14 +149,15 @@ Migrations: `supabase/migrations/*.sql`. Tabelas (todas com RLS ligado e **sem p
 
 Projeto Supabase de produção: `camarada_secretario_miau` (único; não há homologação — local e produção usam o mesmo banco).
 
-| Serviço            | Onde no código                                                                                                                                     | Notas                                                  |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| Supabase PostgREST | `packages/db/src/client.ts` (`/rest/v1/rpc/<fn>`, header `apikey`)                                                                                 | Só no servidor                                         |
-| Supabase Auth      | `apps/worker/src/auth.ts` (JWKS `/auth/v1/.well-known/jwks.json`, aud `authenticated`); `apps/web/src/lib/auth.ts` (login, sessão no localStorage) | Sem cadastro público                                   |
-| Supabase Storage   | `apps/worker/src/storage.ts` (bucket privado `task-photos`, URLs assinadas)                                                                        | Bucket criado em `20261026180000_task_photos.sql`      |
-| Telegram Bot API   | `apps/worker/src/telegram.ts` (`createTelegramClient`, webhook, callbacks `r:<c                                                                    | h                                                      | t>:<id>`); `scripts/telegram-webhook.mjs` | Texto sem `parse_mode`; só chat privado de membro vinculado |
-| Workers AI         | `packages/assistant/src/model.ts` (`createWorkersAiModel`)                                                                                         | Máx. 500 chars de entrada; cota 10k neurons/dia        |
-| Cloudflare Cron    | `wrangler.jsonc` `triggers.crons` + `runScheduled` em `index.ts`                                                                                   | `CLEANUP_CRON = '0 6 * * *'` deve casar com o wrangler |
+| Serviço            | Onde no código                                                                                                                                       | Notas                                                  |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| Supabase PostgREST | `packages/db/src/client.ts` (`/rest/v1/rpc/<fn>`, header `apikey`)                                                                                   | Só no servidor                                         |
+| Supabase Auth      | `apps/worker/src/auth.ts` (JWKS `/auth/v1/.well-known/jwks.json`, aud `authenticated`); `apps/web/src/lib/auth.ts` (login, sessão no localStorage)   | Sem cadastro público                                   |
+| Supabase Storage   | `apps/worker/src/storage.ts` (bucket privado `task-photos`, URLs assinadas)                                                                          | Bucket criado em `20261026180000_task_photos.sql`      |
+| Telegram Bot API   | `apps/worker/src/telegram.ts` (`createTelegramClient`, webhook, callbacks `r:<c                                                                      | h                                                      | t>:<id>`); `scripts/telegram-webhook.mjs` | Texto sem `parse_mode`; só chat privado de membro vinculado |
+| Workers AI         | `packages/assistant/src/model.ts` (`createWorkersAiModel`)                                                                                           | Máx. 1000 chars de entrada; cota 10k neurons/dia       |
+| Gemini API         | `packages/assistant/src/model.ts` (`createGeminiModel`, `POST /v1beta/interactions`, header `x-goog-api-key`, `store: false`, `thinking_level: low`) | Plano free: Google pode usar o conteúdo (decisão D4)   |
+| Cloudflare Cron    | `wrangler.jsonc` `triggers.crons` + `runScheduled` em `index.ts`                                                                                     | `CLEANUP_CRON = '0 6 * * *'` deve casar com o wrangler |
 
 ## 10. Armadilhas e decisões
 
@@ -166,7 +167,7 @@ Projeto Supabase de produção: `camarada_secretario_miau` (único; não há hom
 - Migrations rodam no PGlite (Postgres 18) nos testes mas produção é Supabase (15+): não use recursos novos.
 - **Privacidade da Agenda vem das funções SQL**, não da RLS (Worker usa service role). Toda leitura/escrita em `tasks` deve filtrar `module = 'home' or owner_member_id = <ator>`; item alheio responde `task_not_found` (fotos: `photo_not_found`). Padrão de `list_tasks` é só `home`. Testes: `packages/db/src/modules.test.ts`.
 - Itens `personal`: sem responsável, sem `is_tutorial`; `location`/`preparation` só em `personal` (check no banco).
-- Desfazer: ordena por `task_events.seq`, não por timestamp. Evento compensatório `undone`; nada é apagado. Botão "Desfazer" do painel desfaz a **última ação da pessoa**, não necessariamente a do toast (bug no BACKLOG).
+- Desfazer: ordena por `task_events.seq`, não por timestamp. Evento compensatório `undone`; nada é apagado. Lote (`task_events.batch_id`) é desfeito inteiro; a ação isolada mora em `_undo_single_action` (renomeada da antiga `undo_last_action`, que hoje é só o despachante). Botão "Desfazer" do painel desfaz a **última ação da pessoa**, não necessariamente a do toast (bug no BACKLOG).
 - Recorrência: próxima ocorrência nasce ao concluir/cancelar; índice único `(recurrence_rule_id, due_at)` evita duplicar. Dia 29–31 → último dia do mês.
 - Lembretes: silêncio efetivo começa 30 min antes de `quiet_start` (Cron de 5 min). Reserva com `for update skip locked` (10 min). Retry 2/4/8/16 min, 5 tentativas; 400/403 = definitivo. Variante de texto escolhida por hash da chave (retry repete a frase).
 - Botões do lembrete exigem `callback_query` em `allowed_updates` → após deploy rodar `npm run telegram:webhook -- set <url>`.

@@ -1,5 +1,6 @@
 export const DB_FUNCTIONS = [
   'create_task',
+  'create_tasks',
   'complete_task',
   'reopen_task',
   'cancel_task',

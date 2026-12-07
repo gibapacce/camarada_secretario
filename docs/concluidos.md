@@ -7,6 +7,32 @@ Registro do que já foi entregue, do mais novo para o mais antigo. O que ainda f
 branch (ou PR) e uma ou duas linhas do que mudou, mais links. O detalhe longo mora em
 [architecture.md](architecture.md), [persona.md](persona.md) e [telegram.md](telegram.md), não aqui.
 
+## 07/12/2026 — Gemini como IA principal do bot
+
+Com o segredo `GEMINI_API_KEY`, o bot usa o Gemini (plano gratuito) para entender o que as regras
+não entendem, inclusive vários itens numa mensagem: primeiro o `gemini-4-hydrogen` (20 pedidos por
+dia) e, se ele recusar ou demorar, o `gemini-3.5-flash-lite` e o `gemini-3.1-flash-lite` (500 por
+dia cada), em até 30 s no total. Depois disso, o Workers AI assume (8 s). Enquanto espera, o
+Telegram mostra "digitando…". A conversa não fica guardada no Google
+(`store: false`), mas no plano gratuito o Google pode usar e ler o conteúdo enviado (decisão D4
+revista). Branch `feat/gemini`.
+([modelo](../packages/assistant/src/model.ts), [Worker](../apps/worker/src/index.ts),
+[decisões](architecture.md))
+
+## 07/12/2026 — Vários lembretes ou tarefas numa mesma mensagem
+
+"Me lembra de X às 9h, Y às 14h e Z de noite" (ou um item por linha) não vira mais um item só com o
+texto inteiro: mensagens com mais de uma linha, dois horários ou dois dias vão direto à IA, que
+devolve até 10 itens (datas sempre por `parseWhen`, sem prazo inventado). O bot pergunta o que falta
+item a item e mostra um cartão único numerado; dá para mudar ("2 às 16h", "2 na agenda") ou tirar
+("tirar 2"). O "sim" grava o lote numa transação só (`create_tasks`), e "desfazer" cancela o lote
+inteiro. Sem IA, o bot pede um item por mensagem. Entrada da IA passou de 500 para 1000 caracteres.
+Branch `feat/varios-itens-mensagem`. **Aplique a migração `20261207100000_task_batches` no
+Supabase antes do deploy do Worker.**
+([banco](../supabase/migrations/20261207100000_task_batches.sql),
+[motor](../packages/assistant/src/engine.ts), [modelo](../packages/assistant/src/model.ts),
+[regras](../packages/assistant/src/rules.ts), [testes](../packages/assistant/src/engine.test.ts))
+
 ## 07/12/2026 — Bot pergunta o que falta e confirma no cartão antes de criar
 
 Criar pela conversa (Telegram e painel) agora abre um rascunho: o bot pergunta um campo por vez
