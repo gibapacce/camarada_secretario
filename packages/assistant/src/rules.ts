@@ -10,15 +10,15 @@ export interface RuleContext {
 }
 
 const CREATE_RE =
-  /^(?:\/nova|criar(?:\s+(?:uma\s+)?tarefa)?|crie|cria|nova\s+tarefa|tarefa|adicionar|adiciona|add|anotar?|lembrar\s+de|preciso|precisamos|temos\s+que|tenho\s+que)\s*:?\s+/;
+  /^(?:\/nova|criar(?:\s+(?:uma\s+)?tarefa)?|crie|cria|nova\s+tarefa|tarefa|adicionar|adiciona|add|anotar?|preciso|precisamos|temos\s+que|tenho\s+que)\s*:?\s+/;
 
 // Prefixos que já dizem "tarefa da casa": nunca perguntam o módulo.
 const HOME_PREFIX_RE =
   /^(?:\/nova|nova\s+tarefa|criar\s+(?:uma\s+)?tarefa|tarefa|precisamos|temos\s+que)\b/;
 
-// Pedidos para o secretário ("me lembra de...") e comandos da Agenda criam item pessoal.
+// Pedidos para o secretário ("me lembra de...", "criar um lembrete...") e comandos da Agenda criam item pessoal.
 const PERSONAL_RE =
-  /^(?:me\s+(?:lembr(?:a|e|ar)|avis(?:a|e|ar))(?!\s*(?:\d|um\b|uma\b|meia\b))|lembra-me|agendar|(?:novo\s+)?compromisso|lembrete|pessoal)\b\s*[:,]?\s*(?:(?:de|do|da|dos|das|que|sobre)\s+)?/;
+  /^(?:me\s+(?:lembr(?:a|e|ar)|avis(?:a|e|ar))(?!\s*(?:\d|um\b|uma\b|meia\b))|lembra-me|lembrar\s+de|agend(?:ar|a|e)|(?:(?:criar?|crie|adicionar?|add|anotar?|colocar?|marcar?|botar?|fazer|novo)\s+(?:um\s+)?)?(?:compromisso|lembrete)|pessoal)\b\s*[:,]?\s*(?:(?:de|do|da|dos|das|que|sobre)\s+)?/;
 const AGENDA_SUFFIX_RE = /\s*\b(?:na|pra|para|a)\s+minha\s+agenda\b/;
 
 // Assuntos que costumam ser compromissos pessoais: sem dizer o módulo, o bot pergunta.
@@ -131,7 +131,9 @@ export function buildCreate(
   const who = personal ? { rest: when.rest } : parseAssignee(when.rest, ctx);
   const title = tidyTitle(
     personal
-      ? who.rest.replace(/^[\s:,;-]+/, '').replace(/^(?:de|do|da|dos|das|que|sobre)\s+/i, '')
+      ? who.rest
+          .replace(/^[\s:,;-]+/, '')
+          .replace(/^(?:de|do|da|dos|das|que|sobre|para|pra)\s+/i, '')
       : who.rest,
   );
   // Sem título, só vale como pedido se já disse quando ou se é da Agenda: o bot pergunta o resto.

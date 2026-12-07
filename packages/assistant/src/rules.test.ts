@@ -120,7 +120,9 @@ describe('parseRules', () => {
     it('outros jeitos de pedir para a Agenda', () => {
       for (const text of [
         'agendar reunião sexta às 14h',
+        'agenda reunião sexta às 14h',
         'compromisso: reunião sexta às 14h',
+        'criar um compromisso: reunião sexta às 14h',
         'reunião sexta às 14h na minha agenda',
       ]) {
         expect(parseRules(text, ctx)).toEqual({
@@ -131,6 +133,39 @@ describe('parseRules', () => {
           module: 'personal',
         });
       }
+    });
+
+    it('"criar (um) lembrete..." cria compromisso na Agenda e não tarefa da casa', () => {
+      for (const text of [
+        'criar um lembrete de teste pra hoje as 18h',
+        'criar lembrete pra hoje teste as 18h',
+        'criar um lembrete: teste hoje as 18h',
+        'novo lembrete: teste hoje às 18h',
+        'adicionar lembrete de teste hoje às 18h',
+        'lembrar de teste hoje às 18h',
+      ]) {
+        expect(parseRules(text, ctx)).toEqual({
+          type: 'create_task',
+          title: 'Teste',
+          date: '2026-10-26',
+          time: '18:00',
+          module: 'personal',
+        });
+      }
+      expect(parseRules('criar um lembrete: pegar teste hoje as 18h', ctx)).toEqual({
+        type: 'create_task',
+        title: 'Pegar teste',
+        date: '2026-10-26',
+        time: '18:00',
+        module: 'personal',
+      });
+      expect(parseRules('criar um lembrete pra tomar remédio hoje às 18h', ctx)).toEqual({
+        type: 'create_task',
+        title: 'Tomar remédio',
+        date: '2026-10-26',
+        time: '18:00',
+        module: 'personal',
+      });
     });
 
     it('extrai os avisos antes do prazo sem confundir "1 hora" com horário', () => {
