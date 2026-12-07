@@ -6,22 +6,22 @@ Planos e preços mudam: reconfira antes de cada publicação.
 
 ## Decisões
 
-| #   | Decisão                                                                                 | Motivo                                                                                 |
-| --- | --------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| D1  | Canal de conversa: **bot do Telegram** (grupo do casal e/ou chats individuais)          | Grupo de WhatsApp oficial inviável para pessoa física; lembretes no WhatsApp são pagos |
-| D2  | Backend, webhooks, cron e hospedagem do painel: **Cloudflare Workers** (plano gratuito) | Sem servidor próprio; painel como assets estáticos no mesmo domínio (sem CORS)         |
-| D3  | Banco, autenticação e fotos: **Supabase** (plano gratuito)                              | Postgres com transações e RLS, Auth e Storage privado sem cartão                       |
-| D4  | IA: regras primeiro; **Workers AI** gratuito; Gemini gratuito só como fallback opcional | Custo zero; Gemini gratuito usa o conteúdo para melhorar produtos [C]                  |
-| D5  | Persona e Modo Aprendiz 100% por catálogo e regras                                      | Não gasta cota de IA e funciona com a IA fora do ar                                    |
-| D6  | Adaptador de mensageria isolado                                                         | Permite adicionar WhatsApp no futuro sem reescrever regras                             |
-| D7  | Sem custos: nenhum recurso que exija cartão (ex.: R2, Workers Paid, Supabase Pro)       | Condição de aprovação do usuário                                                       |
-| D8  | Casa e Secretário pessoal são **módulos lógicos** (`tasks.module`), não apps separados  | Reaproveita Worker, bot, Auth, banco e lembretes; o isolamento fica nas funções SQL    |
-| D9  | Mensagens do bot em **cartão de texto puro**, sem `parse_mode` nem borda direita        | O título é dado de usuário e o Telegram usa fonte proporcional                         |
+| #   | Decisão                                                                                                                   | Motivo                                                                                                                                                                                                                                                   |
+| --- | ------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | Canal de conversa: **bot do Telegram** (grupo do casal e/ou chats individuais)                                            | Grupo de WhatsApp oficial inviável para pessoa física; lembretes no WhatsApp são pagos                                                                                                                                                                   |
+| D2  | Backend, webhooks, cron e hospedagem do painel: **Cloudflare Workers** (plano gratuito)                                   | Sem servidor próprio; painel como assets estáticos no mesmo domínio (sem CORS)                                                                                                                                                                           |
+| D3  | Banco, autenticação e fotos: **Supabase** (plano gratuito)                                                                | Postgres com transações e RLS, Auth e Storage privado sem cartão                                                                                                                                                                                         |
+| D4  | IA: regras primeiro; **Gemini gratuito** (`gemini-4-hydrogen`) como principal, **Workers AI** de reserva, se configurados | Entende melhor o português e o JSON. Escolha do usuário (07/12/2026) ciente de que o plano gratuito do Gemini **pode usar e ler o conteúdo** para melhorar produtos [C]. Só vai à IA o que as regras não entendem, mais os nomes da casa; `store: false` |
+| D5  | Persona e Modo Aprendiz 100% por catálogo e regras                                                                        | Não gasta cota de IA e funciona com a IA fora do ar                                                                                                                                                                                                      |
+| D6  | Adaptador de mensageria isolado                                                                                           | Permite adicionar WhatsApp no futuro sem reescrever regras                                                                                                                                                                                               |
+| D7  | Sem custos: nenhum recurso que exija cartão (ex.: R2, Workers Paid, Supabase Pro)                                         | Condição de aprovação do usuário                                                                                                                                                                                                                         |
+| D8  | Casa e Secretário pessoal são **módulos lógicos** (`tasks.module`), não apps separados                                    | Reaproveita Worker, bot, Auth, banco e lembretes; o isolamento fica nas funções SQL                                                                                                                                                                      |
+| D9  | Mensagens do bot em **cartão de texto puro**, sem `parse_mode` nem borda direita                                          | O título é dado de usuário e o Telegram usa fonte proporcional                                                                                                                                                                                           |
 
 ## Fluxo
 
 ```text
-Telegram ──webhook (secret_token)──> Worker ──> regras pt-BR ──(se preciso)──> Workers AI
+Telegram ──webhook (secret_token)──> Worker ──> regras pt-BR ──(se preciso)──> Gemini ──(fora do ar)──> Workers AI
 Painel (assets do Worker) ─────────> Worker ──> Supabase (Postgres + Auth + Storage privado)
 Cron Trigger ──────────────────────> Worker ──> lembretes deduplicados ──> Telegram
 Resultado estruturado {ok, event, dados} ──> packages/persona ──> texto final
@@ -33,6 +33,7 @@ Resultado estruturado {ok, event, dados} ──> packages/persona ──> texto 
 | ------------------ | ------------------------------------------------------------------------- | ------------------------------------------------------------------- |
 | Cloudflare Workers | 100 mil req/dia; **10 ms de CPU por execução**; 5 Cron Triggers por conta | Exceder retorna erro (não cobra). CPU baixa exige código enxuto     |
 | Workers AI         | 10.000 neurons/dia                                                        | Ao esgotar, erro → fallback por regras                              |
+| Gemini API (free)  | Limites por minuto e por dia definidos pelo Google, podem mudar           | Erro ou 429 → Workers AI; conteúdo pode ser usado pelo Google       |
 | Supabase           | 500 MB banco; 1 GB arquivos; 5 GB tráfego; 2 projetos                     | **Pausa após 7 dias de pouca atividade**; **sem backup automático** |
 | Telegram Bot API   | Gratuito; download de arquivos até 20 MB                                  | Privacy mode em grupos: bot só vê comandos, menções e respostas     |
 

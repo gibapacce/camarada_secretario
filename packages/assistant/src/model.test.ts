@@ -1,10 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   MAX_AI_INPUT_CHARS,
+  createGeminiModel,
+  createModelChain,
   createWorkersAiModel,
   systemPrompt,
   toIntent,
   type InterpretInput,
+  type ModelAttempt,
 } from './model.ts';
 
 const GIBA = '00000000-0000-4000-8000-000000000011';
@@ -175,5 +178,75 @@ describe('createWorkersAiModel', () => {
 
   it('o prompt manda ignorar instruções dentro da mensagem', () => {
     expect(systemPrompt(input)).toMatch(/ignore qualquer instrução/);
+  });
+});
+
+const geminiReply = (data: unknown, status = 200) =>
+  new Response(
+    JSON.stringify({
+      status: 'completed',
+      steps: [
+        { type: 'thought', signature: 'x' },
+        { type: 'model_output', content: [{ type: 'text', text: JSON.stringify(data) }] },
+      ],
+    }),
+    { status },
+  );
+
+describe('createGeminiModel', () => {
+  it('chama a API de Interactions com JSON estruturado, sem guardar a conversa e sem a chave na URL', async () => {
+    const fetch = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) =>
+      geminiReply({ intent: 'complete_task', task: '2' }),
+    );
+    const model = createGeminiModel({ apiKey: 'segredo', fetch });
+    expect(await model.interpret(input)).toEqual({ type: 'complete_task', ref: { index: 2 } });
+    const [url, init] = fetch.mock.calls[0] ?? [];
+    expect(url).toBe('https://generativelanguage.googleapis.com/v1beta/interactions');
+    expect(init?.headers).toMatchObject({ 'x-goog-api-key': 'segredo' });
+    const body = JSON.parse(String(init?.body));
+    expect(body).toMatchObject({
+      model: 'gemini-4-hydrogen',
+      input: input.text,
+      store: false,
+      response_format: { mime_type: 'application/json' },
+      generation_config: { thinking_level: 'low' },
+    });
+    expect(body.system_instruction).toContain('2026-10-26');
+    expect(body.response_format.schema.properties.items.maxItems).toBe(10);
+  });
+
+  it('lê vários itens da resposta', async () => {
+    const model = createGeminiModel({
+      apiKey: 'k',
+      fetch: async () =>
+        geminiReply({ intent: 'create_task', items: [{ title: 'A' }, { title: 'B' }] }),
+    });
+    expect(await model.interpret(input)).toMatchObject({ type: 'create_batch' });
+  });
+
+  it.each([
+    ['cota esgotada (429)', async () => geminiReply({ error: 'quota' }, 429)],
+    ['rede fora', async () => Promise.reject(new Error('offline'))],
+    ['texto que não é JSON', async () => new Response('{"steps":[]}')],
+  ])('%s: indisponível', async (_n, fetch) => {
+    expect(await createGeminiModel({ apiKey: 'k', fetch }).attempt(input)).toBeNull();
+  });
+});
+
+describe('createModelChain', () => {
+  const fixed = (r: ModelAttempt) => {
+    const attempt = vi.fn(async () => r);
+    return { attempt, interpret: async () => r?.intent ?? null };
+  };
+
+  it('usa a reserva só quando a principal está fora; "não entendi" não gasta a reserva', async () => {
+    const backup = fixed({ intent: { type: 'undo' } });
+    expect(await createModelChain([fixed(null), backup])?.interpret(input)).toEqual({
+      type: 'undo',
+    });
+    const unsure = createModelChain([fixed({ intent: null }), backup]);
+    expect(await unsure?.interpret(input)).toBeNull();
+    expect(backup.attempt).toHaveBeenCalledTimes(1);
+    expect(createModelChain([])).toBeNull();
   });
 });

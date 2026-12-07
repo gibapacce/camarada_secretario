@@ -230,43 +230,141 @@ export function toIntent(out: AiOutput, input: InterpretInput): Intent | null {
   return parsed.success ? parsed.data : null;
 }
 
+/**
+ * Uma tentativa num provedor. `null` = indisponível (erro, cota, tempo esgotado, JSON quebrado):
+ * a cadeia tenta o próximo. `{ intent: null }` = respondeu, mas não entendeu: a cadeia para aí.
+ */
+export type ModelAttempt = { intent: Intent | null } | null;
+
+/** Adaptador que distingue "indisponível" de "não entendeu", para poder encadear provedores. */
+export interface FallibleModel extends ChatModel {
+  attempt(input: InterpretInput): Promise<ModelAttempt>;
+}
+
+function fallible(attempt: FallibleModel['attempt']): FallibleModel {
+  return { attempt, interpret: async (input) => (await attempt(input))?.intent ?? null };
+}
+
+/** Valida o JSON do modelo; formato inválido conta como indisponível. */
+function fromOutput(data: unknown, input: InterpretInput): ModelAttempt {
+  const out = aiOutputSchema.safeParse(data);
+  return out.success ? { intent: toIntent(out.data, input) } : null;
+}
+
+/** Usa o primeiro provedor que responder; os seguintes só entram se o anterior estiver fora. */
+export function createModelChain(models: FallibleModel[]): FallibleModel | null {
+  if (models.length === 0) return null;
+  return fallible(async (input) => {
+    for (const m of models) {
+      const r = await m.attempt(input);
+      if (r) return r;
+    }
+    return null;
+  });
+}
+
 export interface WorkersAiOptions {
   binding: AiBinding;
   model?: string;
   timeoutMs?: number;
 }
 
-export function createWorkersAiModel(o: WorkersAiOptions): ChatModel {
+export function createWorkersAiModel(o: WorkersAiOptions): FallibleModel {
   const model = o.model ?? DEFAULT_AI_MODEL;
-  return {
-    async interpret(input) {
-      const text = input.text.slice(0, MAX_AI_INPUT_CHARS);
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      try {
-        const raw = await Promise.race([
-          o.binding.run(model, {
-            messages: [
-              { role: 'system', content: systemPrompt(input) },
-              { role: 'user', content: text },
-            ],
-            response_format: { type: 'json_schema', json_schema: JSON_SCHEMA },
-            max_tokens: MAX_AI_OUTPUT_TOKENS,
-            temperature: 0,
-          }),
-          new Promise<never>((_, reject) => {
-            timer = setTimeout(() => reject(new Error('timeout')), o.timeoutMs ?? 8000);
-          }),
-        ]);
-        const response = (raw as { response?: unknown } | null)?.response;
-        const data = typeof response === 'string' ? JSON.parse(response) : response;
-        const out = aiOutputSchema.safeParse(data);
-        return out.success ? toIntent(out.data, input) : null;
-      } catch {
-        console.warn('ai_unavailable');
+  return fallible(async (input) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const raw = await Promise.race([
+        o.binding.run(model, {
+          messages: [
+            { role: 'system', content: systemPrompt(input) },
+            { role: 'user', content: input.text.slice(0, MAX_AI_INPUT_CHARS) },
+          ],
+          response_format: { type: 'json_schema', json_schema: JSON_SCHEMA },
+          max_tokens: MAX_AI_OUTPUT_TOKENS,
+          temperature: 0,
+        }),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error('timeout')), o.timeoutMs ?? 8000);
+        }),
+      ]);
+      const response = (raw as { response?: unknown } | null)?.response;
+      return fromOutput(typeof response === 'string' ? JSON.parse(response) : response, input);
+    } catch {
+      console.warn('ai_unavailable', 'workers_ai');
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  });
+}
+
+export const DEFAULT_GEMINI_MODEL = 'gemini-4-hydrogen';
+const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/interactions';
+const GEMINI_API_REVISION = '2026-05-20';
+/** O raciocínio do modelo também conta no limite de saída; sobra folga para o JSON de 10 itens. */
+const GEMINI_MAX_OUTPUT_TOKENS = 4096;
+
+export interface GeminiOptions {
+  apiKey: string;
+  model?: string;
+  timeoutMs?: number;
+  fetch?: typeof fetch;
+}
+
+interface GeminiInteraction {
+  steps?: { type?: string; content?: { type?: string; text?: string }[] }[];
+}
+
+/**
+ * Gemini pela API de Interactions. `store: false` evita guardar a conversa no Google. No plano
+ * gratuito o Google pode usar o conteúdo para melhorar os produtos (ver docs/architecture.md, D4).
+ */
+export function createGeminiModel(o: GeminiOptions): FallibleModel {
+  const model = o.model ?? DEFAULT_GEMINI_MODEL;
+  // Wrapper evita "Illegal invocation" ao chamar fetch desacoplado no runtime Workers.
+  const doFetch = o.fetch ?? ((url, init) => fetch(url, init));
+  return fallible(async (input) => {
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), o.timeoutMs ?? 8000);
+    try {
+      const res = await doFetch(GEMINI_URL, {
+        method: 'POST',
+        signal: abort.signal,
+        headers: {
+          'content-type': 'application/json',
+          'x-goog-api-key': o.apiKey,
+          'api-revision': GEMINI_API_REVISION,
+        },
+        body: JSON.stringify({
+          model,
+          system_instruction: systemPrompt(input),
+          input: input.text.slice(0, MAX_AI_INPUT_CHARS),
+          response_format: { type: 'text', mime_type: 'application/json', schema: JSON_SCHEMA },
+          generation_config: {
+            thinking_level: 'low',
+            max_output_tokens: GEMINI_MAX_OUTPUT_TOKENS,
+          },
+          store: false,
+        }),
+      });
+      if (!res.ok) {
+        console.warn('ai_unavailable', 'gemini', res.status);
         return null;
-      } finally {
-        clearTimeout(timer);
       }
-    },
-  };
+      const body = (await res.json()) as GeminiInteraction;
+      const text = (body.steps ?? [])
+        .filter((s) => s.type === 'model_output')
+        .flatMap((s) => s.content ?? [])
+        .filter((c) => c.type === 'text')
+        .map((c) => c.text ?? '')
+        .join('');
+      return fromOutput(JSON.parse(text), input);
+    } catch {
+      console.warn('ai_unavailable', 'gemini');
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  });
 }

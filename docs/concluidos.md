@@ -7,6 +7,16 @@ Registro do que já foi entregue, do mais novo para o mais antigo. O que ainda f
 branch (ou PR) e uma ou duas linhas do que mudou, mais links. O detalhe longo mora em
 [architecture.md](architecture.md), [persona.md](persona.md) e [telegram.md](telegram.md), não aqui.
 
+## 07/12/2026 — Gemini como IA principal do bot
+
+Com o segredo `GEMINI_API_KEY`, o bot usa o Gemini (`gemini-4-hydrogen`, plano gratuito) para
+entender o que as regras não entendem, inclusive vários itens numa mensagem. Se o Gemini cair,
+estourar a cota ou demorar, o Workers AI assume. A conversa não fica guardada no Google
+(`store: false`), mas no plano gratuito o Google pode usar e ler o conteúdo enviado (decisão D4
+revista). Branch `feat/gemini`.
+([modelo](../packages/assistant/src/model.ts), [Worker](../apps/worker/src/index.ts),
+[decisões](architecture.md))
+
 ## 07/12/2026 — Vários lembretes ou tarefas numa mesma mensagem
 
 "Me lembra de X às 9h, Y às 14h e Z de noite" (ou um item por linha) não vira mais um item só com o

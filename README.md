@@ -291,6 +291,9 @@ Bot do Telegram: [docs/telegram.md](docs/telegram.md).
 - Chave secreta do Supabase e token do bot só no Worker; nunca aparecem em logs.
 - Textos de usuário enviados ao Telegram sem formatação (sem `parse_mode`).
 - Painel com CSP restritiva, `X-Frame-Options: DENY` e `nosniff`.
+- IA: só as mensagens que as regras não entendem vão à IA, com os nomes da casa. Com
+  `GEMINI_API_KEY`, elas passam pelo plano gratuito do Gemini, em que o Google pode usar e ler o
+  conteúdo para melhorar os produtos (`store: false` evita que a conversa fique guardada).
 
 ## Custos e limites gratuitos
 
@@ -299,6 +302,7 @@ Bot do Telegram: [docs/telegram.md](docs/telegram.md).
 | Cloudflare Workers | 100 mil requisições/dia, 10 ms de CPU por execução    | ~290 execuções de Cron/dia + uso normal |
 | Cron Triggers      | 5 por conta                                           | 2                                       |
 | Workers AI         | 10.000 neurons/dia                                    | Baixo; sem cota, cai nas regras         |
+| Gemini API (free)  | Limites diários do Google                             | Baixo; fora do ar, usa o Workers AI     |
 | Supabase           | 500 MB banco, 1 GB arquivos, pausa após 7 dias parado | Bem abaixo; o Cron evita a pausa        |
 | Telegram Bot API   | Gratuito                                              | —                                       |
 

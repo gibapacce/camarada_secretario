@@ -9,9 +9,13 @@ export {
 export { intentSchema, type Intent } from './intents.ts';
 export {
   DEFAULT_AI_MODEL,
+  DEFAULT_GEMINI_MODEL,
+  createGeminiModel,
+  createModelChain,
   createWorkersAiModel,
   type AiBinding,
   type ChatModel,
+  type FallibleModel,
   type InterpretInput,
 } from './model.ts';
 export { parseRules } from './rules.ts';
