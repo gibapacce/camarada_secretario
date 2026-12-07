@@ -11,8 +11,9 @@ branch (ou PR) e uma ou duas linhas do que mudou, mais links. O detalhe longo mo
 
 Com o segredo `GEMINI_API_KEY`, o bot usa o Gemini (plano gratuito) para entender o que as regras
 não entendem, inclusive vários itens numa mensagem: primeiro o `gemini-4-hydrogen` (20 pedidos por
-dia) e, quando a cota acaba, o `gemini-3.5-flash-lite` (500 por dia). Se os dois falharem ou
-demorarem, o Workers AI assume. A conversa não fica guardada no Google
+dia) e, se ele recusar ou demorar, o `gemini-3.5-flash-lite` e o `gemini-3.1-flash-lite` (500 por
+dia cada), em até 30 s no total. Depois disso, o Workers AI assume (8 s). Enquanto espera, o
+Telegram mostra "digitando…". A conversa não fica guardada no Google
 (`store: false`), mas no plano gratuito o Google pode usar e ler o conteúdo enviado (decisão D4
 revista). Branch `feat/gemini`.
 ([modelo](../packages/assistant/src/model.ts), [Worker](../apps/worker/src/index.ts),

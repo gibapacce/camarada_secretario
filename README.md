@@ -302,7 +302,7 @@ Bot do Telegram: [docs/telegram.md](docs/telegram.md).
 | Cloudflare Workers | 100 mil requisições/dia, 10 ms de CPU por execução    | ~290 execuções de Cron/dia + uso normal |
 | Cron Triggers      | 5 por conta                                           | 2                                       |
 | Workers AI         | 10.000 neurons/dia                                    | Baixo; sem cota, cai nas regras         |
-| Gemini API (free)  | Hydrogen 20/dia; 3.5 Flash Lite 500/dia               | Baixo; esgotou, passa ao próximo modelo |
+| Gemini API (free)  | Hydrogen 20/dia; 3.5 e 3.1 Flash Lite 500/dia cada    | Baixo; esgotou, passa ao próximo modelo |
 | Supabase           | 500 MB banco, 1 GB arquivos, pausa após 7 dias parado | Bem abaixo; o Cron evita a pausa        |
 | Telegram Bot API   | Gratuito                                              | —                                       |
 

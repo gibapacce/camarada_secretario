@@ -249,4 +249,19 @@ describe('createModelChain', () => {
     expect(backup.attempt).toHaveBeenCalledTimes(1);
     expect(createModelChain([])).toBeNull();
   });
+
+  it('com tempo total, cada modelo recebe só o que sobrou e, esgotado, os seguintes são pulados', async () => {
+    const slow = {
+      attempt: vi.fn(async (_i: InterpretInput, o?: { timeoutMs?: number }) => {
+        await new Promise((r) => setTimeout(r, o?.timeoutMs ?? 0));
+        return null;
+      }),
+      interpret: async () => null,
+    };
+    const never = fixed({ intent: { type: 'undo' } });
+    const chain = createModelChain([slow, never], { budgetMs: 30 });
+    expect(await chain?.interpret(input)).toBeNull();
+    expect(slow.attempt.mock.calls[0]?.[1]?.timeoutMs).toBeLessThanOrEqual(30);
+    expect(never.attempt).not.toHaveBeenCalled();
+  });
 });

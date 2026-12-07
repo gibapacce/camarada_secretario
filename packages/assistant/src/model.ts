@@ -236,13 +236,23 @@ export function toIntent(out: AiOutput, input: InterpretInput): Intent | null {
  */
 export type ModelAttempt = { intent: Intent | null } | null;
 
+/** Limite de tempo da tentativa, vindo da cadeia (o que sobrou do tempo total). */
+export interface AttemptOptions {
+  timeoutMs?: number;
+}
+
 /** Adaptador que distingue "indisponível" de "não entendeu", para poder encadear provedores. */
 export interface FallibleModel extends ChatModel {
-  attempt(input: InterpretInput): Promise<ModelAttempt>;
+  attempt(input: InterpretInput, options?: AttemptOptions): Promise<ModelAttempt>;
 }
 
 function fallible(attempt: FallibleModel['attempt']): FallibleModel {
   return { attempt, interpret: async (input) => (await attempt(input))?.intent ?? null };
+}
+
+/** O menor entre o limite do adaptador e o que a cadeia ainda permite. */
+function limitOf(own: number, options?: AttemptOptions): number {
+  return Math.min(own, options?.timeoutMs ?? own);
 }
 
 /** Valida o JSON do modelo; formato inválido conta como indisponível. */
@@ -251,12 +261,27 @@ function fromOutput(data: unknown, input: InterpretInput): ModelAttempt {
   return out.success ? { intent: toIntent(out.data, input) } : null;
 }
 
+export interface ChainOptions {
+  /**
+   * Tempo total da cadeia: cada tentativa recebe só o que sobrou, e quando acaba as próximas são
+   * puladas. Sem ele, cada adaptador usa o próprio limite.
+   */
+  budgetMs?: number;
+}
+
 /** Usa o primeiro provedor que responder; os seguintes só entram se o anterior estiver fora. */
-export function createModelChain(models: FallibleModel[]): FallibleModel | null {
+export function createModelChain(
+  models: FallibleModel[],
+  chain: ChainOptions = {},
+): FallibleModel | null {
   if (models.length === 0) return null;
-  return fallible(async (input) => {
+  return fallible(async (input, options) => {
+    const budget = Math.min(chain.budgetMs ?? Infinity, options?.timeoutMs ?? Infinity);
+    const deadline = Date.now() + budget;
     for (const m of models) {
-      const r = await m.attempt(input);
+      const left = deadline - Date.now();
+      if (left <= 0) break;
+      const r = await m.attempt(input, Number.isFinite(left) ? { timeoutMs: left } : undefined);
       if (r) return r;
     }
     return null;
@@ -271,7 +296,7 @@ export interface WorkersAiOptions {
 
 export function createWorkersAiModel(o: WorkersAiOptions): FallibleModel {
   const model = o.model ?? DEFAULT_AI_MODEL;
-  return fallible(async (input) => {
+  return fallible(async (input, options) => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const raw = await Promise.race([
@@ -285,7 +310,10 @@ export function createWorkersAiModel(o: WorkersAiOptions): FallibleModel {
           temperature: 0,
         }),
         new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new Error('timeout')), o.timeoutMs ?? 8000);
+          timer = setTimeout(
+            () => reject(new Error('timeout')),
+            limitOf(o.timeoutMs ?? 8000, options),
+          );
         }),
       ]);
       const response = (raw as { response?: unknown } | null)?.response;
@@ -302,9 +330,17 @@ export function createWorkersAiModel(o: WorkersAiOptions): FallibleModel {
 export const DEFAULT_GEMINI_MODEL = 'gemini-4-hydrogen';
 /**
  * Ordem de uso no plano gratuito: o Hydrogen entende melhor, mas tem só 20 pedidos/dia (5/min);
- * ao estourar (429), o 3.5 Flash Lite assume (500/dia, 15/min).
+ * ao estourar (429) ou com o serviço sobrecarregado (503), os Flash Lite assumem (500/dia cada).
  */
-export const GEMINI_MODELS = [DEFAULT_GEMINI_MODEL, 'gemini-3.5-flash-lite'] as const;
+export const GEMINI_MODELS = [
+  DEFAULT_GEMINI_MODEL,
+  'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite',
+] as const;
+/** Tempo total para os modelos do Gemini; o Workers AI (8 s) vem depois. Pior caso ~38 s. */
+export const GEMINI_BUDGET_MS = 30_000;
+/** Sob demanda alta, o Flash Lite levou ~19 s para responder certo (teste de 07/12/2026). */
+const GEMINI_TIMEOUT_MS = 20_000;
 const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/interactions';
 const GEMINI_API_REVISION = '2026-05-20';
 /** O raciocínio do modelo também conta no limite de saída; sobra folga para o JSON de 10 itens. */
@@ -329,9 +365,12 @@ export function createGeminiModel(o: GeminiOptions): FallibleModel {
   const model = o.model ?? DEFAULT_GEMINI_MODEL;
   // Wrapper evita "Illegal invocation" ao chamar fetch desacoplado no runtime Workers.
   const doFetch = o.fetch ?? ((url, init) => fetch(url, init));
-  return fallible(async (input) => {
+  return fallible(async (input, options) => {
     const abort = new AbortController();
-    const timer = setTimeout(() => abort.abort(), o.timeoutMs ?? 8000);
+    const timer = setTimeout(
+      () => abort.abort(),
+      limitOf(o.timeoutMs ?? GEMINI_TIMEOUT_MS, options),
+    );
     try {
       const res = await doFetch(GEMINI_URL, {
         method: 'POST',

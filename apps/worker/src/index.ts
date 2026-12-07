@@ -1,4 +1,5 @@
 import {
+  GEMINI_BUDGET_MS,
   GEMINI_MODELS,
   createAssistant,
   createGeminiModel,
@@ -53,6 +54,14 @@ export function buildDeps(env: Env): ApiDeps | null {
   const maxPhotoBytes = Number(env.PHOTO_MAX_BYTES);
   const tasks = createTaskService(db);
   const members = createMemberService(db);
+  // Os modelos do Gemini dividem um tempo total; o Workers AI fica de reserva depois dele.
+  const apiKey = env.GEMINI_API_KEY;
+  const gemini = apiKey
+    ? createModelChain(
+        GEMINI_MODELS.map((model) => createGeminiModel({ apiKey, model })),
+        { budgetMs: GEMINI_BUDGET_MS },
+      )
+    : null;
   return {
     tasks,
     members,
@@ -67,11 +76,7 @@ export function buildDeps(env: Env): ApiDeps | null {
       members,
       state: createAssistantStateStore(db),
       model: createModelChain([
-        ...(env.GEMINI_API_KEY
-          ? GEMINI_MODELS.map((model) =>
-              createGeminiModel({ apiKey: env.GEMINI_API_KEY as string, model }),
-            )
-          : []),
+        ...(gemini ? [gemini] : []),
         ...(env.AI ? [createWorkersAiModel({ binding: env.AI })] : []),
       ]),
     }),
