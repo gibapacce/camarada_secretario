@@ -24,37 +24,37 @@ export interface ReminderInput {
   preparation?: string | null;
 }
 
-// Tempero depois do cartão, só para tarefas da casa nos modos leve e camarada.
+// Tempero depois do cartão, só para tarefas da casa nos modos leve e camarada (sem emoji extra).
 const FLAVOR: Record<'light' | 'full', Record<'before' | 'due' | 'overdue', string[]>> = {
   light: {
-    before: ['⏰ Aviso do Comitê.', '🚩 Comunicado do Comitê Central.'],
-    due: ['⏰ Chegou a hora.', '🚩 Comunicado do Comitê Central.'],
+    before: ['Aviso do Comitê.', 'Comunicado do Comitê Central.'],
+    due: ['Chegou a hora.', 'Comunicado do Comitê Central.'],
     overdue: [
-      '⚠️ Desvio de rota. Conclua ou defina uma nova data.',
-      '⚠️ Comunicado do Comitê. Conclua ou defina uma nova data.',
+      'Desvio de rota. Conclua ou defina uma nova data.',
+      'Comunicado do Comitê. Conclua ou defina uma nova data.',
     ],
   },
   full: {
     before: [
-      '🚩 Procrastinar é coisa da burguesia.',
-      '🐱 O Plano Quinquenal conta com as suas patas.',
-      '📢 Até a revolução precisa de cronograma. Miau!',
-      '🚩 Atenção, camarada! Prepare as patas.',
-      '🐱🚩 O coletivo agradece a organização.',
+      'Procrastinar é coisa da burguesia.',
+      'O Plano Quinquenal conta com as suas patas.',
+      'Até a revolução precisa de cronograma. Miau!',
+      'Atenção, camarada! Prepare as patas.',
+      'O coletivo agradece a organização.',
     ],
     due: [
-      '🐱🚩 Chegou a hora, camarada. Às patas!',
-      '🚩 A luta é agora.',
-      '📢 A burguesia da pia não vai se derrotar sozinha.',
-      '⏰ Miau! O Plano Quinquenal confia em você.',
-      '🚩 Hora da missão. Avante, camarada! 🐱',
+      'Chegou a hora, camarada. Às patas!',
+      'A luta é agora.',
+      'A burguesia da pia não vai se derrotar sozinha.',
+      'Miau! O Plano Quinquenal confia em você.',
+      'Hora da missão. Avante, camarada!',
     ],
     overdue: [
-      '⚠️ Não é acusação, é análise materialista. Conclua ou me dê uma nova data.',
-      '⚠️ Desvio de rota. Sem drama: conclua ou escolha uma nova data. 🐱',
-      '😿 O Comitê sugere uma autocrítica leve: conclua ou marque uma nova data.',
-      '⚠️ Uma nova data também é vitória. Conclua ou me diga qual.',
-      '🐱 Miau... Conclua ou me diga uma nova data, camarada.',
+      'Não é acusação, é análise materialista. Conclua ou me dê uma nova data.',
+      'Desvio de rota. Sem drama: conclua ou escolha uma nova data.',
+      'O Comitê sugere uma autocrítica leve: conclua ou marque uma nova data.',
+      'Uma nova data também é vitória. Conclua ou me diga qual.',
+      'Miau... Conclua ou me diga uma nova data, camarada.',
     ],
   },
 };
@@ -117,7 +117,8 @@ const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /**
  * Lembrete em cartão com cabeçalho que diz o que é: "⏰ LEMBRETE · TAREFA" ou
  * "⏰ LEMBRETE · COMPROMISSO" (atraso: "⚠️ ATRASADA" / "⚠️ ATRASADO"). Fato primeiro (título e
- * prazo exatos); o tempero da persona vem depois do cartão e só em tarefas da casa.
+ * prazo exatos); o tempero da persona vem depois do cartão, separado por linha em branco, e só em
+ * tarefas da casa.
  */
 export function reminderMessage(input: ReminderInput): string {
   const personal = input.module === 'personal';
@@ -131,21 +132,23 @@ export function reminderMessage(input: ReminderInput): string {
   const when = dueLabel(input.dueAt, input.sentAt, input.timezone);
   const lines = [`"${input.title}"`];
   if (overdue) {
-    lines.push(`⚠️ ${lateLabel(input.dueAt, input.sentAt, input.timezone, personal)}`);
-    lines.push(`📅 ${personal ? 'Era' : 'Prazo'}: ${when}`);
+    const late = lateLabel(input.dueAt, input.sentAt, input.timezone, personal);
+    lines.push(`${late} (${personal ? 'era' : 'prazo'}: ${when})`);
   } else {
-    lines.push(`📅 ${personal ? capitalize(when) : `Vence ${when}`}`);
+    const baseWhen = personal ? capitalize(when) : `Vence ${when}`;
     const minutes = input.type === 'before_24h' ? 1440 : input.offsetMinutes;
-    if (input.type !== 'due' && minutes) lines.push(`⏳ Faltam ${offsetLabel(minutes)}`);
+    lines.push(
+      input.type !== 'due' && minutes ? `${baseWhen} · faltam ${offsetLabel(minutes)}` : baseWhen,
+    );
   }
-  if (!personal && input.shared) lines.push(level === 'off' ? '👥 Compartilhada' : '👥 Coletiva');
-  if (personal && input.location) lines.push(`📍 Local: ${input.location}`);
-  if (personal && input.preparation) lines.push(`🎒 Levar/preparar: ${input.preparation}`);
+  if (!personal && input.shared) lines.push(level === 'off' ? 'Compartilhada' : 'Coletiva');
+  if (personal && input.location) lines.push(`Local: ${input.location}`);
+  if (personal && input.preparation) lines.push(`Levar/preparar: ${input.preparation}`);
 
   const card = renderCard(header, lines);
-  if (level === 'off') return overdue ? `${card}\n${OVERDUE_HINT}` : card;
+  if (level === 'off') return overdue ? `${card}\n\n${OVERDUE_HINT}` : card;
   const kindKey = input.type === 'before_24h' ? 'before' : input.type;
-  return `${card}\n${pick(FLAVOR[level][kindKey], input.key)}`;
+  return `${card}\n\n${pick(FLAVOR[level][kindKey], input.key)}`;
 }
 
 /** O que a pessoa tocou em um botão do lembrete (já resolvido pelo banco). */

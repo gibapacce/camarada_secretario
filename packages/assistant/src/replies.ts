@@ -23,17 +23,18 @@ export function who(ctx: ReplyContext, memberId: string | null): string {
   return ctx.names.get(memberId) ?? 'Ex-membro';
 }
 
-export function taskLine(ctx: ReplyContext, t: Task, index?: number): string {
-  const parts = [
-    `${index === undefined ? '•' : `${index})`} ${t.title}`,
-    t.module === 'personal' ? '📅 Agenda' : who(ctx, t.assigned_to_member_id),
-  ];
+export function taskLine(ctx: ReplyContext, t: Task, index?: number, hideModule = false): string {
+  const parts = [`${index === undefined ? '•' : `${index})`} ${t.title}`];
+  if (!hideModule) {
+    parts.push(t.module === 'personal' ? 'Agenda' : who(ctx, t.assigned_to_member_id));
+  }
   if (t.due_at) parts.push(formatDateTime(t.due_at, ctx.tz));
   let line = parts.join(' — ');
-  if (t.status === 'completed') line += ' ✅';
-  else if (t.status === 'cancelled') line += ' (cancelada)';
-  else if (t.is_overdue) line += ' ⚠️ atrasada';
-  if (t.photo_count > 0) line += ` 📸${t.photo_count}`;
+  if (t.status === 'completed') line += t.module === 'personal' ? ' (concluído)' : ' (concluída)';
+  else if (t.status === 'cancelled')
+    line += t.module === 'personal' ? ' (cancelado)' : ' (cancelada)';
+  else if (t.is_overdue) line += t.module === 'personal' ? ' (atrasado)' : ' (atrasada)';
+  if (t.photo_count > 0) line += ` · ${t.photo_count} ${t.photo_count === 1 ? 'foto' : 'fotos'}`;
   return line;
 }
 
@@ -48,12 +49,13 @@ const STATUS_WORD: Record<string, [task: string, appointment: string]> = {
 export function detailsCard(ctx: ReplyContext, t: Task, extra: string[] = []): string {
   const personal = t.module === 'personal';
   const status = STATUS_WORD[t.status]?.[personal ? 1 : 0] ?? t.status;
+  const late = t.is_overdue ? (personal ? ' (atrasado)' : ' (atrasada)') : '';
   return renderCard(cardHeader(personal ? 'appointment' : 'task', 'detalhes'), [
     `"${t.title}"`,
     ...factLines(t, formatOf(ctx)),
-    `📌 Situação: ${status}${t.is_overdue ? ' ⚠️ atrasado' : ''}`,
-    ...(t.description ? [`📝 ${personal ? 'Observações' : 'Descrição'}: ${t.description}`] : []),
-    ...(t.photo_count > 0 ? [`📸 ${t.photo_count} foto(s)`] : []),
+    `Situação: ${status}${late}`,
+    ...(t.description ? [`${personal ? 'Observações' : 'Descrição'}: ${t.description}`] : []),
+    ...(t.photo_count > 0 ? [`${t.photo_count} ${t.photo_count === 1 ? 'foto' : 'fotos'}`] : []),
     ...extra,
   ]);
 }
@@ -66,7 +68,7 @@ export function nextCard(ctx: ReplyContext, t: Task): string {
     [
       `"${t.title}"`,
       ...factLines(t, formatOf(ctx)),
-      ...(t.is_overdue ? [`⚠️ ${personal ? 'Atrasado' : 'Atrasada'}`] : []),
+      ...(t.is_overdue ? [personal ? 'Atrasado' : 'Atrasada'] : []),
     ],
   );
 }
@@ -86,15 +88,21 @@ export function listReply(
   more: boolean,
   emptyText = panelText(ctx.intensity).emptyList,
 ): string {
-  if (tasks.length === 0) return `${header}\n${emptyText}`;
-  const lines = tasks.map((t, i) => taskLine(ctx, t, i + 1));
+  if (tasks.length === 0) return `${header}\n\n${emptyText}`;
+  const hideModule = tasks.every((t) => t.module === 'personal');
+  const lines = tasks.map((t, i) => taskLine(ctx, t, i + 1, hideModule));
   const tail =
     ctx.intensity === 'off'
       ? 'Use o número: "feito 1", "ver 1" ou "cancelar 1".'
       : 'Use o número, camarada: "feito 1", "ver 1" ou "cancelar 1".';
-  return [header, ...lines, ...(more ? ['…e mais. Use o painel para ver tudo.'] : []), tail].join(
-    '\n',
-  );
+  return [
+    header,
+    '',
+    ...lines,
+    ...(more ? ['…e mais. Use o painel para ver tudo.'] : []),
+    '',
+    tail,
+  ].join('\n');
 }
 
 const HELP_TOPICS: Record<string, string> = {
@@ -280,14 +288,14 @@ export function draftCard(ctx: ReplyContext, d: DraftView): string {
     `"${d.title}"`,
     ...facts,
     // A Agenda já mostra os avisos nas linhas de fatos.
-    ...(!d.personal && alerts ? [`🔔 Avisos: ${alerts}`] : []),
-    ...(d.dueAt && !alerts ? ['🔕 Sem aviso antes'] : []),
-    ...(d.priority === 'high' ? ['❗ Prioridade: alta'] : []),
+    ...(!d.personal && alerts ? [`Avisos: ${alerts}`] : []),
+    ...(d.dueAt && !alerts ? ['Sem aviso antes'] : []),
+    ...(d.priority === 'high' ? ['Prioridade: alta'] : []),
   ];
   return [
     renderCard(cardHeader(d.personal ? 'appointment' : 'task', 'revisar'), lines),
     '',
-    'Confirma? Para ajustar, escreva (ex.: "às 16h" ou "sem aviso").',
+    'Para ajustar: "às 16h" ou "sem aviso".',
   ].join('\n');
 }
 
@@ -312,39 +320,50 @@ export function batchQuestion(
   return `${header}\nQue horas? (ex.: 15h ou 9h30)`;
 }
 
-/** Uma linha de fatos por item do lote: onde fica, com quem, quando e avisos. */
-function batchFacts(ctx: ReplyContext, d: DraftView): string {
-  const parts = [
-    d.personal ? '📅 Agenda' : `👤 ${who(ctx, d.assignee)}`,
-    d.dueAt ? formatDateTime(d.dueAt, ctx.tz) : 'sem prazo',
-  ];
+function batchScope(items: DraftView[]): 'personal' | 'home' | undefined {
+  if (items.length === 0) return undefined;
+  if (items.every((i) => i.personal)) return 'personal';
+  if (items.every((i) => !i.personal)) return 'home';
+  return undefined;
+}
+
+/** Uma linha limpa de fatos por item do lote, sem emojis repetidos. */
+function batchFacts(ctx: ReplyContext, d: DraftView, scope?: 'personal' | 'home'): string {
+  const parts: string[] = [];
+  if (scope !== 'personal') {
+    parts.push(d.personal ? 'Agenda' : who(ctx, d.assignee));
+  }
+  parts.push(d.dueAt ? formatDateTime(d.dueAt, ctx.tz) : 'sem prazo');
   if (d.dueAt) {
     parts.push(
       d.remindBefore.length
-        ? `🔔 ${d.remindBefore.map((m) => `${offsetLabel(m)} antes`).join(', ')}`
-        : '🔕 sem aviso',
+        ? `aviso ${d.remindBefore.map((m) => `${offsetLabel(m)} antes`).join(', ')}`
+        : 'sem aviso',
     );
   }
-  if (d.priority === 'high') parts.push('❗ alta');
+  if (d.priority === 'high') parts.push('alta');
   return parts.join(' · ');
 }
 
-function batchLines(ctx: ReplyContext, items: DraftView[]): string[] {
-  return items.flatMap((d, i) => [`${i + 1}) "${d.title}"`, `   ${batchFacts(ctx, d)}`]);
+function batchLines(ctx: ReplyContext, items: DraftView[], scope?: 'personal' | 'home'): string[] {
+  return items.flatMap((d, i) => [
+    ...(i > 0 ? [''] : []),
+    `${i + 1}) "${d.title}"`,
+    `   ${batchFacts(ctx, d, scope)}`,
+  ]);
 }
 
 /** Cartão único e numerado para revisar todos os itens de uma mensagem antes de gravar. */
 export function batchCard(ctx: ReplyContext, items: DraftView[], truncated = false): string {
   const n = items.length;
+  const scope = batchScope(items);
   return [
-    renderCard(batchHeader(n, 'revisar'), batchLines(ctx, items)),
+    renderCard(batchHeader(n, 'revisar', scope), batchLines(ctx, items, scope)),
     ...(truncated
-      ? [`Só consigo ${MAX_BATCH} itens por mensagem; os demais ficaram de fora.`]
+      ? ['', `Só consigo ${MAX_BATCH} itens por mensagem; os demais ficaram de fora.`]
       : []),
     '',
-    n > 1
-      ? `Confirma os ${n} itens? Para ajustar, diga o número (ex.: "2 às 16h" ou "tirar 2").`
-      : 'Confirma? Para ajustar, diga o número (ex.: "1 às 16h" ou "tirar 1").',
+    n > 1 ? 'Para ajustar: "2 às 16h" ou "tirar 2".' : 'Para ajustar: "1 às 16h" ou "tirar 1".',
   ].join('\n');
 }
 
@@ -359,7 +378,11 @@ export function batchCreatedCard(ctx: ReplyContext, tasks: Task[]): string {
     priority: t.priority,
   }));
   const n = tasks.length;
-  return renderCard(batchHeader(n, n === 1 ? 'criado' : 'criados'), batchLines(ctx, items));
+  const scope = batchScope(items);
+  return renderCard(
+    batchHeader(n, n === 1 ? 'criado' : 'criados', scope),
+    batchLines(ctx, items, scope),
+  );
 }
 
 /** Vários itens numa mensagem, mas a IA não respondeu: nada é criado com o texto inteiro. */

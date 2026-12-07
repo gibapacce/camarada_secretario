@@ -613,13 +613,13 @@ describe('botões da conversa', () => {
 
     await post(tap(noDateData, 101));
     expect(keyboards[0]).toEqual({ chatId: ANA_TG, messageId: 101 });
-    expect(sent[1]?.text).toContain('│ 📋 TAREFA · revisar');
+    expect(sent[1]?.text).toContain('📋 TAREFA · revisar');
     const createData = dataOf(sent[1]?.keyboard, '✅ Criar');
     expect(createData).toMatch(/^a:y:[0-9a-f]{8}$/);
 
     await post(tap(createData, 102));
     expect(keyboards[1]).toEqual({ chatId: ANA_TG, messageId: 102 });
-    expect(sent[2]?.text).toContain('│ 📋 TAREFA · criada');
+    expect(sent[2]?.text).toContain('📋 TAREFA · criada');
     expect((await tasks.listTasks({ householdId: f.householdId })).tasks).toHaveLength(1);
 
     const undoData = dataOf(sent[2]?.keyboard, '↩️ Desfazer');

@@ -1173,7 +1173,7 @@ export function createAssistant(deps: AssistantDeps) {
     turn.event = 'create';
     turn.tutorialTask = r.task.is_tutorial;
     if (!due && !personal) turn.tip = 'due_date';
-    const notes = !due && remindBefore?.length ? ['⚠️ Sem data, não dá para avisar antes.'] : [];
+    const notes = !due && remindBefore?.length ? ['', 'Sem data, não dá para avisar antes.'] : [];
     return {
       ok: true,
       reply: [resultMessage('created', r, turn.rc.intensity, formatOf(turn.rc)), ...notes].join(
@@ -1307,13 +1307,14 @@ export function createAssistant(deps: AssistantDeps) {
       .join(', ');
     const head =
       turn.rc.intensity === 'off'
-        ? '📊 Resumo da semana:'
-        : '📊 Balanço do Plano Quinquenal (que dura 7 dias):';
+        ? '📊 Resumo da semana'
+        : '📊 Balanço do Plano Quinquenal (7 dias)';
     turn.event = 'summary';
     return [
       head,
-      `✅ Concluídas: ${counts.completed_week} | ⏳ Pendentes: ${counts.open} | ⚠️ Atrasadas: ${counts.overdue}`,
-      `Conclusões por pessoa: ${byMember}.`,
+      '',
+      `Concluídas: ${counts.completed_week} · Pendentes: ${counts.open} · Atrasadas: ${counts.overdue}`,
+      `Por pessoa: ${byMember}.`,
     ].join('\n');
   }
 

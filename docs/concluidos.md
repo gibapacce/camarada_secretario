@@ -7,6 +7,19 @@ Registro do que já foi entregue, do mais novo para o mais antigo. O que ainda f
 branch (ou PR) e uma ou duas linhas do que mudou, mais links. O detalhe longo mora em
 [architecture.md](architecture.md), [persona.md](persona.md) e [telegram.md](telegram.md), não aqui.
 
+## 07/12/2026 — Cartões e mensagens do bot mais limpos e arejados
+
+Remove as bordas de desenho (`┌│└`) dos cartões, limita a no máximo um emoji por bloco (no
+cabeçalho do cartão), limpa emojis repetidos das linhas de fatos, listas, resumo e lembretes, e
+adiciona linhas em branco entre blocos e entre itens nos cartões de lote (com `Agenda` ou `Casa`
+uma única vez no cabeçalho quando todos os itens são do mesmo módulo). Vale nos três níveis da
+persona e no modo neutro. Branch `feat/cards-mensagens-arejadas`.
+([cartão](../packages/persona/src/card.ts),
+[resultados](../packages/persona/src/results.ts),
+[lembretes](../packages/persona/src/reminders.ts),
+[respostas](../packages/assistant/src/replies.ts),
+[persona](persona.md))
+
 ## 07/12/2026 — Respostas menos poluídas e botões de confirmação e desfazer
 
 Enxuga os textos de revisão, perguntas de rascunho/lote e avisos de erro (tira rodapés repetidos e

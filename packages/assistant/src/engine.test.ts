@@ -105,23 +105,19 @@ describe('assistente sem IA', () => {
     expect(ask.reply).toContain('Quando é "Trocar o filtro"?');
     expect(ask.actions?.flat().map((a) => a.label)).toEqual(['Sem prazo', '❌ Cancelar']);
     const card = await say('sem prazo');
-    expect(card.reply).toContain('│ 📋 TAREFA · revisar');
+    expect(card.reply).toContain('📋 TAREFA · revisar');
     expect(card.reply).toContain('Prazo: sem prazo');
     expect(await openTitles()).toEqual([]);
     expect((await say('sim')).reply).toContain('Prazo: sem prazo');
     expect(await openTitles()).toEqual(['Trocar o filtro']);
   });
 
-  it('a resposta é um cartão com cabeçalho dizendo que é tarefa, e o tema vem depois dele', async () => {
+  it('a resposta é um cartão limpo com cabeçalho dizendo que é tarefa, e o tema vem depois dele', async () => {
     const r = (await create('Nova tarefa: lavar a louça amanhã às 20h pra Pedro')).reply;
-    const [card, flavor] = r.split(/(?<=└─+)\n/);
-    expect(card?.split('\n').slice(0, 3)).toEqual([
-      `┌${'─'.repeat(22)}`,
-      '│ 📋 TAREFA · criada',
-      `├${'─'.repeat(22)}`,
-    ]);
-    expect(card?.split('\n')[3]).toBe('│ "Lavar a louça"');
-    expect(card?.split('\n').at(-1)).toBe(`└${'─'.repeat(22)}`);
+    const [head, body, flavor] = r.split('\n\n');
+    expect(head).toBe('📋 TAREFA · criada');
+    expect(body?.split('\n')[0]).toBe('"Lavar a louça"');
+    expect(body).not.toMatch(/[┌├│└]/);
     expect(flavor).toMatch(/Missão registrada/);
   });
 
@@ -130,12 +126,12 @@ describe('assistente sem IA', () => {
     await create('me lembra de ir ao dentista amanhã às 15h');
     await say('pendentes');
     const home = (await say('detalhes 1')).reply;
-    expect(home).toContain('│ 📋 TAREFA · detalhes');
-    expect(home).toContain('│ 📌 Situação: pendente');
-    expect(home).toContain('│ 👤 Responsável:');
+    expect(home).toContain('📋 TAREFA · detalhes');
+    expect(home).toContain('Situação: pendente');
+    expect(home).toContain('Responsável:');
     await say('/agenda');
     const appointment = (await say('detalhes 1')).reply;
-    expect(appointment).toContain('│ 📅 COMPROMISSO · detalhes');
+    expect(appointment).toContain('📅 COMPROMISSO · detalhes');
     expect(appointment).not.toContain('Responsável');
   });
 
@@ -199,7 +195,7 @@ describe('assistente sem IA', () => {
     const r = await say('adiar louça para sexta às 18h');
     expect(r.changed).toBe(true);
     expect(r.reply).toMatch(
-      /^┌─+\n│ 📋 TAREFA · atualizada\n├─+\n│ "Lavar a louça"\n│ ⏰ Novo prazo: sex\., .+ 18:00\.\n└─+$/,
+      /^📋 TAREFA · atualizada\n\n"Lavar a louça"\nNovo prazo: sex\., .+ 18:00\.$/,
     );
     expect((await say('adiar louça para sexta às 18h')).reply).toBe(
       'Nada mudou em "Lavar a louça": os dados já estavam assim.',
@@ -262,9 +258,8 @@ describe('assistente sem IA', () => {
   it('desfazer cancela a criação e diz o que foi desfeito', async () => {
     await addTask('errei o nome');
     const r = await say('desfazer');
-    expect(r.reply).toContain('│ 📋 TAREFA · ação desfeita');
-    expect(r.reply).toContain(
-      '│ Autocrítica aceita. Criação desfeita: "Errei o nome" foi cancelada.',
+    expect(r.reply).toBe(
+      '📋 TAREFA · ação desfeita\n\nAutocrítica aceita. Criação desfeita: "Errei o nome" foi cancelada.',
     );
     expect(await openTitles()).toEqual([]);
   });
@@ -273,8 +268,8 @@ describe('assistente sem IA', () => {
     expect((await say('modo sério')).reply).toMatch(/^Entendido: modo sério/);
     await refreshAna();
     const r = (await addTask('varrer')).reply;
-    expect(r).toContain('│ 📋 TAREFA · criada');
-    expect(r).toContain('│ "Varrer"');
+    expect(r).toContain('📋 TAREFA · criada');
+    expect(r).toContain('"Varrer"');
     expect(r).not.toMatch(/Missão|Miau|camarada/i);
   });
 
@@ -284,7 +279,7 @@ describe('assistente sem IA', () => {
     await say('pendentes');
     await say('feito 1');
     const r = await say('resumo');
-    expect(r.reply).toContain('Concluídas: 1 | ⏳ Pendentes: 1 | ⚠️ Atrasadas: 0');
+    expect(r.reply).toContain('Concluídas: 1 · Pendentes: 1 · Atrasadas: 0');
     expect(r.reply).toContain('Ana 1');
   });
 
@@ -309,7 +304,7 @@ describe('assistente sem IA', () => {
     expect(r.reply).not.toContain('Nada foi');
     expect(r.changed).toBe(false);
     // O rascunho continua aberto: confirmar de novo grava uma vez só.
-    expect((await say('sim')).reply).toContain('│ 📋 TAREFA · criada');
+    expect((await say('sim')).reply).toContain('📋 TAREFA · criada');
     expect(await openTitles()).toEqual(['Varrer']);
   });
 
@@ -492,10 +487,10 @@ describe('Agenda pessoal pelo bot', () => {
   it('"me lembra de..." cria compromisso privado com aviso antes, citando a Agenda', async () => {
     const r = await create('Me lembra de ir ao dentista quinta às 15h e me avisa 1 hora antes');
     expect(r).toMatchObject({ intent: 'create_task', changed: true });
-    expect(r.reply).toContain('│ 📅 COMPROMISSO · criado');
-    expect(r.reply).toContain('│ "Ir ao dentista"');
+    expect(r.reply).toContain('📅 COMPROMISSO · criado');
+    expect(r.reply).toContain('"Ir ao dentista"');
     expect(r.reply).toContain('só você vê');
-    expect(r.reply).toContain('🔔 Avisos: 1 h antes');
+    expect(r.reply).toContain('Avisos: 1 h antes');
     expect(r.reply).not.toContain('Responsável');
 
     const [t] = await personalOf(f.ownerId);
@@ -525,9 +520,7 @@ describe('Agenda pessoal pelo bot', () => {
     await addTask('varrer a sala');
 
     const agenda = await say('/agenda');
-    expect(agenda.reply).toMatch(
-      /└─+\n\n📅 Sua agenda \(só você vê\):\n1\) Ir ao dentista — 📅 Agenda — /,
-    );
+    expect(agenda.reply).toMatch(/📅 Sua agenda \(só você vê\):\n\n1\) Ir ao dentista — /);
     expect(agenda.reply).not.toContain('louça');
 
     const home = (await say('pendentes')).reply;
@@ -537,7 +530,7 @@ describe('Agenda pessoal pelo bot', () => {
     expect((await say('/hoje')).reply).not.toContain('dentista');
 
     const other = await sayAsPedro('/agenda');
-    expect(other.reply).toBe('📅 Sua agenda (só você vê):\nNenhum compromisso aqui.');
+    expect(other.reply).toBe('📅 Sua agenda (só você vê):\n\nNenhum compromisso aqui.');
   });
 
   it('"tarefas" e "agenda" abrem com a próxima pendência em cartão, separando casa e Agenda', async () => {
@@ -547,24 +540,18 @@ describe('Agenda pessoal pelo bot', () => {
     await create('me lembra de ligar para a escola depois de amanhã às 10h');
 
     const home = (await say('tarefas')).reply;
-    const [homeCard] = home.split(/(?<=└─+)\n/);
-    expect(homeCard?.split('\n').slice(1, 4)).toEqual([
-      '│ 📋 TAREFA · próxima',
-      `├${'─'.repeat(22)}`,
-      '│ "Lavar a louça"',
-    ]);
-    expect(homeCard).not.toContain('dentista');
+    const [homeHead, homeBody] = home.split('\n\n');
+    expect(homeHead).toBe('📋 TAREFA · próxima');
+    expect(homeBody?.split('\n')[0]).toBe('"Lavar a louça"');
+    expect(homeBody).not.toContain('dentista');
     expect(home).toContain('1) Lavar a louça');
     expect(home).toContain('2) Varrer a sala');
 
     const agenda = (await say('agenda')).reply;
-    const [agendaCard] = agenda.split(/(?<=└─+)\n/);
-    expect(agendaCard?.split('\n').slice(1, 4)).toEqual([
-      '│ 📅 COMPROMISSO · próximo',
-      `├${'─'.repeat(22)}`,
-      '│ "Ir ao dentista"',
-    ]);
-    expect(agendaCard).toContain('│ ⏰ Quando:');
+    const [agendaHead, agendaBody] = agenda.split('\n\n');
+    expect(agendaHead).toBe('📅 COMPROMISSO · próximo');
+    expect(agendaBody?.split('\n')[0]).toBe('"Ir ao dentista"');
+    expect(agendaBody).toContain('Quando:');
     expect(agenda).not.toContain('louça');
     expect(agenda).toContain('2) Ligar para a escola');
 
@@ -593,7 +580,7 @@ describe('Agenda pessoal pelo bot', () => {
     });
     await create('me lembra de reunião hoje às 23h');
     const r = await say('/hoje');
-    expect(r.reply).toMatch(/^📌 Hoje e atrasadas \(casa\):\n1\) Vence hoje/);
+    expect(r.reply).toMatch(/^📌 Hoje e atrasadas \(casa\):\n\n1\) Vence hoje/);
     expect(r.reply).not.toMatch(/depois|Sem prazo|reunião/i);
   });
 
@@ -721,23 +708,23 @@ describe('rascunho antes de criar', () => {
 
     const cardReply = await say('15');
     const card = cardReply.reply;
-    expect(card).toContain('│ 📅 COMPROMISSO · revisar');
-    expect(card).toContain('│ "Consulta"');
-    expect(card).toMatch(/│ ⏰ Quando: .+ 15:00/);
-    expect(card).toContain('│ 🔔 Avisos: 1 h antes');
-    expect(card).toContain('Confirma?');
+    expect(card).toContain('📅 COMPROMISSO · revisar');
+    expect(card).toContain('"Consulta"');
+    expect(card).toMatch(/Quando: .+ 15:00/);
+    expect(card).toContain('Avisos: 1 h antes');
+    expect(card).toContain('Para ajustar:');
     expect(cardReply.actions?.flat().map((a) => a.label)).toEqual(['✅ Criar', '❌ Descartar']);
 
-    expect((await say('avisa 30 min antes')).reply).toContain('│ 🔔 Avisos: 30 min antes');
-    expect((await say('às 16h')).reply).toMatch(/│ ⏰ Quando: .+ 16:00/);
+    expect((await say('avisa 30 min antes')).reply).toContain('Avisos: 30 min antes');
+    expect((await say('às 16h')).reply).toMatch(/Quando: .+ 16:00/);
     expect((await say('nome: consulta com a Dra. Ana')).reply).toContain(
-      '│ "Consulta com a Dra. Ana"',
+      '"Consulta com a Dra. Ana"',
     );
     expect(await personal()).toEqual([]);
 
     const saved = await say('sim');
     expect(saved).toMatchObject({ changed: true });
-    expect(saved.reply).toContain('│ 📅 COMPROMISSO · criado');
+    expect(saved.reply).toContain('📅 COMPROMISSO · criado');
     expect(saved.actions?.flat().map((a) => a.label)).toEqual(['↩️ Desfazer']);
     const [t] = await personal();
     expect(t).toMatchObject({ title: 'Consulta com a Dra. Ana', remind_before_minutes: [30] });
@@ -748,8 +735,8 @@ describe('rascunho antes de criar', () => {
 
   it('sem dizer o que é, pergunta o título; "sem aviso" tira o aviso padrão', async () => {
     expect((await say('me lembra amanhã às 9h')).reply).toContain('O que devo te lembrar?');
-    expect((await say('tomar o remédio')).reply).toContain('│ "Tomar o remédio"');
-    expect((await say('sem aviso')).reply).toContain('│ 🔕 Sem aviso antes');
+    expect((await say('tomar o remédio')).reply).toContain('"Tomar o remédio"');
+    expect((await say('sem aviso')).reply).toContain('Sem aviso antes');
     await say('sim');
     expect((await personal())[0]).toMatchObject({
       title: 'Tomar o remédio',
@@ -769,8 +756,8 @@ describe('rascunho antes de criar', () => {
 
     await say('tarefa: lavar a louça');
     const replaced = await say('me lembra do dentista amanhã às 15h');
-    expect(replaced.reply).toContain('│ 📅 COMPROMISSO · revisar');
-    expect(replaced.reply).toContain('│ "Dentista"');
+    expect(replaced.reply).toContain('📅 COMPROMISSO · revisar');
+    expect(replaced.reply).toContain('"Dentista"');
   });
 
   it('resposta sem nada aproveitável repete a pergunta sem gravar', async () => {
@@ -815,20 +802,20 @@ describe('vários itens numa mensagem', () => {
 
     const cardReply = await say('20h');
     const card = cardReply.reply;
-    expect(card).toContain('│ 🗂️ 3 ITENS · revisar');
-    expect(card).toContain('│ 1) "Tomar o remédio"');
-    expect(card).toMatch(/│ {4}📅 Agenda · .+ 09:00 · 🔔 1 h antes/);
-    expect(card).toMatch(/│ 3\) "Pagar a luz"\n│ {4}📅 Agenda · .+ 20:00/);
-    expect(card).toContain('Confirma os 3 itens?');
+    expect(card).toContain('📅 3 ITENS · Agenda · revisar');
+    expect(card).toContain('1) "Tomar o remédio"');
+    expect(card).toMatch(/ {3}.+ 09:00 · aviso 1 h antes\n\n2\) "Ligar pro banco"/);
+    expect(card).toMatch(/3\) "Pagar a luz"\n {3}.+ 20:00/);
+    expect(card).not.toMatch(/[┌├│└]/);
     expect(cardReply.actions?.flat().map((a) => a.label)).toEqual(['✅ Criar 3', '❌ Descartar']);
 
-    expect((await say('2 às 15h')).reply).toMatch(/│ 2\) "Ligar pro banco"\n│ {4}.+ 15:00/);
-    expect((await say('3 sem aviso')).reply).toMatch(/20:00 · 🔕 sem aviso/);
+    expect((await say('2 às 15h')).reply).toMatch(/2\) "Ligar pro banco"\n {3}.+ 15:00/);
+    expect((await say('3 sem aviso')).reply).toMatch(/20:00 · sem aviso/);
     expect(await personalItems()).toEqual([]);
 
     const saved = await say('sim');
     expect(saved).toMatchObject({ changed: true, intent: 'create_batch' });
-    expect(saved.reply).toContain('│ 🗂️ 3 ITENS · criados');
+    expect(saved.reply).toContain('📅 3 ITENS · Agenda · criados');
     expect(saved.actions?.flat().map((a) => a.label)).toEqual(['↩️ Desfazer']);
     const created = await personalItems();
     expect(created.map((t) => [t.title, t.remind_before_minutes]).sort()).toEqual([
@@ -862,19 +849,20 @@ describe('vários itens numa mensagem', () => {
       ['⏭️ Pular item', '❌ Cancelar'],
     ]);
     const card = (await say('agenda')).reply;
-    expect(card).toMatch(/│ 1\) "Consulta"\n│ {4}📅 Agenda/);
-    expect(card).toMatch(/│ 2\) "Lavar o carro"\n│ {4}👤 /);
+    expect(card).toContain('🗂️ 3 ITENS · revisar');
+    expect(card).toMatch(/1\) "Consulta"\n {3}Agenda/);
+    expect(card).toMatch(/2\) "Lavar o carro"\n {3}Coletiva/);
     const two = (await say('tirar 3')).reply;
     expect(two).toMatch(/^Ok, tirei "Varrer a sala"\.\n\n/);
-    expect(two).toContain('│ 🗂️ 2 ITENS · revisar');
-    expect((await say('2 na agenda')).reply).toMatch(/│ 2\) "Lavar o carro"\n│ {4}📅 Agenda/);
+    expect(two).toContain('🗂️ 2 ITENS · revisar');
+    expect((await say('2 na agenda')).reply).toContain('📅 2 ITENS · Agenda · revisar');
     expect((await say('não')).reply).toBe('Ok, descartei os 2 itens. Nada foi criado.');
     expect(await personalItems()).toEqual([]);
 
     await say('consulta amanhã às 10h, lavar o carro às 16h e varrer às 18h', { model });
     const skipped = (await say('pula')).reply;
     expect(skipped).toMatch(/^Ok, tirei "Consulta"\.\n\n/);
-    expect(skipped).toContain('│ 🗂️ 2 ITENS · revisar');
+    expect(skipped).toContain('📋 2 ITENS · Casa · revisar');
   });
 
   it('responde vários itens numa mensagem ("item 3 às 15h e item 4 às 20h") sem perder o lote', async () => {
@@ -896,11 +884,12 @@ describe('vários itens numa mensagem', () => {
 
     const card = (await say('item 3 é as 15h e item 4 é as 20h', { model })).reply;
     expect(model.calls).toHaveLength(1);
-    expect(card).toMatch(/│ 3\) "Pegar chocolate"\n│ {4}📅 Agenda · .+ 15:00/);
-    expect(card).toMatch(/│ 4\) "Buscar Iuri"\n│ {4}📅 Agenda · .+ 20:00/);
+    expect(card).toContain('📅 4 ITENS · Agenda · revisar');
+    expect(card).toMatch(/3\) "Pegar chocolate"\n {3}.+ 15:00/);
+    expect(card).toMatch(/4\) "Buscar Iuri"\n {3}.+ 20:00/);
 
     expect((await say('1 às 8h, 2 sem aviso')).reply).toMatch(
-      /08:00 · 🔔 1 h antes\n.+\n│ {4}.+ 14:00 · 🔕 sem aviso/,
+      /08:00 · aviso 1 h antes\n\n2\) "Ligar pro banco"\n {3}.+ 14:00 · sem aviso/,
     );
   });
 
@@ -912,7 +901,7 @@ describe('vários itens numa mensagem', () => {
     await say('me lembra de pagar a luz amanhã e ligar pro banco amanhã', { model });
     const r = (await say('item 2 às 16h')).reply;
     expect(r).toMatch(/^Item 1 de 2 — "Pagar a luz" \(.+\)\nQue horas\?/);
-    expect((await say('10h')).reply).toMatch(/│ 2\) "Ligar pro banco"\n│ {4}.+ 16:00/);
+    expect((await say('10h')).reply).toMatch(/2\) "Ligar pro banco"\n {3}.+ 16:00/);
   });
 
   it('sem IA ou com a IA fora do ar, pede um item por mensagem e não cria nada com o texto todo', async () => {
@@ -952,7 +941,7 @@ describe('vários itens numa mensagem', () => {
     const r = await say('amanhã:\n- comprar pão às 8h\n- buscar a encomenda ao meio-dia', {
       model,
     });
-    expect(r.reply).toContain('│ 🗂️ 2 ITENS · revisar');
+    expect(r.reply).toContain('📅 2 ITENS · Agenda · revisar');
   });
 });
 
@@ -1022,7 +1011,7 @@ describe('botões de ação rápida', () => {
 
     const review1 = await tap('t', noDate?.token ?? '');
     expect(review1.stale).toBeUndefined();
-    expect(review1.reply).toContain('│ 📋 TAREFA · revisar');
+    expect(review1.reply).toContain('📋 TAREFA · revisar');
     const oldCreate = review1.actions?.flat().find((a) => a.code === 'y');
     expect(oldCreate).toBeDefined();
 

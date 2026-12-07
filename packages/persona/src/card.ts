@@ -1,11 +1,9 @@
 /**
- * Cartão em texto puro: cabeçalho que diz o que é (tarefa, compromisso, lembrete), uma linha
- * divisória e os dados. Sem borda direita de propósito: o Telegram usa fonte proporcional e o
- * texto vai sem formatação, então um quadro fechado ficaria torto.
+ * Cartão em texto puro: cabeçalho (único emoji do bloco), linha em branco e linhas de fatos.
+ * Sem bordas de desenho (`┌│└`) nem formatação: o título é dado de usuário e bordas apertam e
+ * quebram torto no celular.
  */
-const RULE = '─'.repeat(22);
-
 export function renderCard(header: string, lines: string[]): string {
-  const body = lines.flatMap((l) => l.split('\n')).map((l) => (l ? `│ ${l}` : '│'));
-  return [`┌${RULE}`, `│ ${header}`, `├${RULE}`, ...body, `└${RULE}`].join('\n');
+  const body = lines.flatMap((l) => l.split('\n'));
+  return [header, '', ...body].join('\n');
 }
