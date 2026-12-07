@@ -34,9 +34,9 @@ export function welcomeText(name: string, intensity: PersonaIntensity): string {
 export function exitOfferText(name: string, intensity: PersonaIntensity): string {
   const head =
     intensity === 'full'
-      ? `Camarada ${name}, você já fez bastante coisa comigo! 🎉`
-      : `${name}, você já fez bastante coisa comigo.`;
-  return `${head} Quer que eu pare de dar dicas e de pedir confirmação? Responda "sim" ou "não". Para ajuda, é só dizer "ajuda".`;
+      ? `Camarada ${name}, você já pegou o jeito! 🎉`
+      : `${name}, você já pegou o jeito.`;
+  return `${head} Quer desligar as dicas e confirmações extras?`;
 }
 
 const STEP_BODY = [

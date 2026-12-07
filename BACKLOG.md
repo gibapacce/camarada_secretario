@@ -33,7 +33,6 @@ Ordem sugerida: maior ganho no dia a dia primeiro.
 
 ### Telegram
 
-- [ ] **[UX] Botões "Criar" e "Descartar" no cartão de revisão** — hoje a confirmação é por texto ("sim"/"não"); reaproveitar os botões inline dos lembretes. O botão confirma só o rascunho exibido naquele cartão e não age se ele já foi gravado, descartado ou substituído. ([motor](packages/assistant/src/engine.ts), [webhook](apps/worker/src/telegram.ts))
 - [ ] **[FEAT] Fotos pelo Telegram** — anexar foto a uma tarefa (ou como prova ao concluir) direto na conversa; hoje só pelo painel
 - [ ] **[IA] Mensagens de voz** — transcrever áudio com Workers AI (Whisper) e tratar como texto; verificar cota gratuita
 - [ ] **[FEAT] Grupo do casal no Telegram** — bot no grupo respondendo a menções e comandos, além do chat privado

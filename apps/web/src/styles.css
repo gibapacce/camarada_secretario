@@ -804,6 +804,19 @@ fieldset {
   border: 1px solid var(--line);
 }
 
+.chat-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-top: 0.6rem;
+}
+
+.chat-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
 .chat-form {
   display: flex;
   gap: 0.5rem;

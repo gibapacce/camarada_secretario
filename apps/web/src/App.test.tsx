@@ -779,6 +779,43 @@ describe('App', () => {
     await waitFor(() => expect(api.me.mock.calls.length).toBeGreaterThan(meCalls));
   });
 
+  it('conversa mostra botões de ação rápida e remove os anteriores ao responder', async () => {
+    const api = fakeApi('full');
+    api.assistant
+      .mockResolvedValueOnce({
+        ok: true,
+        reply: 'Confirma?',
+        changed: false,
+        actions: [
+          [
+            { label: '✅ Criar', text: 'sim' },
+            { label: '❌ Descartar', text: 'não' },
+          ],
+        ],
+      } as Awaited<ReturnType<Api['assistant']>>)
+      .mockResolvedValueOnce({
+        ok: true,
+        reply: 'Criada!',
+        changed: true,
+        actions: [[{ label: '↩️ Desfazer', text: 'desfazer' }]],
+      } as Awaited<ReturnType<Api['assistant']>>);
+
+    renderApp({ auth: fakeAuth(true), api }, '/conversar');
+    fireEvent.change(await screen.findByLabelText('Mensagem'), {
+      target: { value: 'tarefa: varrer' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+
+    const confirmBtn = await screen.findByRole('button', { name: '✅ Criar' });
+    expect(screen.getByRole('button', { name: '❌ Descartar' })).toBeDefined();
+    fireEvent.click(confirmBtn);
+
+    expect(await screen.findByText('Criada!')).toBeDefined();
+    expect(api.assistant).toHaveBeenLastCalledWith('sim', expect.stringMatching(UUID_RE));
+    expect(screen.queryByRole('button', { name: '✅ Criar' })).toBeNull();
+    expect(screen.getByRole('button', { name: '↩️ Desfazer' })).toBeDefined();
+  });
+
   it('conversa sem resposta: não afirma que nada foi registrado', async () => {
     const api = fakeApi('full');
     api.assistant.mockImplementation(() => Promise.reject(new ApiError(0, 'network_error')));

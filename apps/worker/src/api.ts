@@ -383,7 +383,15 @@ const routes: Route[] = [
           throw new HttpError('invalid_input');
         }
         const r = await deps.assistant.handle({ member, text, key });
-        return json({ ok: true, reply: r.reply, changed: r.changed });
+        const actions = r.actions?.map((row) =>
+          row.map(({ label, text: actionText }) => ({ label, text: actionText })),
+        );
+        return json({
+          ok: true,
+          reply: r.reply,
+          changed: r.changed,
+          ...(actions && { actions }),
+        });
       },
     },
   },
