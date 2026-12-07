@@ -258,7 +258,7 @@ describe('conversa', () => {
     expect(sent[3]?.text).toContain('📅 <b>AGENDA</b> · ');
     expect(sent[3]?.text).toContain('<code>1  23:00</code> 📌 Ir ao dentista &lt;A &amp; B&gt;');
     expect(sent[3]?.text).toContain(
-      '✓ <code>feito 1</code>   👁 <code>ver 1</code>   ✕ <code>cancelar 1</code>',
+      '✓ <code>feito</code>   👁 <code>ver</code>   ✕ <code>cancelar</code>',
     );
     expect(sent[3]?.text).not.toContain('louça');
     expect((await tasks.listTasks({ householdId: f.householdId })).tasks).toHaveLength(0);
@@ -669,5 +669,27 @@ describe('botões da conversa', () => {
     const currentCreate = dataOf(sent[1]?.keyboard, '✅ Criar');
     await post(tap(currentCreate, 202, 999));
     expect((await tasks.listTasks({ householdId: f.householdId })).tasks).toEqual([]);
+  });
+
+  it('"feito" sem número mostra os números como botões, inclusive de dois dígitos', async () => {
+    for (let i = 1; i <= 12; i++) {
+      await tasks.createTask({
+        householdId: f.householdId,
+        actorMemberId: f.ownerId,
+        title: `Tarefa ${String(i).padStart(2, '0')}`,
+      });
+    }
+    await post(update('pendentes'));
+    await post(update('feito'));
+    const ask = sent.at(-1);
+    expect(ask?.text).toContain('Itens disponíveis: 1 a 12.');
+    expect(ask?.keyboard?.map((row) => row.length)).toEqual([5, 5, 2]);
+    const twelve = dataOf(ask?.keyboard, '12');
+    expect(twelve).toMatch(/^a:12:[0-9a-f]{8}$/);
+
+    await post(tap(twelve, 301));
+    expect(sent.at(-1)?.text).toMatch(/concluíd/);
+    const open = await tasks.listTasks({ householdId: f.householdId, view: 'open' });
+    expect(open.tasks).toHaveLength(11);
   });
 });

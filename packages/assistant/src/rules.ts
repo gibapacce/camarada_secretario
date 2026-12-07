@@ -186,9 +186,23 @@ function parseTraining(n: string, ctx: RuleContext): Intent | null {
   return null;
 }
 
+export type BareAction = 'complete' | 'details' | 'cancel';
+const BARE_ACTIONS: Record<string, BareAction> = {
+  feito: 'complete',
+  ver: 'details',
+  cancelar: 'cancel',
+};
+
+/** "feito", "ver" ou "cancelar" sem número (o bot pergunta qual item). */
+export function parseBareAction(text: string): BareAction | null {
+  const m = /^\/?(feito|ver|cancelar)$/.exec(normalizeText(text));
+  return m?.[1] ? (BARE_ACTIONS[m[1]] ?? null) : null;
+}
+
 /** Entende comandos comuns sem IA. Retorna null quando não reconhece. */
 export function parseRules(text: string, ctx: RuleContext): Intent | null {
-  const n = normalizeText(text);
+  // "feito3" vale como "feito 3".
+  const n = normalizeText(text).replace(/^(\/?(?:feito|ver|cancelar))(\d{1,2})$/, '$1 $2');
   if (!n) return null;
 
   if (/^\d{1,2}$/.test(n)) return { type: 'choose', index: Number(n) };
@@ -289,7 +303,7 @@ export function parseRules(text: string, ctx: RuleContext): Intent | null {
   const cancel =
     /^(?:\/?cancelar|cancela|cancele|apagar|apaga|remover|remove|excluir|exclui)\s+(.+)$/.exec(n);
   if (cancel?.[1]) return { type: 'cancel_task', ref: refFrom(cancel[1]) };
-  const details = /^(?:\/?detalhes|ver|mostrar|mostra|abrir|abre)\s+(.+)$/.exec(n);
+  const details = /^\/?(?:detalhes|ver|mostrar|mostra|abrir|abre)\s+(.+)$/.exec(n);
   if (details?.[1]) return { type: 'task_details', ref: refFrom(details[1]) };
 
   const postpone = /^(?:adiar|adia|passar|passa|mudar|muda)\s+(.+?)\s+(?:para|pra)\s+(.+)$/.exec(n);

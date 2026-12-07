@@ -251,10 +251,10 @@ export function formatar_rodape(options: FormatFooterOptions): string {
     return [
       meta.join('\n'),
       '',
-      '✓ <code>feito 1</code>   👁 <code>ver 1</code>   ✕ <code>cancelar 1</code>',
+      '✓ <code>feito</code>   👁 <code>ver</code>   ✕ <code>cancelar</code>',
     ].join('\n');
   }
-  return [...meta, FOOTER_RULE, '✓ feito 1   👁 ver 1   ✕ cancelar 1'].join('\n');
+  return [...meta, FOOTER_RULE, '✓ feito   👁 ver   ✕ cancelar'].join('\n');
 }
 
 /**
