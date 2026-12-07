@@ -143,14 +143,17 @@ describe('resultMessage', () => {
     ).toContain('Quando: sem data');
   });
 
-  it('bot: cartão limpo sem bordas com cabeçalho e tempero separado por linha em branco só na tarefa da casa', () => {
+  it('bot: cartão com divisórias horizontais, cabeçalho e tempero separado por linha em branco só na tarefa da casa', () => {
+    const rule = '──────────────────────';
     const card = { ...fmt, style: 'card' as const };
     const home = resultMessage('completed', { event: 'task_completed', task: base }, 'full', card);
     expect(home).toBe(
       [
+        rule,
         '📋 TAREFA · concluída',
-        '',
+        rule,
         '"Lavar a louça"',
+        rule,
         '',
         'Vitória do proletariado! A burguesia da pia treme.',
       ].join('\n'),
@@ -160,12 +163,14 @@ describe('resultMessage', () => {
     const created = resultMessage('created', { event: 'task_created', task: agenda }, 'full', card);
     expect(created).toBe(
       [
+        rule,
         '📅 COMPROMISSO · criado',
-        '',
+        rule,
         '"Lavar a louça"',
         'Agenda pessoal (só você vê)',
         'Quando: sex., 13/11, 20:00',
         'Local: Clínica A',
+        rule,
       ].join('\n'),
     );
     expect(

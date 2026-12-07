@@ -9,6 +9,7 @@ import {
   type TaskService,
 } from '@camarada/db';
 import { PgliteDbClient, createFixture, createTestDb, type Fixture } from '@camarada/db/testing';
+import { CARD_RULE } from '@camarada/persona';
 import { addDays, todayKey, zonedToUtcIso } from '@camarada/shared';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createAssistant, type AssistantDeps } from './engine.ts';
@@ -112,18 +113,22 @@ describe('assistente sem IA', () => {
     expect(await openTitles()).toEqual(['Trocar o filtro']);
   });
 
-  it('a resposta é um cartão limpo com cabeçalho dizendo que é tarefa, e o tema vem depois dele', async () => {
+  it('a resposta é um cartão limpo com divisórias horizontais e o tema depois do cabeçalho', async () => {
     const r = (await create('Nova tarefa: lavar a louça amanhã às 20h pra Pedro')).reply;
-    const [head, body, flavor] = r.split('\n\n');
-    expect(head).toBe('📋 TAREFA · criada');
-    expect(body?.split('\n')[0]).toBe('"Lavar a louça"');
-    expect(body).not.toMatch(/[┌├│└]/);
+    const [card, flavor] = r.split('\n\n');
+    const lines = card?.split('\n') ?? [];
+    expect(lines[0]).toBe(CARD_RULE);
+    expect(lines[1]).toBe('📋 TAREFA · criada');
+    expect(lines[2]).toBe(CARD_RULE);
+    expect(lines[3]).toBe('"Lavar a louça"');
+    expect(lines.at(-1)).toBe(CARD_RULE);
+    expect(card).not.toMatch(/[┌├│└]/);
     expect(flavor).toMatch(/Missão registrada/);
   });
 
   it('detalhes viram cartão com a situação; compromisso diz "Observações" e não "Responsável"', async () => {
     await addTask('varrer a sala');
-    await create('me lembra de ir ao dentista amanhã às 15h');
+    await create('me lembra de ir ao dentista hoje às 23h');
     await say('pendentes');
     const home = (await say('detalhes 1')).reply;
     expect(home).toContain('📋 TAREFA · detalhes');
@@ -195,7 +200,9 @@ describe('assistente sem IA', () => {
     const r = await say('adiar louça para sexta às 18h');
     expect(r.changed).toBe(true);
     expect(r.reply).toMatch(
-      /^📋 TAREFA · atualizada\n\n"Lavar a louça"\nNovo prazo: sex\., .+ 18:00\.$/,
+      new RegExp(
+        `^${CARD_RULE}\\n📋 TAREFA · atualizada\\n${CARD_RULE}\\n"Lavar a louça"\\nNovo prazo: sex\\., .+ 18:00\\.\\n${CARD_RULE}$`,
+      ),
     );
     expect((await say('adiar louça para sexta às 18h')).reply).toBe(
       'Nada mudou em "Lavar a louça": os dados já estavam assim.',
@@ -259,7 +266,13 @@ describe('assistente sem IA', () => {
     await addTask('errei o nome');
     const r = await say('desfazer');
     expect(r.reply).toBe(
-      '📋 TAREFA · ação desfeita\n\nAutocrítica aceita. Criação desfeita: "Errei o nome" foi cancelada.',
+      [
+        CARD_RULE,
+        '📋 TAREFA · ação desfeita',
+        CARD_RULE,
+        'Autocrítica aceita. Criação desfeita: "Errei o nome" foi cancelada.',
+        CARD_RULE,
+      ].join('\n'),
     );
     expect(await openTitles()).toEqual([]);
   });
@@ -516,11 +529,12 @@ describe('Agenda pessoal pelo bot', () => {
 
   it('/agenda lista só os itens da pessoa; casa e resumo não os incluem', async () => {
     await create('tarefa: lavar a louça hoje', 'sem horário');
-    await create('me lembra de ir ao dentista amanhã às 15h');
+    await create('me lembra de ir ao dentista hoje às 23h');
     await addTask('varrer a sala');
 
     const agenda = await say('/agenda');
-    expect(agenda.reply).toMatch(/📅 Sua agenda \(só você vê\):\n\n1\) Ir ao dentista — /);
+    expect(agenda.reply).toContain('📅 AGENDA · hoje (');
+    expect(agenda.reply).toContain('1) 23:00 — Ir ao dentista');
     expect(agenda.reply).not.toContain('louça');
 
     const home = (await say('pendentes')).reply;
@@ -530,32 +544,113 @@ describe('Agenda pessoal pelo bot', () => {
     expect((await say('/hoje')).reply).not.toContain('dentista');
 
     const other = await sayAsPedro('/agenda');
-    expect(other.reply).toBe('📅 Sua agenda (só você vê):\n\nNenhum compromisso aqui.');
+    expect(other.reply).toContain('📅 AGENDA · semana (');
+    expect(other.reply).toContain('Nenhum compromisso nesta semana.');
   });
 
-  it('"tarefas" e "agenda" abrem com a próxima pendência em cartão, separando casa e Agenda', async () => {
+  it('"tarefas" abre com a próxima pendência em cartão e "agenda" mostra a semana agrupada por dia', async () => {
+    const monday = { now: () => new Date('2030-01-07T08:00:00-03:00') };
     await addTask('varrer a sala');
     await create('tarefa: lavar a louça hoje', 'sem horário');
-    await create('me lembra de ir ao dentista amanhã às 15h');
-    await create('me lembra de ligar para a escola depois de amanhã às 10h');
+    await tasks.createTask({
+      householdId: f.householdId,
+      actorMemberId: f.ownerId,
+      title: 'Ir ao dentista',
+      module: 'personal',
+      dueAt: zonedToUtcIso('2030-01-08', '15:00', TZ),
+      remindBeforeMinutes: [60],
+    });
+    await tasks.createTask({
+      householdId: f.householdId,
+      actorMemberId: f.ownerId,
+      title: 'Ligar para a escola',
+      module: 'personal',
+      dueAt: zonedToUtcIso('2030-01-09', '10:00', TZ),
+      remindBeforeMinutes: [60],
+    });
 
     const home = (await say('tarefas')).reply;
-    const [homeHead, homeBody] = home.split('\n\n');
-    expect(homeHead).toBe('📋 TAREFA · próxima');
-    expect(homeBody?.split('\n')[0]).toBe('"Lavar a louça"');
-    expect(homeBody).not.toContain('dentista');
+    const [homeCard] = home.split('\n\n');
+    const homeLines = homeCard?.split('\n') ?? [];
+    expect(homeLines[0]).toBe(CARD_RULE);
+    expect(homeLines[1]).toBe('📋 TAREFA · próxima');
+    expect(homeLines[2]).toBe(CARD_RULE);
+    expect(homeLines[3]).toBe('"Lavar a louça"');
+    expect(homeCard).not.toContain('dentista');
     expect(home).toContain('1) Lavar a louça');
     expect(home).toContain('2) Varrer a sala');
 
-    const agenda = (await say('agenda')).reply;
-    const [agendaHead, agendaBody] = agenda.split('\n\n');
-    expect(agendaHead).toBe('📅 COMPROMISSO · próximo');
-    expect(agendaBody?.split('\n')[0]).toBe('"Ir ao dentista"');
-    expect(agendaBody).toContain('Quando:');
+    const agenda = (await say('agenda', monday)).reply;
+    expect(agenda).toContain('📅 AGENDA · hoje (seg., 07/01)');
+    expect(agenda).toContain('Nenhum compromisso hoje.');
+    expect(agenda).toContain('Próximos dias (até dom., 13/01):');
+    expect(agenda).toContain('ter., 08/01\n1) 15:00 — Ir ao dentista');
+    expect(agenda).toContain('qua., 09/01\n2) 10:00 — Ligar para a escola');
     expect(agenda).not.toContain('louça');
-    expect(agenda).toContain('2) Ligar para a escola');
 
-    expect((await say('feito 1')).reply).toContain('"Ir ao dentista"');
+    expect((await say('feito 1', monday)).reply).toContain('"Ir ao dentista"');
+  });
+
+  it('/agenda mostra hoje no cartão, agrupa próximos dias da semana (segunda a domingo) e exclui itens de outras semanas', async () => {
+    const monday = { now: () => new Date('2030-01-07T08:00:00-03:00') };
+    const sunday = { now: () => new Date('2030-01-13T08:00:00-03:00') };
+    const addPersonal = (title: string, day: string, time: string) =>
+      tasks.createTask({
+        householdId: f.householdId,
+        actorMemberId: f.ownerId,
+        title,
+        module: 'personal',
+        dueAt: zonedToUtcIso(day, time, TZ),
+        remindBeforeMinutes: [60],
+      });
+
+    await addPersonal('Tomar o remédio', '2030-01-07', '09:00');
+    await addPersonal('Ir no mercado', '2030-01-08', '11:00');
+    await addPersonal('Ligar pro banco', '2030-01-08', '14:00');
+    await addPersonal('Pegar chocolate', '2030-01-10', '15:00');
+    await addPersonal('Jantar de domingo', '2030-01-13', '18:00');
+    await addPersonal('Reunião próxima semana', '2030-01-14', '10:00');
+    await addPersonal('Domingo passado', '2030-01-06', '10:00');
+
+    const monReply = (await say('/agenda', monday)).reply;
+    expect(monReply).not.toMatch(/[┌├│└]/);
+    const [monCard] = monReply.split('\n\n');
+    expect(monCard).toBe(
+      [
+        CARD_RULE,
+        '📅 AGENDA · hoje (seg., 07/01)',
+        CARD_RULE,
+        '1) 09:00 — Tomar o remédio (aviso 1 h antes)',
+        CARD_RULE,
+      ].join('\n'),
+    );
+    expect(monReply).toContain('Próximos dias (até dom., 13/01):');
+    expect(monReply).toContain('ter., 08/01\n2) 11:00 — Ir no mercado\n3) 14:00 — Ligar pro banco');
+    expect(monReply).toContain('qui., 10/01\n4) 15:00 — Pegar chocolate');
+    expect(monReply).toContain('dom., 13/01\n5) 18:00 — Jantar de domingo');
+    expect(monReply).not.toContain('Reunião próxima semana');
+    expect(monReply).not.toContain('Domingo passado');
+    expect(monReply).toContain('Mais 2 compromissos fora desta semana — veja no painel.');
+
+    // Número 3 corresponde ao item agrupado em terça-feira ("Ligar pro banco").
+    expect((await say('feito 3', monday)).reply).toContain('"Ligar pro banco"');
+
+    // No domingo (último dia da semana), o item do domingo aparece no cartão e segunda (14/01) fica fora.
+    const sunReply = (await say('/agenda', sunday)).reply;
+    const [sunCard] = sunReply.split('\n\n');
+    expect(sunCard).toBe(
+      [
+        CARD_RULE,
+        '📅 AGENDA · hoje (dom., 13/01)',
+        CARD_RULE,
+        '1) 18:00 — Jantar de domingo (aviso 1 h antes)',
+        CARD_RULE,
+      ].join('\n'),
+    );
+    expect(sunReply).toContain('seg., 07/01 (atrasados)\n2) 09:00 — Tomar o remédio');
+    expect(sunReply).not.toContain('Próximos dias');
+    expect(sunReply).not.toContain('Reunião próxima semana');
+    expect(sunReply).toContain('Mais 2 compromissos fora desta semana — veja no painel.');
   });
 
   it('/hoje mostra só a casa: o que vence hoje e o que está atrasado', async () => {
@@ -585,20 +680,21 @@ describe('Agenda pessoal pelo bot', () => {
   });
 
   it('concluir, adiar e cancelar valem para o item pessoal, por número ou por nome', async () => {
-    // Data explícita: "sexta" cairia hoje (antes de "amanhã") quando o teste roda numa sexta.
-    const [, month, day] = addDays(todayKey(TZ), 5).split('-');
-    await create('me lembra de ir ao dentista amanhã às 15h');
-    await create(`me lembra de renovar a CNH ${day}/${month}`, '10h');
-    await say('/agenda');
-    expect((await say('feito 1')).reply).toMatch(/"Ir ao dentista"/);
+    const monday = { now: () => new Date('2030-01-07T08:00:00-03:00') };
+    await say('me lembra de ir ao dentista amanhã às 15h', monday);
+    await say('sim', monday);
+    await say('me lembra de renovar a CNH sexta às 10h', monday);
+    await say('sim', monday);
+    await say('/agenda', monday);
+    expect((await say('feito 1', monday)).reply).toMatch(/"Ir ao dentista"/);
     expect((await personalOf(f.ownerId, 'all')).map((t) => t.status).sort()).toEqual([
       'completed',
       'pending',
     ]);
 
-    const moved = await say('adiar CNH para segunda às 10h');
+    const moved = await say('adiar CNH para segunda às 10h', monday);
     expect(moved.reply).toContain('Novo prazo');
-    expect((await say('cancelar CNH')).reply).toContain('"Renovar a CNH"');
+    expect((await say('cancelar CNH', monday)).reply).toContain('"Renovar a CNH"');
     expect(await personalOf(f.ownerId)).toEqual([]);
   });
 
