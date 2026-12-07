@@ -111,13 +111,13 @@ describe('resultMessage', () => {
       changes: { due_at: '2026-11-14T21:00:00+00:00', assigned_to_member_id: 'x' },
     };
     expect(resultMessage('updated', r, 'off', fmt)).toBe(
-      'Tarefa atualizada: "Lavar a louça".\n⏰ Novo prazo: sáb., 14/11, 18:00.\n👤 Agora está com Deise.',
+      'Tarefa atualizada: "Lavar a louça".\nNovo prazo: sáb., 14/11, 18:00.\nAgora está com Deise.',
     );
     expect(
       resultMessage('updated', { ...r, changes: { title: 'Lavar a louça' } }, 'off', fmt, {
         title: 'Louça',
       }),
-    ).toContain('✏️ Novo nome (antes: "Louça").');
+    ).toContain('Novo nome (antes: "Louça").');
   });
 
   it('item da Agenda: cita a Agenda, é privado e não tem responsável', () => {
@@ -131,30 +131,32 @@ describe('resultMessage', () => {
     expect(resultMessage('created', { event: 'task_created', task }, 'full', fmt)).toBe(
       [
         'Compromisso criado na sua Agenda: "Lavar a louça".',
-        '📅 Agenda pessoal: só você vê este item.',
-        '⏰ Quando: sex., 13/11, 20:00',
-        '📍 Local: Clínica Sorriso',
-        '🎒 Levar/preparar: Carteirinha',
-        '🔔 Avisos: 1 h antes, 1 dia antes',
+        'Agenda pessoal (só você vê)',
+        'Quando: sex., 13/11, 20:00',
+        'Local: Clínica Sorriso',
+        'Levar/preparar: Carteirinha',
+        'Avisos: 1 h antes, 1 dia antes',
       ].join('\n'),
     );
     const semData = { ...base, module: 'personal', due_at: null };
     expect(
       resultMessage('created', { event: 'task_created', task: semData }, 'off', fmt),
-    ).toContain('⏰ Quando: sem data');
+    ).toContain('Quando: sem data');
   });
 
-  it('bot: cartão com cabeçalho que diz se é tarefa ou compromisso, tempero só na tarefa da casa', () => {
+  it('bot: cartão com divisórias horizontais, cabeçalho e tempero separado por linha em branco só na tarefa da casa', () => {
+    const rule = '──────────────────────';
     const card = { ...fmt, style: 'card' as const };
     const home = resultMessage('completed', { event: 'task_completed', task: base }, 'full', card);
     expect(home).toBe(
       [
-        '┌──────────────────────',
-        '│ 📋 TAREFA · concluída',
-        '├──────────────────────',
-        '│ "Lavar a louça"',
-        '└──────────────────────',
-        '✅ Vitória do proletariado! A burguesia da pia treme. 🐱🚩',
+        rule,
+        '📋 TAREFA · concluída',
+        rule,
+        '"Lavar a louça"',
+        rule,
+        '',
+        'Vitória do proletariado! A burguesia da pia treme.',
       ].join('\n'),
     );
 
@@ -162,14 +164,14 @@ describe('resultMessage', () => {
     const created = resultMessage('created', { event: 'task_created', task: agenda }, 'full', card);
     expect(created).toBe(
       [
-        '┌──────────────────────',
-        '│ 📅 COMPROMISSO · criado',
-        '├──────────────────────',
-        '│ "Lavar a louça"',
-        '│ 📅 Agenda pessoal: só você vê este item.',
-        '│ ⏰ Quando: sex., 13/11, 20:00',
-        '│ 📍 Local: Clínica A',
-        '└──────────────────────',
+        rule,
+        '📅 COMPROMISSO · criado',
+        rule,
+        '"Lavar a louça"',
+        'Agenda pessoal (só você vê)',
+        'Quando: sex., 13/11, 20:00',
+        'Local: Clínica A',
+        rule,
       ].join('\n'),
     );
     expect(
@@ -224,11 +226,11 @@ describe('resultMessage', () => {
       },
     };
     expect(resultMessage('updated', r, 'off', fmt)).toBe(
-      'Tarefa atualizada: "Lavar a louça".\n📍 Local: Clínica Sorriso.\n🎒 Levar/preparar removido.\n🔔 Avisos: 1 h antes, 1 dia antes.',
+      'Tarefa atualizada: "Lavar a louça".\nLocal: Clínica Sorriso.\nLevar/preparar removido.\nAvisos: 1 h antes, 1 dia antes.',
     );
     expect(
       resultMessage('updated', { ...r, changes: { remind_before_minutes: [] } }, 'off', fmt),
-    ).toContain('🔔 Sem avisos antes do prazo.');
+    ).toContain('Sem avisos antes do prazo.');
   });
 
   it('descreve o modo dos avisos escolhido no compromisso', () => {
@@ -241,21 +243,21 @@ describe('resultMessage', () => {
         fmt,
       );
     expect(create({ reminder_mode: 'custom', remind_at_due: true })).toContain(
-      '🔔 Avisos (só estes): 1 h antes, na hora',
+      'Avisos (só estes): 1 h antes, na hora',
     );
     expect(create({ reminder_mode: 'custom', remind_at_due: false })).toContain(
-      '🔔 Avisos (só estes): 1 h antes',
+      'Avisos (só estes): 1 h antes',
     );
     expect(
       create({ reminder_mode: 'custom', remind_at_due: false, remind_before_minutes: [] }),
-    ).toContain('🔕 Avisos: nenhum neste item');
+    ).toContain('Avisos: nenhum neste item');
     const r = {
       event: 'task_updated',
       task: base,
       changes: { reminder_mode: 'custom', remind_at_due: false },
     };
     expect(resultMessage('updated', r, 'off', fmt)).toContain(
-      '🔔 Avisos só do jeito escolhido neste item.\n🔕 Aviso na hora desligado.',
+      'Avisos só do jeito escolhido neste item.\nAviso na hora desligado.',
     );
   });
 
@@ -276,7 +278,7 @@ describe('resultMessage', () => {
         'off',
         fmt,
       ),
-    ).toBe('Tarefa concluída: "Lavar a louça".\n🔁 Próxima: sex., 20/11, 20:00.');
+    ).toBe('Tarefa concluída: "Lavar a louça".\nPróxima: sex., 20/11, 20:00.');
     expect(
       resultMessage(
         'cancelled',
@@ -284,7 +286,7 @@ describe('resultMessage', () => {
         'off',
         fmt,
       ),
-    ).toContain('🔁 As próximas repetições foram encerradas.');
+    ).toContain('As próximas repetições foram encerradas.');
   });
 
   it('ao desfazer, diz o que foi desfeito e o estado atual', () => {
@@ -295,7 +297,7 @@ describe('resultMessage', () => {
       cancelled_next_task_id: 'n',
     };
     expect(resultMessage('undone', r, 'off', fmt)).toBe(
-      'Conclusão desfeita: "Lavar a louça" voltou a ficar pendente.\n🔁 A próxima repetição criada por essa ação foi removida.',
+      'Conclusão desfeita: "Lavar a louça" voltou a ficar pendente.\nA próxima repetição criada por essa ação foi removida.',
     );
     expect(resultMessage('undone', r, 'light', fmt)).toMatch(/^Autocrítica aceita\. Conclusão/);
   });
@@ -309,5 +311,24 @@ describe('resultMessage', () => {
     expect(resultMessage('undone', r as never, 'full', fmt)).toBe(
       'Criação desfeita: os 2 itens criados juntos foram cancelados.\n• "Lavar a louça"\n• "Dentista"',
     );
+  });
+
+  it('cartões do bot não usam bordas de desenho e têm no máximo um emoji em todos os níveis', () => {
+    const emojiRe = /\p{Extended_Pictographic}/gu;
+    const card = { ...fmt, style: 'card' as const };
+    const personal = {
+      ...base,
+      module: 'personal',
+      location: 'Clínica',
+      preparation: 'RG',
+      remind_before_minutes: [60],
+    };
+    for (const intensity of ['off', 'light', 'full'] as const) {
+      for (const task of [base, personal]) {
+        const msg = resultMessage('created', { event: 'task_created', task }, intensity, card);
+        expect(msg).not.toMatch(/[┌├│└]/);
+        expect(msg.match(emojiRe)?.length ?? 0).toBeLessThanOrEqual(1);
+      }
+    }
   });
 });

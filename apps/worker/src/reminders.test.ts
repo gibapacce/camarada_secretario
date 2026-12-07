@@ -57,13 +57,14 @@ beforeEach(async () => {
 
 const run = (local: string) => runReminders({ reminders, telegram, panelUrl: PANEL }, at(local));
 
+const RULE = '──────────────────────';
 const CARD_TEXT = [
-  `┌${'─'.repeat(22)}`,
-  '│ ⏰ LEMBRETE · TAREFA',
-  `├${'─'.repeat(22)}`,
-  '│ "Levar o lixo"',
-  '│ 📅 Vence hoje às 15:00',
-  `└${'─'.repeat(22)}`,
+  RULE,
+  '⏰ LEMBRETE · TAREFA',
+  RULE,
+  '"Levar o lixo"',
+  'Vence hoje às 15:00',
+  RULE,
 ].join('\n');
 
 describe('runReminders', () => {
@@ -106,14 +107,14 @@ describe('runReminders', () => {
     const message = must(sent.find((s) => s.text.includes('COMPROMISSO')));
     expect(message.text).toBe(
       [
-        `┌${'─'.repeat(22)}`,
-        '│ ⏰ LEMBRETE · COMPROMISSO',
-        `├${'─'.repeat(22)}`,
-        '│ "Dentista"',
-        '│ 📅 Hoje às 16:00',
-        '│ 📍 Local: Clínica Sorriso',
-        '│ 🎒 Levar/preparar: Carteirinha',
-        `└${'─'.repeat(22)}`,
+        RULE,
+        '⏰ LEMBRETE · COMPROMISSO',
+        RULE,
+        '"Dentista"',
+        'Hoje às 16:00',
+        'Local: Clínica Sorriso',
+        'Levar/preparar: Carteirinha',
+        RULE,
       ].join('\n'),
     );
     const link = message.keyboard?.[1]?.[0];

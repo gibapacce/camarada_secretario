@@ -17,6 +17,31 @@ citar o "Plano Quinquenal" e mostra "Compartilhada" em listas e lembretes. Branc
 ([rótulos do painel](../packages/persona/src/panel.ts),
 [lembretes](../packages/persona/src/reminders.ts), [persona](persona.md))
 
+## 07/12/2026 — Agenda da semana (segunda a domingo) agrupada por dia e cartões com divisórias horizontais
+
+`/agenda` passa a mostrar apenas os compromissos da semana atual (segunda a domingo): os de hoje
+ficam dentro do cartão e os dos próximos dias (até domingo) vêm agrupados sob cada data (`ter.,
+08/12`, `qui., 10/12`), só com horário e título — sem repetir data nem "Agenda" em cada linha. Os
+cartões ganham divisórias horizontais (`──`) para separar cabeçalho e áreas sem a barra vertical
+à esquerda (`│`). Branch `feat/agenda-semana-card-horizontal`.
+([cartão](../packages/persona/src/card.ts),
+[semana](../packages/shared/src/time.ts),
+[respostas](../packages/assistant/src/replies.ts),
+[motor](../packages/assistant/src/engine.ts))
+
+## 07/12/2026 — Cartões e mensagens do bot mais limpos e arejados
+
+Remove as bordas de desenho (`┌│└`) dos cartões, limita a no máximo um emoji por bloco (no
+cabeçalho do cartão), limpa emojis repetidos das linhas de fatos, listas, resumo e lembretes, e
+adiciona linhas em branco entre blocos e entre itens nos cartões de lote (com `Agenda` ou `Casa`
+uma única vez no cabeçalho quando todos os itens são do mesmo módulo). Vale nos três níveis da
+persona e no modo neutro. Branch `feat/cards-mensagens-arejadas`.
+([cartão](../packages/persona/src/card.ts),
+[resultados](../packages/persona/src/results.ts),
+[lembretes](../packages/persona/src/reminders.ts),
+[respostas](../packages/assistant/src/replies.ts),
+[persona](persona.md))
+
 ## 07/12/2026 — Respostas menos poluídas e botões de confirmação e desfazer
 
 Enxuga os textos de revisão, perguntas de rascunho/lote e avisos de erro (tira rodapés repetidos e

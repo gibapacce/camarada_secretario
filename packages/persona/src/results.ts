@@ -67,14 +67,14 @@ export function offsetLabel(minutes: number): string {
 export function factLines(task: ResultTask, fmt: MessageFormat): string[] {
   const due = task.due_at ? formatDateTime(task.due_at, fmt.tz) : 'sem prazo';
   if (task.module !== 'personal') {
-    return [`👤 Responsável: ${fmt.memberName(task.assigned_to_member_id)}`, `⏰ Prazo: ${due}`];
+    return [`Responsável: ${fmt.memberName(task.assigned_to_member_id)}`, `Prazo: ${due}`];
   }
   const alerts = alertLine(task);
   return [
-    '📅 Agenda pessoal: só você vê este item.',
-    `⏰ Quando: ${task.due_at ? due : 'sem data'}`,
-    ...(task.location ? [`📍 Local: ${task.location}`] : []),
-    ...(task.preparation ? [`🎒 Levar/preparar: ${task.preparation}`] : []),
+    'Agenda pessoal (só você vê)',
+    `Quando: ${task.due_at ? due : 'sem data'}`,
+    ...(task.location ? [`Local: ${task.location}`] : []),
+    ...(task.preparation ? [`Levar/preparar: ${task.preparation}`] : []),
     ...(alerts ? [alerts] : []),
   ];
 }
@@ -85,12 +85,10 @@ function alertLine(task: ResultTask): string | null {
     .sort((a, b) => a - b)
     .map((m) => `${offsetLabel(m)} antes`);
   if (task.reminder_mode !== 'custom') {
-    return offsets.length > 0 ? `🔔 Avisos: ${offsets.join(', ')}` : null;
+    return offsets.length > 0 ? `Avisos: ${offsets.join(', ')}` : null;
   }
   const parts = task.remind_at_due === false ? offsets : [...offsets, 'na hora'];
-  return parts.length > 0
-    ? `🔔 Avisos (só estes): ${parts.join(', ')}`
-    : '🔕 Avisos: nenhum neste item';
+  return parts.length > 0 ? `Avisos (só estes): ${parts.join(', ')}` : 'Avisos: nenhum neste item';
 }
 
 const CHANGE_ORDER = [
@@ -122,61 +120,61 @@ export function changeLines(
     const set = value !== null && value !== undefined && value !== '';
     switch (key) {
       case 'title':
-        lines.push(before ? `✏️ Novo nome (antes: "${before.title}").` : '✏️ Novo nome.');
+        lines.push(before ? `Novo nome (antes: "${before.title}").` : 'Novo nome.');
         break;
       case 'due_at':
         lines.push(
           typeof value === 'string'
-            ? `⏰ Novo prazo: ${formatDateTime(value, fmt.tz)}.`
-            : '⏰ Agora está sem prazo.',
+            ? `Novo prazo: ${formatDateTime(value, fmt.tz)}.`
+            : 'Agora está sem prazo.',
         );
         break;
       case 'assigned_to_member_id':
         lines.push(
           typeof value === 'string'
-            ? `👤 Agora está com ${fmt.memberName(value)}.`
-            : `👥 Agora é ${fmt.memberName(null).toLowerCase()}.`,
+            ? `Agora está com ${fmt.memberName(value)}.`
+            : `Agora é ${fmt.memberName(null).toLowerCase()}.`,
         );
         break;
       case 'priority':
-        lines.push(`❗ Prioridade: ${PRIORITY[String(value)] ?? String(value)}.`);
+        lines.push(`Prioridade: ${PRIORITY[String(value)] ?? String(value)}.`);
         break;
       case 'effort':
         lines.push(
-          set ? `💪 Esforço: ${EFFORT[String(value)] ?? String(value)}.` : '💪 Esforço removido.',
+          set ? `Esforço: ${EFFORT[String(value)] ?? String(value)}.` : 'Esforço removido.',
         );
         break;
       case 'category':
-        lines.push(set ? `🏷️ Categoria: ${String(value)}.` : '🏷️ Categoria removida.');
+        lines.push(set ? `Categoria: ${String(value)}.` : 'Categoria removida.');
         break;
       case 'room':
-        lines.push(set ? `🏠 Cômodo: ${String(value)}.` : '🏠 Cômodo removido.');
+        lines.push(set ? `Cômodo: ${String(value)}.` : 'Cômodo removido.');
         break;
       case 'location':
-        lines.push(set ? `📍 Local: ${String(value)}.` : '📍 Local removido.');
+        lines.push(set ? `Local: ${String(value)}.` : 'Local removido.');
         break;
       case 'preparation':
-        lines.push(set ? '🎒 Levar/preparar atualizado.' : '🎒 Levar/preparar removido.');
+        lines.push(set ? 'Levar/preparar atualizado.' : 'Levar/preparar removido.');
         break;
       case 'remind_before_minutes':
         lines.push(
           Array.isArray(value) && value.length > 0
-            ? `🔔 Avisos: ${value.map((m) => `${offsetLabel(Number(m))} antes`).join(', ')}.`
-            : '🔔 Sem avisos antes do prazo.',
+            ? `Avisos: ${value.map((m) => `${offsetLabel(Number(m))} antes`).join(', ')}.`
+            : 'Sem avisos antes do prazo.',
         );
         break;
       case 'reminder_mode':
         lines.push(
           value === 'custom'
-            ? '🔔 Avisos só do jeito escolhido neste item.'
-            : '🔔 Avisos voltaram ao padrão das suas Preferências.',
+            ? 'Avisos só do jeito escolhido neste item.'
+            : 'Avisos voltaram ao padrão das suas Preferências.',
         );
         break;
       case 'remind_at_due':
-        lines.push(value === true ? '🔔 Aviso na hora ligado.' : '🔕 Aviso na hora desligado.');
+        lines.push(value === true ? 'Aviso na hora ligado.' : 'Aviso na hora desligado.');
         break;
       case 'description':
-        lines.push(set ? '📝 Descrição atualizada.' : '📝 Descrição removida.');
+        lines.push(set ? 'Descrição atualizada.' : 'Descrição removida.');
         break;
     }
   }
@@ -215,9 +213,9 @@ function undoLines(r: ActionResult, intensity: PersonaIntensity, fmt: MessageFor
       lines.push(`Ação desfeita em ${q}.`);
   }
   if (r.cancelled_next_task_id)
-    lines.push('🔁 A próxima repetição criada por essa ação foi removida.');
-  if (r.recurrence_active === true) lines.push('🔁 As repetições voltaram a valer.');
-  if (r.recurrence_active === false) lines.push('🔁 As repetições foram encerradas.');
+    lines.push('A próxima repetição criada por essa ação foi removida.');
+  if (r.recurrence_active === true) lines.push('As repetições voltaram a valer.');
+  if (r.recurrence_active === false) lines.push('As repetições foram encerradas.');
   if (!personal && intensity !== 'off' && !isSensitive(r.task.title)) {
     lines[0] = `Autocrítica aceita. ${lines[0] ?? ''}`;
   }
@@ -241,9 +239,12 @@ export function cardHeader(kind: 'task' | 'appointment', what: string): string {
   return `${kind === 'task' ? '📋 TAREFA' : '📅 COMPROMISSO'} · ${what}`;
 }
 
-/** Cabeçalho de cartão com vários itens de uma vez: "🗂️ 3 ITENS · revisar". */
-export function batchHeader(count: number, what: string): string {
-  return `🗂️ ${count} ${count === 1 ? 'ITEM' : 'ITENS'} · ${what}`;
+/** Cabeçalho de cartão com vários itens de uma vez (ex.: "📅 3 ITENS · Agenda · revisar"). */
+export function batchHeader(count: number, what: string, scope?: 'personal' | 'home'): string {
+  const noun = `${count} ${count === 1 ? 'ITEM' : 'ITENS'}`;
+  if (scope === 'personal') return `📅 ${noun} · Agenda · ${what}`;
+  if (scope === 'home') return `📋 ${noun} · Casa · ${what}`;
+  return `🗂️ ${noun} · ${what}`;
 }
 
 /** Desfazer de um lote criado numa mesma mensagem: todos os itens foram cancelados juntos. */
@@ -280,7 +281,7 @@ function noopMessage(event: string, q: string, personal: boolean): string | null
 /**
  * Confirmação de uma ação: diz qual item (tarefa ou compromisso) foi afetado e o que mudou.
  * Uma linha por fato. No painel é texto corrido; no bot (`fmt.style === 'card'`) é um cartão com
- * cabeçalho, e o tempero da persona vem depois dele (só em tarefas da casa).
+ * cabeçalho, e o tempero da persona vem depois dele, separado por linha em branco (só em tarefas da casa).
  */
 export function resultMessage(
   event: PanelEvent,
@@ -309,10 +310,9 @@ export function resultMessage(
     if (event === 'created') details.push(...factLines(r.task, fmt));
     if (event === 'updated' && r.changes) details.push(...changeLines(r.changes, fmt, before));
     if (event === 'completed' || event === 'cancelled') {
-      if (r.recurrence_stopped === true)
-        details.push('🔁 As próximas repetições foram encerradas.');
+      if (r.recurrence_stopped === true) details.push('As próximas repetições foram encerradas.');
       else if (r.next_task?.due_at) {
-        details.push(`🔁 Próxima: ${formatDateTime(r.next_task.due_at, fmt.tz)}.`);
+        details.push(`Próxima: ${formatDateTime(r.next_task.due_at, fmt.tz)}.`);
       }
     }
   }
@@ -323,7 +323,7 @@ export function resultMessage(
     const body = r.event === 'action_undone' ? details : [q, ...details];
     const card = renderCard(header, body);
     const flavor = actionFlavor(event, r.task.title, intensity, r.task.module);
-    return flavor ? `${card}\n${flavor}` : card;
+    return flavor ? `${card}\n\n${flavor}` : card;
   }
 
   if (r.event === 'action_undone') return details.join('\n');

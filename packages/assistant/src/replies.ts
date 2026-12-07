@@ -9,7 +9,7 @@ import {
   type MessageFormat,
   type PersonaIntensity,
 } from '@camarada/persona';
-import { formatDateTime, formatDayLabel } from '@camarada/shared';
+import { dayKey, formatDateTime, formatDayLabel, utcToZonedInput } from '@camarada/shared';
 import { MAX_BATCH, type Intent, type IntentOf } from './intents.ts';
 
 export interface ReplyContext {
@@ -23,17 +23,18 @@ export function who(ctx: ReplyContext, memberId: string | null): string {
   return ctx.names.get(memberId) ?? 'Ex-membro';
 }
 
-export function taskLine(ctx: ReplyContext, t: Task, index?: number): string {
-  const parts = [
-    `${index === undefined ? '•' : `${index})`} ${t.title}`,
-    t.module === 'personal' ? '📅 Agenda' : who(ctx, t.assigned_to_member_id),
-  ];
+export function taskLine(ctx: ReplyContext, t: Task, index?: number, hideModule = false): string {
+  const parts = [`${index === undefined ? '•' : `${index})`} ${t.title}`];
+  if (!hideModule) {
+    parts.push(t.module === 'personal' ? 'Agenda' : who(ctx, t.assigned_to_member_id));
+  }
   if (t.due_at) parts.push(formatDateTime(t.due_at, ctx.tz));
   let line = parts.join(' — ');
-  if (t.status === 'completed') line += ' ✅';
-  else if (t.status === 'cancelled') line += ' (cancelada)';
-  else if (t.is_overdue) line += ' ⚠️ atrasada';
-  if (t.photo_count > 0) line += ` 📸${t.photo_count}`;
+  if (t.status === 'completed') line += t.module === 'personal' ? ' (concluído)' : ' (concluída)';
+  else if (t.status === 'cancelled')
+    line += t.module === 'personal' ? ' (cancelado)' : ' (cancelada)';
+  else if (t.is_overdue) line += t.module === 'personal' ? ' (atrasado)' : ' (atrasada)';
+  if (t.photo_count > 0) line += ` · ${t.photo_count} ${t.photo_count === 1 ? 'foto' : 'fotos'}`;
   return line;
 }
 
@@ -48,12 +49,13 @@ const STATUS_WORD: Record<string, [task: string, appointment: string]> = {
 export function detailsCard(ctx: ReplyContext, t: Task, extra: string[] = []): string {
   const personal = t.module === 'personal';
   const status = STATUS_WORD[t.status]?.[personal ? 1 : 0] ?? t.status;
+  const late = t.is_overdue ? (personal ? ' (atrasado)' : ' (atrasada)') : '';
   return renderCard(cardHeader(personal ? 'appointment' : 'task', 'detalhes'), [
     `"${t.title}"`,
     ...factLines(t, formatOf(ctx)),
-    `📌 Situação: ${status}${t.is_overdue ? ' ⚠️ atrasado' : ''}`,
-    ...(t.description ? [`📝 ${personal ? 'Observações' : 'Descrição'}: ${t.description}`] : []),
-    ...(t.photo_count > 0 ? [`📸 ${t.photo_count} foto(s)`] : []),
+    `Situação: ${status}${late}`,
+    ...(t.description ? [`${personal ? 'Observações' : 'Descrição'}: ${t.description}`] : []),
+    ...(t.photo_count > 0 ? [`${t.photo_count} ${t.photo_count === 1 ? 'foto' : 'fotos'}`] : []),
     ...extra,
   ]);
 }
@@ -66,7 +68,7 @@ export function nextCard(ctx: ReplyContext, t: Task): string {
     [
       `"${t.title}"`,
       ...factLines(t, formatOf(ctx)),
-      ...(t.is_overdue ? [`⚠️ ${personal ? 'Atrasado' : 'Atrasada'}`] : []),
+      ...(t.is_overdue ? [personal ? 'Atrasado' : 'Atrasada'] : []),
     ],
   );
 }
@@ -86,15 +88,117 @@ export function listReply(
   more: boolean,
   emptyText = panelText(ctx.intensity).emptyList,
 ): string {
-  if (tasks.length === 0) return `${header}\n${emptyText}`;
-  const lines = tasks.map((t, i) => taskLine(ctx, t, i + 1));
+  if (tasks.length === 0) return `${header}\n\n${emptyText}`;
+  const hideModule = tasks.every((t) => t.module === 'personal');
+  const lines = tasks.map((t, i) => taskLine(ctx, t, i + 1, hideModule));
   const tail =
     ctx.intensity === 'off'
       ? 'Use o número: "feito 1", "ver 1" ou "cancelar 1".'
       : 'Use o número, camarada: "feito 1", "ver 1" ou "cancelar 1".';
-  return [header, ...lines, ...(more ? ['…e mais. Use o painel para ver tudo.'] : []), tail].join(
-    '\n',
-  );
+  return [
+    header,
+    '',
+    ...lines,
+    ...(more ? ['…e mais. Use o painel para ver tudo.'] : []),
+    '',
+    tail,
+  ].join('\n');
+}
+
+export interface AgendaWeekInput {
+  today: string;
+  weekStart: string;
+  weekEnd: string;
+  todayItems: Task[];
+  earlierItems: Task[];
+  upcomingItems: Task[];
+  outsideCount: number;
+  more: boolean;
+}
+
+const shortDay = (key: string) =>
+  formatDayLabel(key, { weekday: 'short', day: '2-digit', month: '2-digit' });
+const shortDate = (key: string) => `${key.slice(8, 10)}/${key.slice(5, 7)}`;
+
+function agendaItemLine(
+  ctx: ReplyContext,
+  t: Task,
+  index: number,
+  options: { showDetails?: boolean; omitOverdue?: boolean } = {},
+): string {
+  const time = t.due_at ? utcToZonedInput(t.due_at, ctx.tz).time : '';
+  const head = time && time !== '23:59' ? `${index}) ${time} — ${t.title}` : `${index}) ${t.title}`;
+  const tags: string[] = [];
+  if (t.is_overdue && !options.omitOverdue) tags.push('atrasado');
+  if (options.showDetails && t.location) tags.push(t.location);
+  if (options.showDetails && t.remind_before_minutes.length > 0) {
+    const offsets = [...t.remind_before_minutes]
+      .sort((a, b) => a - b)
+      .map((m) => `${offsetLabel(m)} antes`)
+      .join(', ');
+    tags.push(`aviso ${offsets}`);
+  }
+  return tags.length > 0 ? `${head} (${tags.join(' · ')})` : head;
+}
+
+/**
+ * Agenda da semana (segunda a domingo): compromissos de hoje dentro do cartão e os demais dias
+ * da semana agrupados sob a data, sem repetir dia nem "Agenda" em cada linha.
+ */
+export function agendaWeekReply(ctx: ReplyContext, data: AgendaWeekInput): string {
+  const { today, weekStart, weekEnd, todayItems, earlierItems, upcomingItems, outsideCount, more } =
+    data;
+  const total = todayItems.length + earlierItems.length + upcomingItems.length;
+  const outsideNote =
+    outsideCount > 0
+      ? `${total > 0 ? 'Mais' : 'Há'} ${outsideCount} ${outsideCount === 1 ? 'compromisso fora' : 'compromissos fora'} desta semana — veja no painel.`
+      : null;
+
+  if (total === 0) {
+    const emptyCard = renderCard(
+      `📅 AGENDA · semana (${shortDate(weekStart)} a ${shortDate(weekEnd)})`,
+      ['Nenhum compromisso nesta semana.'],
+    );
+    return outsideNote ? `${emptyCard}\n\n${outsideNote}` : emptyCard;
+  }
+
+  let num = 1;
+  const todayLines =
+    todayItems.length > 0
+      ? todayItems.map((t) => agendaItemLine(ctx, t, num++, { showDetails: true }))
+      : ['Nenhum compromisso hoje.'];
+  const blocks: string[] = [renderCard(`📅 AGENDA · hoje (${shortDay(today)})`, todayLines)];
+
+  const groupByDay = (list: Task[], suffix = '', omitOverdue = false): string[] => {
+    const groups: { day: string; lines: string[] }[] = [];
+    for (const t of list) {
+      const d = t.due_at ? dayKey(t.due_at, ctx.tz) : today;
+      let g = groups.at(-1);
+      if (!g || g.day !== d) {
+        g = { day: d, lines: [] };
+        groups.push(g);
+      }
+      g.lines.push(agendaItemLine(ctx, t, num++, { omitOverdue }));
+    }
+    return groups.map((g) => `${shortDay(g.day)}${suffix}\n${g.lines.join('\n')}`);
+  };
+
+  if (earlierItems.length > 0) {
+    blocks.push(...groupByDay(earlierItems, ' (atrasados)', true));
+  }
+  if (upcomingItems.length > 0) {
+    blocks.push(
+      `Próximos dias (até ${shortDay(weekEnd)}):\n\n${groupByDay(upcomingItems).join('\n\n')}`,
+    );
+  }
+  if (more) blocks.push('…e mais. Use o painel para ver tudo.');
+  if (outsideNote) blocks.push(outsideNote);
+  const tail =
+    ctx.intensity === 'off'
+      ? 'Use o número: "feito 1", "ver 1" ou "cancelar 1".'
+      : 'Use o número, camarada: "feito 1", "ver 1" ou "cancelar 1".';
+  blocks.push(tail);
+  return blocks.join('\n\n');
 }
 
 const HELP_TOPICS: Record<string, string> = {
@@ -280,14 +384,14 @@ export function draftCard(ctx: ReplyContext, d: DraftView): string {
     `"${d.title}"`,
     ...facts,
     // A Agenda já mostra os avisos nas linhas de fatos.
-    ...(!d.personal && alerts ? [`🔔 Avisos: ${alerts}`] : []),
-    ...(d.dueAt && !alerts ? ['🔕 Sem aviso antes'] : []),
-    ...(d.priority === 'high' ? ['❗ Prioridade: alta'] : []),
+    ...(!d.personal && alerts ? [`Avisos: ${alerts}`] : []),
+    ...(d.dueAt && !alerts ? ['Sem aviso antes'] : []),
+    ...(d.priority === 'high' ? ['Prioridade: alta'] : []),
   ];
   return [
     renderCard(cardHeader(d.personal ? 'appointment' : 'task', 'revisar'), lines),
     '',
-    'Confirma? Para ajustar, escreva (ex.: "às 16h" ou "sem aviso").',
+    'Para ajustar: "às 16h" ou "sem aviso".',
   ].join('\n');
 }
 
@@ -312,39 +416,50 @@ export function batchQuestion(
   return `${header}\nQue horas? (ex.: 15h ou 9h30)`;
 }
 
-/** Uma linha de fatos por item do lote: onde fica, com quem, quando e avisos. */
-function batchFacts(ctx: ReplyContext, d: DraftView): string {
-  const parts = [
-    d.personal ? '📅 Agenda' : `👤 ${who(ctx, d.assignee)}`,
-    d.dueAt ? formatDateTime(d.dueAt, ctx.tz) : 'sem prazo',
-  ];
+function batchScope(items: DraftView[]): 'personal' | 'home' | undefined {
+  if (items.length === 0) return undefined;
+  if (items.every((i) => i.personal)) return 'personal';
+  if (items.every((i) => !i.personal)) return 'home';
+  return undefined;
+}
+
+/** Uma linha limpa de fatos por item do lote, sem emojis repetidos. */
+function batchFacts(ctx: ReplyContext, d: DraftView, scope?: 'personal' | 'home'): string {
+  const parts: string[] = [];
+  if (scope !== 'personal') {
+    parts.push(d.personal ? 'Agenda' : who(ctx, d.assignee));
+  }
+  parts.push(d.dueAt ? formatDateTime(d.dueAt, ctx.tz) : 'sem prazo');
   if (d.dueAt) {
     parts.push(
       d.remindBefore.length
-        ? `🔔 ${d.remindBefore.map((m) => `${offsetLabel(m)} antes`).join(', ')}`
-        : '🔕 sem aviso',
+        ? `aviso ${d.remindBefore.map((m) => `${offsetLabel(m)} antes`).join(', ')}`
+        : 'sem aviso',
     );
   }
-  if (d.priority === 'high') parts.push('❗ alta');
+  if (d.priority === 'high') parts.push('alta');
   return parts.join(' · ');
 }
 
-function batchLines(ctx: ReplyContext, items: DraftView[]): string[] {
-  return items.flatMap((d, i) => [`${i + 1}) "${d.title}"`, `   ${batchFacts(ctx, d)}`]);
+function batchLines(ctx: ReplyContext, items: DraftView[], scope?: 'personal' | 'home'): string[] {
+  return items.flatMap((d, i) => [
+    ...(i > 0 ? [''] : []),
+    `${i + 1}) "${d.title}"`,
+    `   ${batchFacts(ctx, d, scope)}`,
+  ]);
 }
 
 /** Cartão único e numerado para revisar todos os itens de uma mensagem antes de gravar. */
 export function batchCard(ctx: ReplyContext, items: DraftView[], truncated = false): string {
   const n = items.length;
+  const scope = batchScope(items);
   return [
-    renderCard(batchHeader(n, 'revisar'), batchLines(ctx, items)),
+    renderCard(batchHeader(n, 'revisar', scope), batchLines(ctx, items, scope)),
     ...(truncated
-      ? [`Só consigo ${MAX_BATCH} itens por mensagem; os demais ficaram de fora.`]
+      ? ['', `Só consigo ${MAX_BATCH} itens por mensagem; os demais ficaram de fora.`]
       : []),
     '',
-    n > 1
-      ? `Confirma os ${n} itens? Para ajustar, diga o número (ex.: "2 às 16h" ou "tirar 2").`
-      : 'Confirma? Para ajustar, diga o número (ex.: "1 às 16h" ou "tirar 1").',
+    n > 1 ? 'Para ajustar: "2 às 16h" ou "tirar 2".' : 'Para ajustar: "1 às 16h" ou "tirar 1".',
   ].join('\n');
 }
 
@@ -359,7 +474,11 @@ export function batchCreatedCard(ctx: ReplyContext, tasks: Task[]): string {
     priority: t.priority,
   }));
   const n = tasks.length;
-  return renderCard(batchHeader(n, n === 1 ? 'criado' : 'criados'), batchLines(ctx, items));
+  const scope = batchScope(items);
+  return renderCard(
+    batchHeader(n, n === 1 ? 'criado' : 'criados', scope),
+    batchLines(ctx, items, scope),
+  );
 }
 
 /** Vários itens numa mensagem, mas a IA não respondeu: nada é criado com o texto inteiro. */
