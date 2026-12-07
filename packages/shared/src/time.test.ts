@@ -5,6 +5,7 @@ import {
   addMonths,
   dayKey,
   dayStartUtc,
+  mondayWeekRange,
   startOfMonth,
   startOfWeek,
   utcToZonedInput,
@@ -47,6 +48,15 @@ describe('aritmética de dias', () => {
     expect(weekday('2026-10-26')).toBe(1);
     expect(startOfWeek('2026-10-26')).toBe('2026-10-25');
     expect(startOfWeek('2026-10-25')).toBe('2026-10-25');
+  });
+
+  it('semana da agenda vai de segunda a domingo', () => {
+    // 2026-12-07 é segunda-feira; 2026-12-13 é domingo.
+    expect(mondayWeekRange('2026-12-07')).toEqual({ start: '2026-12-07', end: '2026-12-13' });
+    expect(mondayWeekRange('2026-12-09')).toEqual({ start: '2026-12-07', end: '2026-12-13' });
+    expect(mondayWeekRange('2026-12-13')).toEqual({ start: '2026-12-07', end: '2026-12-13' });
+    // Virada de mês: domingo 01/11 pertence à semana começada na segunda 26/10.
+    expect(mondayWeekRange('2026-11-01')).toEqual({ start: '2026-10-26', end: '2026-11-01' });
   });
 
   it('navega por meses', () => {

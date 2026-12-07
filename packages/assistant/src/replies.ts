@@ -9,7 +9,7 @@ import {
   type MessageFormat,
   type PersonaIntensity,
 } from '@camarada/persona';
-import { formatDateTime, formatDayLabel } from '@camarada/shared';
+import { dayKey, formatDateTime, formatDayLabel, utcToZonedInput } from '@camarada/shared';
 import { MAX_BATCH, type Intent, type IntentOf } from './intents.ts';
 
 export interface ReplyContext {
@@ -103,6 +103,102 @@ export function listReply(
     '',
     tail,
   ].join('\n');
+}
+
+export interface AgendaWeekInput {
+  today: string;
+  weekStart: string;
+  weekEnd: string;
+  todayItems: Task[];
+  earlierItems: Task[];
+  upcomingItems: Task[];
+  outsideCount: number;
+  more: boolean;
+}
+
+const shortDay = (key: string) =>
+  formatDayLabel(key, { weekday: 'short', day: '2-digit', month: '2-digit' });
+const shortDate = (key: string) => `${key.slice(8, 10)}/${key.slice(5, 7)}`;
+
+function agendaItemLine(
+  ctx: ReplyContext,
+  t: Task,
+  index: number,
+  options: { showDetails?: boolean; omitOverdue?: boolean } = {},
+): string {
+  const time = t.due_at ? utcToZonedInput(t.due_at, ctx.tz).time : '';
+  const head = time && time !== '23:59' ? `${index}) ${time} — ${t.title}` : `${index}) ${t.title}`;
+  const tags: string[] = [];
+  if (t.is_overdue && !options.omitOverdue) tags.push('atrasado');
+  if (options.showDetails && t.location) tags.push(t.location);
+  if (options.showDetails && t.remind_before_minutes.length > 0) {
+    const offsets = [...t.remind_before_minutes]
+      .sort((a, b) => a - b)
+      .map((m) => `${offsetLabel(m)} antes`)
+      .join(', ');
+    tags.push(`aviso ${offsets}`);
+  }
+  return tags.length > 0 ? `${head} (${tags.join(' · ')})` : head;
+}
+
+/**
+ * Agenda da semana (segunda a domingo): compromissos de hoje dentro do cartão e os demais dias
+ * da semana agrupados sob a data, sem repetir dia nem "Agenda" em cada linha.
+ */
+export function agendaWeekReply(ctx: ReplyContext, data: AgendaWeekInput): string {
+  const { today, weekStart, weekEnd, todayItems, earlierItems, upcomingItems, outsideCount, more } =
+    data;
+  const total = todayItems.length + earlierItems.length + upcomingItems.length;
+  const outsideNote =
+    outsideCount > 0
+      ? `${total > 0 ? 'Mais' : 'Há'} ${outsideCount} ${outsideCount === 1 ? 'compromisso fora' : 'compromissos fora'} desta semana — veja no painel.`
+      : null;
+
+  if (total === 0) {
+    const emptyCard = renderCard(
+      `📅 AGENDA · semana (${shortDate(weekStart)} a ${shortDate(weekEnd)})`,
+      ['Nenhum compromisso nesta semana.'],
+    );
+    return outsideNote ? `${emptyCard}\n\n${outsideNote}` : emptyCard;
+  }
+
+  let num = 1;
+  const todayLines =
+    todayItems.length > 0
+      ? todayItems.map((t) => agendaItemLine(ctx, t, num++, { showDetails: true }))
+      : ['Nenhum compromisso hoje.'];
+  const blocks: string[] = [renderCard(`📅 AGENDA · hoje (${shortDay(today)})`, todayLines)];
+
+  const groupByDay = (list: Task[], suffix = '', omitOverdue = false): string[] => {
+    const groups: { day: string; lines: string[] }[] = [];
+    for (const t of list) {
+      const d = t.due_at ? dayKey(t.due_at, ctx.tz) : today;
+      let g = groups.at(-1);
+      if (!g || g.day !== d) {
+        g = { day: d, lines: [] };
+        groups.push(g);
+      }
+      g.lines.push(agendaItemLine(ctx, t, num++, { omitOverdue }));
+    }
+    return groups.map((g) => `${shortDay(g.day)}${suffix}\n${g.lines.join('\n')}`);
+  };
+
+  if (earlierItems.length > 0) {
+    blocks.push(...groupByDay(earlierItems, ' (atrasados)', true));
+  }
+  if (upcomingItems.length > 0) {
+    blocks.push(
+      `Próximos dias (até ${shortDay(weekEnd)}):\n\n${groupByDay(upcomingItems).join('\n\n')}`,
+    );
+  }
+  if (more) blocks.push('…e mais. Use o painel para ver tudo.');
+  if (outsideNote) blocks.push(outsideNote);
+  const tail =
+    ctx.intensity === 'off'
+      ? 'Use o número: "feito 1", "ver 1" ou "cancelar 1".'
+      : 'Use o número, camarada: "feito 1", "ver 1" ou "cancelar 1".';
+  blocks.push(tail);
+  return blocks.join('\n\n');
 }
 
 const HELP_TOPICS: Record<string, string> = {

@@ -17,9 +17,11 @@ import {
 } from '@camarada/persona';
 import {
   addDays,
+  dayKey,
   dayStartUtc,
   formatDayLabel,
   formatDateTime,
+  mondayWeekRange,
   normalizeText,
   startOfWeek,
   todayKey,
@@ -37,6 +39,7 @@ import {
 } from './intents.ts';
 import type { ChatModel } from './model.ts';
 import {
+  agendaWeekReply,
   batchCard,
   batchCreatedCard,
   batchFallbackReply,
@@ -195,6 +198,8 @@ export interface AssistantDeps {
   members: MemberService;
   state: AssistantStateStore;
   model?: ChatModel | null;
+  /** Relógio injetável (para testes determinísticos); padrão = `new Date()`. */
+  now?: () => Date;
 }
 
 export interface AssistantInput {
@@ -262,6 +267,7 @@ function trainingOf(m: MemberContext['member']): Turn['training'] {
 }
 
 export function createAssistant(deps: AssistantDeps) {
+  const now = () => deps.now?.() ?? new Date();
   const scopeOf = (t: Turn) => ({
     householdId: t.member.member.household_id,
     actorMemberId: t.member.member.id,
@@ -402,7 +408,7 @@ export function createAssistant(deps: AssistantDeps) {
     const turn: Turn = {
       member,
       key: input.key,
-      today: todayKey(tz),
+      today: todayKey(tz, now()),
       rc: {
         intensity: member.member.persona_intensity,
         tz,
@@ -750,7 +756,7 @@ export function createAssistant(deps: AssistantDeps) {
     const tz = turn.rc.tz;
     if (date) return zonedToUtcIso(date, time ?? '23:59', tz);
     const todayAt = zonedToUtcIso(turn.today, time ?? '23:59', tz);
-    return new Date(todayAt) > new Date()
+    return new Date(todayAt) > now()
       ? todayAt
       : zonedToUtcIso(addDays(turn.today, 1), time ?? '23:59', tz);
   }
@@ -1182,7 +1188,53 @@ export function createAssistant(deps: AssistantDeps) {
     };
   }
 
+  async function agendaWeek(turn: Turn): Promise<string> {
+    const { tasks } = await deps.tasks.listTasks({
+      householdId: turn.member.member.household_id,
+      limit: 200,
+      view: 'open',
+      module: 'personal',
+      viewerMemberId: turn.member.member.id,
+    });
+    const { start, end } = mondayWeekRange(turn.today);
+    const todayItems: Task[] = [];
+    const earlierItems: Task[] = [];
+    const upcomingItems: Task[] = [];
+    let outsideCount = 0;
+
+    for (const t of tasks) {
+      if (!t.due_at) {
+        outsideCount++;
+        continue;
+      }
+      const d = dayKey(t.due_at, turn.rc.tz);
+      if (d === turn.today) todayItems.push(t);
+      else if (d >= start && d < turn.today) earlierItems.push(t);
+      else if (d > turn.today && d <= end) upcomingItems.push(t);
+      else outsideCount++;
+    }
+
+    const ordered = [...todayItems, ...earlierItems, ...upcomingItems];
+    const shown = ordered.slice(0, MAX_LIST);
+    const shownIds = new Set(shown.map((t) => t.id));
+    turn.next = { list: shown.map((t) => t.id) };
+    turn.event = 'list';
+    if (shown.length > 0) turn.tip = 'done_number';
+
+    return agendaWeekReply(turn.rc, {
+      today: turn.today,
+      weekStart: start,
+      weekEnd: end,
+      todayItems: todayItems.filter((t) => shownIds.has(t.id)),
+      earlierItems: earlierItems.filter((t) => shownIds.has(t.id)),
+      upcomingItems: upcomingItems.filter((t) => shownIds.has(t.id)),
+      outsideCount,
+      more: ordered.length > shown.length,
+    });
+  }
+
   async function listTasks(turn: Turn, intent: IntentOf<'list_tasks'>): Promise<string> {
+    if (intent.view === 'agenda') return agendaWeek(turn);
     const hh = turn.member.member.household_id;
     const text = panelText(turn.rc.intensity);
     const weekStart = dayStartUtc(startOfWeek(turn.today), turn.rc.tz);
@@ -1209,7 +1261,7 @@ export function createAssistant(deps: AssistantDeps) {
           await deps.tasks.listTasks({
             ...base,
             view: 'due',
-            from: new Date().toISOString(),
+            from: now().toISOString(),
             to: dayStartUtc(addDays(turn.today, 8), turn.rc.tz),
           })
         ).tasks;
@@ -1259,18 +1311,6 @@ export function createAssistant(deps: AssistantDeps) {
           (t) => t.photo_count > 0 && t.status !== 'cancelled',
         );
         break;
-      case 'agenda':
-        header = '📅 Sua agenda (só você vê):';
-        tasks = (
-          await deps.tasks.listTasks({
-            householdId: hh,
-            limit: 200,
-            view: 'open',
-            module: 'personal',
-            viewerMemberId: turn.member.member.id,
-          })
-        ).tasks;
-        break;
       case 'today':
         header = '📌 Hoje e atrasadas (casa):';
         tasks = (
@@ -1288,15 +1328,9 @@ export function createAssistant(deps: AssistantDeps) {
     turn.next = { list: shown.map((t) => t.id) };
     turn.event = 'list';
     if (shown.length > 0) turn.tip = 'done_number';
-    const list = listReply(
-      turn.rc,
-      header,
-      shown,
-      tasks.length > shown.length,
-      intent.view === 'agenda' ? text.emptyAgenda : undefined,
-    );
-    // "tarefas" e "agenda" abrem com a próxima pendência em cartão; a lista vem ordenada por prazo.
-    const next = intent.view === 'open' || intent.view === 'agenda' ? shown[0] : undefined;
+    const list = listReply(turn.rc, header, shown, tasks.length > shown.length);
+    // "tarefas" abre com a próxima pendência em cartão; a lista vem ordenada por prazo.
+    const next = intent.view === 'open' ? shown[0] : undefined;
     return next ? `${nextCard(turn.rc, next)}\n\n${list}` : list;
   }
 

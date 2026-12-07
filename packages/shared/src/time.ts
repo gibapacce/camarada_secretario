@@ -73,6 +73,12 @@ export function startOfWeek(key: string): string {
   return addDays(key, -weekday(key));
 }
 
+/** Semana de segunda a domingo que contém `key`. */
+export function mondayWeekRange(key: string): { start: string; end: string } {
+  const start = addDays(key, -((weekday(key) + 6) % 7));
+  return { start, end: addDays(start, 6) };
+}
+
 export function startOfMonth(key: string): string {
   return `${key.slice(0, 7)}-01`;
 }

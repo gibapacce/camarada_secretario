@@ -7,6 +7,18 @@ Registro do que já foi entregue, do mais novo para o mais antigo. O que ainda f
 branch (ou PR) e uma ou duas linhas do que mudou, mais links. O detalhe longo mora em
 [architecture.md](architecture.md), [persona.md](persona.md) e [telegram.md](telegram.md), não aqui.
 
+## 07/12/2026 — Agenda da semana (segunda a domingo) agrupada por dia e cartões com divisórias horizontais
+
+`/agenda` passa a mostrar apenas os compromissos da semana atual (segunda a domingo): os de hoje
+ficam dentro do cartão e os dos próximos dias (até domingo) vêm agrupados sob cada data (`ter.,
+08/12`, `qui., 10/12`), só com horário e título — sem repetir data nem "Agenda" em cada linha. Os
+cartões ganham divisórias horizontais (`──`) para separar cabeçalho e áreas sem a barra vertical
+à esquerda (`│`). Branch `feat/agenda-semana-card-horizontal`.
+([cartão](../packages/persona/src/card.ts),
+[semana](../packages/shared/src/time.ts),
+[respostas](../packages/assistant/src/replies.ts),
+[motor](../packages/assistant/src/engine.ts))
+
 ## 07/12/2026 — Cartões e mensagens do bot mais limpos e arejados
 
 Remove as bordas de desenho (`┌│└`) dos cartões, limita a no máximo um emoji por bloco (no

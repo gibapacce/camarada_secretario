@@ -57,7 +57,15 @@ beforeEach(async () => {
 
 const run = (local: string) => runReminders({ reminders, telegram, panelUrl: PANEL }, at(local));
 
-const CARD_TEXT = ['⏰ LEMBRETE · TAREFA', '', '"Levar o lixo"', 'Vence hoje às 15:00'].join('\n');
+const RULE = '──────────────────────';
+const CARD_TEXT = [
+  RULE,
+  '⏰ LEMBRETE · TAREFA',
+  RULE,
+  '"Levar o lixo"',
+  'Vence hoje às 15:00',
+  RULE,
+].join('\n');
 
 describe('runReminders', () => {
   it('envia o lembrete em cartão com os botões de ação e o da tarefa, uma única vez', async () => {
@@ -99,12 +107,14 @@ describe('runReminders', () => {
     const message = must(sent.find((s) => s.text.includes('COMPROMISSO')));
     expect(message.text).toBe(
       [
+        RULE,
         '⏰ LEMBRETE · COMPROMISSO',
-        '',
+        RULE,
         '"Dentista"',
         'Hoje às 16:00',
         'Local: Clínica Sorriso',
         'Levar/preparar: Carteirinha',
+        RULE,
       ].join('\n'),
     );
     const link = message.keyboard?.[1]?.[0];

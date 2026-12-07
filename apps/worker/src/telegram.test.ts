@@ -243,12 +243,12 @@ describe('conversa', () => {
   it('/agenda e "me lembra de..." usam a Agenda pessoal pelo Telegram', async () => {
     await post(update('tarefa: lavar a louça'));
     // Um pedido novo no meio da pergunta deixa o rascunho anterior de lado.
-    await post(update('Me lembra de ir ao dentista amanhã às 15h'));
+    await post(update('Me lembra de ir ao dentista hoje às 23h'));
     expect(sent[1]?.text).toContain('📅 COMPROMISSO · revisar');
     await post(update('sim'));
     await post(update('/agenda@camarada_bot'));
     expect(sent[2]?.text).toContain('📅 COMPROMISSO · criado');
-    expect(sent[3]?.text).toContain('1) Ir ao dentista');
+    expect(sent[3]?.text).toContain('1) 23:00 — Ir ao dentista');
     expect(sent[3]?.text).not.toContain('louça');
     expect((await tasks.listTasks({ householdId: f.householdId })).tasks).toHaveLength(0);
   });

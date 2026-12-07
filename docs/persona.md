@@ -67,26 +67,29 @@ com a IA fora do ar. A IA só interpreta o que a pessoa escreveu; o backend vali
 
 ## Cartões: tarefa, compromisso e lembrete
 
-No bot (Telegram e conversa do painel), confirmações, detalhes e lembretes saem em um **cartão**
-limpo e arejado, sem bordas de desenho (`┌│└`) e com no máximo um emoji por bloco (no cabeçalho).
-O tema da persona vem em uma linha **depois** do cartão, separado por linha em branco.
+No bot (Telegram e conversa do painel), confirmações, detalhes, agenda do dia e lembretes saem em
+um **cartão** com separações horizontais (`──`), sem barra vertical à esquerda (`│`) e com no
+máximo um emoji por bloco (no cabeçalho). O tema da persona vem em uma linha **depois** do cartão,
+separado por linha em branco.
 
 ```text
+──────────────────────
 📋 TAREFA · criada
-
+──────────────────────
 "Lavar a louça"
 Responsável: Pedro
 Prazo: sex., 20/11, 20:00
+──────────────────────
 
 Missão registrada. Que as patas do proletariado façam o seu trabalho. Miau!
 ```
 
 - **Cabeçalhos:** `📋 TAREFA · criada`, `📅 COMPROMISSO · criado` (concordância correta),
-  `📅 4 ITENS · Agenda · revisar`, `⏰ LEMBRETE · TAREFA`, `⏰ LEMBRETE · COMPROMISSO`,
-  `⚠️ ATRASADA · TAREFA`, `⚠️ ATRASADO · COMPROMISSO` e `... · detalhes`.
-- **Sem bordas nem `parse_mode`, de propósito:** o Telegram usa fonte proporcional e o título é
-  dado de usuário; cabeçalho + linha em branco + fatos sem emojis repetidos lê melhor no celular
-  (`renderCard`, em [card.ts](../packages/persona/src/card.ts)).
+  `📅 AGENDA · hoje (seg., 07/12)`, `📅 4 ITENS · Agenda · revisar`, `⏰ LEMBRETE · TAREFA`,
+  `⏰ LEMBRETE · COMPROMISSO`, `⚠️ ATRASADA · TAREFA`, `⚠️ ATRASADO · COMPROMISSO` e `... · detalhes`.
+- **Separações horizontais, sem barra vertical (`│`) nem `parse_mode`:** o Telegram usa fonte
+  proporcional e o título é dado de usuário; só divisórias horizontais separam as áreas sem
+  quebrar linhas longas tortas no celular (`renderCard`, em [card.ts](../packages/persona/src/card.ts)).
 - **Compromissos (Agenda):** tom sempre objetivo de secretário, sem tema, sem as palavras
   "tarefa" e "missão", em qualquer intensidade. Os lembretes citam local e "levar/preparar".
 - **Tarefas da casa:** o tema entra só como a linha depois do cartão (sem emojis extras); assuntos

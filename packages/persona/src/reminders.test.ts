@@ -18,7 +18,9 @@ const base: ReminderInput = {
   timezone: tz,
   shared: false,
 };
-const card = (header: string, ...lines: string[]) => [header, '', ...lines].join('\n');
+const RULE = '──────────────────────';
+const card = (header: string, ...lines: string[]) =>
+  [RULE, header, RULE, ...lines, RULE].join('\n');
 
 describe('reminderMessage', () => {
   it('tarefa: cartão limpo com cabeçalho "LEMBRETE · TAREFA", hoje/amanhã e hora no fuso da casa', () => {
@@ -88,7 +90,7 @@ describe('reminderMessage', () => {
         dueAt: '2026-11-21T02:59:00.000Z',
         sentAt: '2026-11-20T12:00:00.000Z',
       }),
-    ).toMatch(/\nVence hoje$/);
+    ).toContain('\nVence hoje\n');
   });
 
   it('atraso conta os dias pelo calendário da casa e pede para concluir ou remarcar', () => {
