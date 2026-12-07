@@ -380,3 +380,25 @@ describe('configuração pelo serviço (antecedências)', () => {
     expect(rows.rows).toHaveLength(0);
   });
 });
+
+describe('sem horário de silêncio (início igual ao fim)', () => {
+  beforeEach(async () => {
+    await pg.query(
+      `update households set quiet_start = '00:00', quiet_end = '00:00' where id = $1`,
+      [f.householdId],
+    );
+  });
+
+  it('os lembretes saem a qualquer hora, inclusive de madrugada', async () => {
+    await task({ due: '2026-11-21 03:00', offsets: [60] });
+    expect(summary(await sendAll('2026-11-21 02:00'))).toEqual([['before', 60]]);
+    expect(summary(await sendAll('2026-11-21 03:00'))).toEqual([['due', null]]);
+  });
+
+  it('tarefa só com data (23:59) continua avisando no prazo às 9h, e não à meia-noite', async () => {
+    await task({ due: '2026-11-21 23:59', offsets: [] });
+    expect(await claim('2026-11-21 08:55')).toEqual([]);
+    expect(summary(await sendAll('2026-11-21 09:00'))).toEqual([['due', null]]);
+    expect(await claim('2026-11-21 23:59')).toEqual([]);
+  });
+});

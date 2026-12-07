@@ -293,12 +293,15 @@ do Supabase; o navegador nunca a recebe.
   Preferências (`household_members.remind_*`).
 - **Destinatário:** o responsável, ou todas as pessoas ativas com Telegram quando a tarefa é
   coletiva. Tarefas de treino, concluídas, canceladas ou sem prazo não geram lembrete.
-- **Silêncio:** nada sai entre `households.quiet_start` e `quiet_end` (21:00 às 09:00). Para
+- **Silêncio:** nada sai entre `households.quiet_start` e `quiet_end` (padrão de casa nova: 21:00
+  às 09:00; início igual ao fim desliga o silêncio, e a casa atual está sem silêncio desde a
+  migration `20261207190000_no_quiet_hours`). Para
   calcular horários, o silêncio começa 30 minutos antes (20:30): com o Cron de 5 em 5 minutos, um
   horário como 20:59 seria pulado. Prazo nessa faixa antecipa o lembrete para o fim do silêncio
   anterior (tarefa só com data, 23:59, avisa às 09:00 do dia). O de 24 h vai para o limite mais
   próximo (20:30 ou 09:00) e é omitido se o do prazo sair antes, junto ou já tiver chegado a hora
-  dele. Lembretes anteriores à criação da tarefa não são enviados. O lembrete do prazo vale até
+  dele. Sem silêncio, os lembretes saem a qualquer hora, mas a tarefa só com data continua
+  avisando no prazo às 09:00 do dia. Lembretes anteriores à criação da tarefa não são enviados. O lembrete do prazo vale até
   2 h depois; após uma queda longa, os perdidos são descartados, não acumulados.
 - **Deduplicação:** `reminder_deliveries.deduplication_key` única por tipo, tarefa, pessoa e prazo
   (ou dia, no atraso). Mudar o prazo gera chave nova e cancela a antiga.
@@ -343,7 +346,9 @@ do Supabase; o navegador nunca a recebe.
   valendo; a série herda o modo e "desfazer" o restaura. Regra em `_reminder_candidates`
   (migration `20261204150000_alert_settings`).
 - **Ajustes da casa** (sem tela no painel por enquanto; altere por SQL): `quiet_start`,
-  `quiet_end`, `overdue_reminder_time` e `overdue_reminder_days` (0 = todo dia, até 1 ano).
+  `quiet_end` (iguais = sem silêncio; para voltar ao padrão:
+  `update households set quiet_start = '21:00', quiet_end = '09:00';`), `overdue_reminder_time` e
+  `overdue_reminder_days` (0 = todo dia, até 1 ano).
 
 ## Por que não WhatsApp (por enquanto)
 

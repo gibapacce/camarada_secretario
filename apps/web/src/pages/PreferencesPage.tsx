@@ -24,13 +24,16 @@ export function PreferencesPage() {
   const [busy, setBusy] = useState(false);
   const { reminders } = me.member;
   const h = me.household;
+  // Início igual ao fim = sem silêncio; aí a tarefa só com data avisa às 9h.
+  const quiet = h.quiet_start !== h.quiet_end;
+  const dateOnlyHour = quiet ? hour(h.quiet_end) : '9h';
 
   const REMINDERS: { key: ReminderKey; checked: boolean; label: string; hint: string }[] = [
     {
       key: 'due',
       checked: reminders.due,
       label: 'No prazo',
-      hint: 'na hora do prazo; tarefa só com data avisa às ' + hour(h.quiet_end) + ' do dia.',
+      hint: `na hora do prazo; tarefa só com data avisa às ${dateOnlyHour} do dia.`,
     },
     {
       key: 'overdue',
@@ -129,8 +132,10 @@ export function PreferencesPage() {
           </label>
         ))}
         <p className="muted">
-          Silêncio das {hour(h.quiet_start)} às {hour(h.quiet_end)}: nenhum lembrete sai nesse
-          horário. Tarefas coletivas lembram as duas pessoas.
+          {quiet
+            ? `Silêncio das ${hour(h.quiet_start)} às ${hour(h.quiet_end)}: nenhum lembrete sai nesse horário.`
+            : 'Sem horário de silêncio: os lembretes saem a qualquer hora.'}{' '}
+          Tarefas coletivas lembram as duas pessoas.
         </p>
       </fieldset>
 

@@ -729,6 +729,20 @@ describe('App', () => {
     );
   });
 
+  it('sem horário de silêncio (início igual ao fim), diz que os lembretes saem a qualquer hora', async () => {
+    const api = fakeApi('full');
+    const ctx = context('full');
+    api.me.mockImplementation(() =>
+      Promise.resolve({
+        ...ctx,
+        household: { ...ctx.household, quiet_start: '00:00', quiet_end: '00:00' },
+      }),
+    );
+    renderApp({ auth: fakeAuth(true), api }, '/preferencias');
+    expect(await screen.findByText(/Sem horário de silêncio/)).toBeDefined();
+    expect(screen.getByText(/tarefa só com data avisa às 9h do dia/)).toBeDefined();
+  });
+
   it('mostra as fotos da tarefa com URL temporária e legenda', async () => {
     renderApp({ auth: fakeAuth(true), api: fakeApi('full') }, `/tarefas/${task().id}`);
     const img = await screen.findByRole('img', { name: 'Antes da faxina' });
