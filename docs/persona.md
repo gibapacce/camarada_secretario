@@ -92,7 +92,8 @@ Missão registrada. Que as patas do proletariado façam o seu trabalho. Miau!
   com cabeçalho `📅 AGENDA · seg., 07/12`, bloco `⚠️ ATRASADOS` no topo quando houver, `Hoje: livre ✨`
   ou `▸ HOJE · ...`, rótulos relativos (`AMANHÃ`, dia da semana + `(em N dias)`), colunas alinhadas,
   ícones por categoria (padrão `📌`), agrupamento por período em dias com > 6 itens e rodapé de
-  comandos em uma linha. No Telegram usa `parse_mode: 'HTML'` (com escape obrigatório de `&`, `<` e `>`
+  comandos sem número (`✓ feito   👁 ver   ✕ cancelar`, em `<code>` para copiar a palavra com um
+  toque e completar com o número). No Telegram usa `parse_mode: 'HTML'` (com escape obrigatório de `&`, `<` e `>`
   nos títulos do usuário e divisão automática por dia no limite de 4096 chars); no painel web sai em
   texto puro.
 - **Separações horizontais, sem barra vertical (`│`) nem `parse_mode` nos demais cartões:** só

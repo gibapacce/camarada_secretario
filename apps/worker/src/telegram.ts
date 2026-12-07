@@ -53,7 +53,7 @@ const REMINDER_BUTTONS: { code: string; action: ReminderAction; text: string }[]
 ];
 const REMINDER_CALLBACK =
   /^r:([cht]):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
-const ASSISTANT_CALLBACK = /^a:([ynckthpm1-5u]):([0-9a-f]{8})$/;
+const ASSISTANT_CALLBACK = /^a:([ynckthpmu]|1\d|20|[1-9]):([0-9a-f]{8})$/;
 
 export function actionKeyboard(actions?: QuickAction[][]): InlineKeyboard | undefined {
   if (!actions || actions.length === 0) return undefined;

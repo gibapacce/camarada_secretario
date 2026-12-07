@@ -272,6 +272,11 @@ do Supabase; o navegador nunca a recebe.
   `undoToken` da última escrita) ficam em `assistant_state`: tocar num cartão antigo, editado, já
   confirmado ou num `Desfazer` ultrapassado não altera o banco, avisa que a opção não vale mais e
   limpa o teclado da mensagem antiga.
+- **Comando sem número:** "feito", "ver" ou "cancelar" sozinhos (também "/feito") não agem: o bot
+  pergunta "Qual item?" com os números da última lista como botões (códigos `1` a `20`) e guarda a
+  ação em `assistant_state` (`pending.kind = 'pick'`) por 2 minutos. Um número válido executa a
+  ação; um inexistente mantém a pergunta; qualquer outro texto descarta a ação e segue normalmente.
+  "feito3", "/feito 3" e maiúsculas também valem.
 - **Isolamento:** o adaptador (`apps/worker/src/telegram.ts`) é a única parte que conhece a API do
   Telegram (`TelegramPort`). O token nunca aparece em logs.
 - Passo a passo e limites: [telegram.md](telegram.md).

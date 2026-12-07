@@ -110,13 +110,13 @@ describe('agenda-card: funções modulares', () => {
 
   it('formatar_rodape gera formato compacto em texto puro e HTML tocável', () => {
     expect(formatar_rodape({ weekEnd: '2026-12-13', hasItems: true, format: 'plain' })).toBe(
-      ['Até dom., 13/12', '────────────', '✓ feito 1   👁 ver 1   ✕ cancelar 1'].join('\n'),
+      ['Até dom., 13/12', '────────────', '✓ feito   👁 ver   ✕ cancelar'].join('\n'),
     );
     expect(formatar_rodape({ weekEnd: '2026-12-13', hasItems: true, format: 'html' })).toBe(
       [
         '<i>Até dom., 13/12</i>',
         '',
-        '✓ <code>feito 1</code>   👁 <code>ver 1</code>   ✕ <code>cancelar 1</code>',
+        '✓ <code>feito</code>   👁 <code>ver</code>   ✕ <code>cancelar</code>',
       ].join('\n'),
     );
   });
@@ -164,7 +164,7 @@ describe('agendaWeekReply e agendaWeekHtmlMessages', () => {
         '',
         'Até dom., 13/12',
         '────────────',
-        '✓ feito 1   👁 ver 1   ✕ cancelar 1',
+        '✓ feito   👁 ver   ✕ cancelar',
       ].join('\n'),
     );
   });
@@ -200,7 +200,7 @@ describe('agendaWeekReply e agendaWeekHtmlMessages', () => {
         '',
         '<i>Até dom., 13/12</i>',
         '',
-        '✓ <code>feito 1</code>   👁 <code>ver 1</code>   ✕ <code>cancelar 1</code>',
+        '✓ <code>feito</code>   👁 <code>ver</code>   ✕ <code>cancelar</code>',
       ].join('\n'),
     );
 
@@ -262,7 +262,7 @@ describe('agendaWeekReply e agendaWeekHtmlMessages', () => {
         '',
         '<i>Até dom., 13/12</i>',
         '',
-        '✓ <code>feito 1</code>   👁 <code>ver 1</code>   ✕ <code>cancelar 1</code>',
+        '✓ <code>feito</code>   👁 <code>ver</code>   ✕ <code>cancelar</code>',
       ].join('\n'),
     );
   });

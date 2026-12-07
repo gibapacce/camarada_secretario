@@ -12,7 +12,12 @@ import { PgliteDbClient, createFixture, createTestDb, type Fixture } from '@cama
 import { CARD_RULE } from '@camarada/persona';
 import { addDays, todayKey, zonedToUtcIso } from '@camarada/shared';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createAssistant, type AssistantDeps } from './engine.ts';
+import {
+  createAssistant,
+  PICK_TTL_MS,
+  type AssistantDeps,
+  type QuickActionCode,
+} from './engine.ts';
 import type { Intent, IntentOf } from './intents.ts';
 import type { ChatModel } from './model.ts';
 
@@ -595,7 +600,7 @@ describe('Agenda pessoal pelo bot', () => {
     expect(agenda).not.toContain('louça');
     expect(agendaRes.telegramMessages?.[0]).toContain('▸ <b>AMANHÃ</b> · ter., 08/01');
     expect(agendaRes.telegramMessages?.[0]).toContain(
-      '✓ <code>feito 1</code>   👁 <code>ver 1</code>   ✕ <code>cancelar 1</code>',
+      '✓ <code>feito</code>   👁 <code>ver</code>   ✕ <code>cancelar</code>',
     );
 
     expect((await say('feito 1', monday)).reply).toContain('"Ir ao dentista"');
@@ -1093,10 +1098,7 @@ describe('assistente com IA', () => {
 });
 
 describe('botões de ação rápida', () => {
-  async function tap(
-    code: 'y' | 'n' | 'c' | 'k' | 't' | 'h' | 'p' | 'm' | '1' | '2' | '3' | '4' | '5' | 'u',
-    token: string,
-  ) {
+  async function tap(code: QuickActionCode, token: string) {
     await refreshAna();
     return createAssistant(deps).handleAction({
       member: ana,
@@ -1161,5 +1163,107 @@ describe('botões de ação rápida', () => {
     const stale = await tap('u', firstUndo?.token ?? '');
     expect(stale).toMatchObject({ stale: true, changed: false });
     expect((await openTitles()).sort()).toEqual(['Lavar a louça', 'Varrer a sala']);
+  });
+});
+
+describe('comandos "feito", "ver" e "cancelar" sem número', () => {
+  const t0 = new Date('2030-01-07T08:00:00-03:00').getTime();
+  const at = (ms: number) => ({ now: () => new Date(t0 + ms) });
+  const TITLES = ['Lavar a louça', 'Varrer a sala', 'Regar as plantas'];
+
+  /** Cria 3 tarefas, pede a lista e devolve o título de cada número. */
+  async function listed(): Promise<(n: number) => string> {
+    for (const t of TITLES) await addTask(t);
+    const list = (await say('pendentes', at(0))).reply;
+    return (n) => TITLES.find((t) => list.includes(`${n}) ${t}`)) ?? '';
+  }
+
+  const pendingOf = async () =>
+    (
+      (await deps.state.get({ householdId: f.householdId, memberId: f.ownerId })) as {
+        pending?: { kind: string; action?: string };
+      } | null
+    )?.pending;
+
+  it('sem número pergunta qual item, define a ação pendente e não executa nada', async () => {
+    await listed();
+    const r = await say('feito', at(0));
+    expect(r).toMatchObject({ intent: 'pick', changed: false });
+    expect(r.reply).toBe('Qual item? Responda com o número (ex.: 3).\nItens disponíveis: 1 a 3.');
+    expect(r.actions?.flat().map((a) => a.label)).toEqual(['1', '2', '3']);
+    expect(await pendingOf()).toMatchObject({ kind: 'pick', action: 'complete' });
+    expect(await openTitles()).toHaveLength(3);
+  });
+
+  it('número válido depois da pergunta executa a ação e limpa o estado (também pelo botão)', async () => {
+    const titleOf = await listed();
+    await say('feito', at(0));
+    const r = await say('2', at(60_000));
+    expect(r).toMatchObject({ changed: true });
+    expect(r.reply).toContain(`"${titleOf(2)}"`);
+    expect(await openTitles()).not.toContain(titleOf(2));
+    expect(await pendingOf()).toBeUndefined();
+
+    const ask = await say('cancelar', at(70_000));
+    const three = ask.actions?.flat().find((a) => a.label === '3');
+    await refreshAna();
+    const tapped = await createAssistant({ ...deps, ...at(80_000) }).handleAction({
+      member: ana,
+      code: three?.code ?? '1',
+      token: three?.token ?? '',
+      key: `telegram:cb:1:1:3:${three?.token}`,
+    });
+    expect(tapped.reply).toContain(`"${titleOf(3)}"`);
+    expect(await openTitles()).toEqual([titleOf(1)]);
+  });
+
+  it('número inexistente mantém a ação pendente e informa o intervalo válido', async () => {
+    const titleOf = await listed();
+    await say('cancelar', at(0));
+    const miss = await say('7', at(10_000));
+    expect(miss.reply).toBe('Não achei o item 7. Itens disponíveis: 1 a 3.');
+    expect(await pendingOf()).toMatchObject({ kind: 'pick', action: 'cancel' });
+    expect(await openTitles()).toHaveLength(3);
+
+    await say('1', at(20_000));
+    expect(await openTitles()).not.toContain(titleOf(1));
+    expect(await pendingOf()).toBeUndefined();
+  });
+
+  it('outro texto ou outro comando descarta a ação pendente e é processado normalmente', async () => {
+    const titleOf = await listed();
+    await say('feito', at(0));
+    expect((await say('resumo', at(1_000))).reply).toContain('Pendentes: 3');
+    expect(await pendingOf()).toBeUndefined();
+    await say('2', at(2_000));
+    expect(await openTitles()).toHaveLength(3);
+
+    await say('pendentes', at(2_500));
+    await say('ver', at(3_000));
+    const other = await say('feito 1', at(4_000));
+    expect(other.reply).toContain(`"${titleOf(1)}"`);
+    expect(await openTitles()).not.toContain(titleOf(1));
+    expect(await pendingOf()).toBeUndefined();
+  });
+
+  it('a ação pendente expira depois de 2 minutos sem resposta', async () => {
+    await listed();
+    await say('feito', at(0));
+    await say('2', at(PICK_TTL_MS + 1));
+    expect(await openTitles()).toHaveLength(3);
+    expect(await pendingOf()).toBeUndefined();
+  });
+
+  it('aceita maiúsculas, espaços extras, número colado e comando com barra', async () => {
+    for (const text of ['FEITO', ' /ver ', 'Cancelar']) {
+      expect((await say(text, at(0))).intent).toBe('pick');
+    }
+    const titleOf = await listed();
+    expect((await say('/ver 2', at(0))).reply).toContain(titleOf(2));
+    await say('pendentes', at(0));
+    await say('Feito 1', at(0));
+    await say('feito2', at(0));
+    await say('  /feito   3  ', at(0));
+    expect(await openTitles()).toEqual([]);
   });
 });

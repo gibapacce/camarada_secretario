@@ -68,8 +68,10 @@ import {
 import {
   buildCreate,
   looksCompound,
+  parseBareAction,
   parseDraftAnswer,
   parseRules,
+  type BareAction,
   type DraftAnswer,
   type RuleContext,
 } from './rules.ts';
@@ -123,6 +125,14 @@ const stateSchema = z.object({
       z.object({ kind: z.literal('suggest'), options: z.array(intentSchema).min(1).max(5) }),
       z.object({ kind: z.literal('exit') }),
       z.object({
+        /** "feito", "ver" ou "cancelar" sem número: espera o número do item. */
+        kind: z.literal('pick'),
+        action: z.enum(['complete', 'details', 'cancel']),
+        /** Quantos itens a lista tinha quando a pergunta foi feita (botões). */
+        count: z.number().int().min(1).max(MAX_LIST),
+        expiresAt: z.iso.datetime(),
+      }),
+      z.object({
         kind: z.literal('draft'),
         /** Chave da mensagem que abriu o rascunho: a gravação usa uma derivada estável. */
         key: z.string().min(1).max(220),
@@ -165,8 +175,32 @@ const MODULE_RE =
 /** Aviso sugerido no cartão quando há horário e a pessoa não disse nada. */
 const DEFAULT_REMIND_MINUTES = 60;
 
-export type QuickActionCode =
-  'y' | 'n' | 'c' | 'k' | 't' | 'h' | 'p' | 'm' | '1' | '2' | '3' | '4' | '5' | 'u';
+/** Tempo para responder o número depois de "feito"/"ver"/"cancelar" sem número. */
+export const PICK_TTL_MS = 2 * 60_000;
+
+type LetterCode = 'y' | 'n' | 'c' | 'k' | 't' | 'h' | 'p' | 'm' | 'u';
+type DigitCode =
+  | '1'
+  | '2'
+  | '3'
+  | '4'
+  | '5'
+  | '6'
+  | '7'
+  | '8'
+  | '9'
+  | '10'
+  | '11'
+  | '12'
+  | '13'
+  | '14'
+  | '15'
+  | '16'
+  | '17'
+  | '18'
+  | '19'
+  | '20';
+export type QuickActionCode = LetterCode | DigitCode;
 
 export interface QuickAction {
   label: string;
@@ -177,7 +211,7 @@ export interface QuickAction {
   token: string;
 }
 
-const ACTION_TO_TEXT: Record<QuickActionCode, string> = {
+const LETTER_TO_TEXT: Record<LetterCode, string> = {
   y: 'sim',
   n: 'não',
   c: 'cancela',
@@ -186,15 +220,16 @@ const ACTION_TO_TEXT: Record<QuickActionCode, string> = {
   h: 'sem horário',
   p: 'agenda',
   m: 'casa',
-  '1': '1',
-  '2': '2',
-  '3': '3',
-  '4': '4',
-  '5': '5',
   u: 'desfazer',
 };
 
-const DIGIT_CODES = ['1', '2', '3', '4', '5'] as const;
+const DIGIT_CODES = Array.from({ length: MAX_LIST }, (_, i) => String(i + 1) as DigitCode);
+/** Escolhas numeradas comuns (sugestões, tarefas parecidas) mostram no máximo 5 botões. */
+const MAX_CHOICE_BUTTONS = 5;
+
+function actionText(code: QuickActionCode): string {
+  return code in LETTER_TO_TEXT ? LETTER_TO_TEXT[code as LetterCode] : code;
+}
 
 export interface AssistantDeps {
   tasks: TaskService;
@@ -310,7 +345,7 @@ export function createAssistant(deps: AssistantDeps) {
   function actionsForPending(p: Pending, token: string): QuickAction[][] {
     const btn = (label: string, code: QuickActionCode): QuickAction => ({
       label,
-      text: ACTION_TO_TEXT[code],
+      text: actionText(code),
       code,
       token,
     });
@@ -354,15 +389,23 @@ export function createAssistant(deps: AssistantDeps) {
         }
         return [
           p.options
-            .slice(0, DIGIT_CODES.length)
+            .slice(0, MAX_CHOICE_BUTTONS)
             .map((_, i) => btn(String(i + 1), DIGIT_CODES[i] ?? '1')),
         ];
       case 'choose':
         return [
           p.ids
-            .slice(0, DIGIT_CODES.length)
+            .slice(0, MAX_CHOICE_BUTTONS)
             .map((_, i) => btn(String(i + 1), DIGIT_CODES[i] ?? '1')),
         ];
+      case 'pick': {
+        const rows: QuickAction[][] = [];
+        const codes = DIGIT_CODES.slice(0, p.count);
+        for (let i = 0; i < codes.length; i += 5) {
+          rows.push(codes.slice(i, i + 5).map((c) => btn(c, c)));
+        }
+        return rows;
+      }
     }
   }
 
@@ -406,7 +449,7 @@ export function createAssistant(deps: AssistantDeps) {
     }
     return handle({
       member: input.member,
-      text: ACTION_TO_TEXT[input.code],
+      text: actionText(input.code),
       key: input.key,
     });
   }
@@ -432,6 +475,12 @@ export function createAssistant(deps: AssistantDeps) {
     const text = input.text.trim().slice(0, MAX_TEXT);
     const ruleCtx = { today: turn.today, members: member.members, training: turn.training };
 
+    const waiting = turn.state.pending;
+    if (waiting?.kind === 'pick' && Date.parse(waiting.expiresAt) <= now().getTime()) {
+      turn.state = { ...turn.state };
+      delete turn.state.pending;
+    }
+
     const pending = turn.state.pending;
     if ((pending?.kind === 'draft' || pending?.kind === 'batch') && text) {
       turn.next = { ...(turn.state.list && { list: turn.state.list }) };
@@ -449,6 +498,12 @@ export function createAssistant(deps: AssistantDeps) {
         draftReply += await afterReply(turn, type);
         return finalize(turn, draftReply, type, false);
       }
+    }
+
+    const bare = text ? parseBareAction(text) : null;
+    if (bare) {
+      turn.next = { ...(turn.state.list && { list: turn.state.list }) };
+      return finalize(turn, askPick(turn, bare), 'pick', false);
     }
 
     let intent = text ? parseRules(text, ruleCtx) : ({ type: 'help' } as Intent);
@@ -1562,8 +1617,34 @@ export function createAssistant(deps: AssistantDeps) {
     return resultMessage(event, r, turn.rc.intensity, formatOf(turn.rc), before);
   }
 
+  function itemRange(count: number): string {
+    return count === 1 ? '1' : `1 a ${count}`;
+  }
+
+  function pickUntil(): string {
+    return new Date(now().getTime() + PICK_TTL_MS).toISOString();
+  }
+
+  function askPick(turn: Turn, action: BareAction): string {
+    const count = Math.min(turn.state.list?.length ?? 0, MAX_LIST);
+    if (count === 0) {
+      return 'Qual item? Peça a lista antes ("agenda" ou "pendentes") e use o número dela.';
+    }
+    turn.next = {
+      ...turn.next,
+      pending: { kind: 'pick', action, count, expiresAt: pickUntil() },
+    };
+    return `Qual item? Responda com o número (ex.: ${Math.min(3, count)}).\nItens disponíveis: ${itemRange(count)}.`;
+  }
+
   async function choose(turn: Turn, index: number): Promise<string> {
     const p = turn.state.pending;
+    if (p?.kind === 'pick') {
+      const count = Math.min(turn.state.list?.length ?? 0, MAX_LIST);
+      if (index >= 1 && index <= count) return withRef(turn, p.action, { index });
+      turn.next = { ...turn.next, pending: { ...p, expiresAt: pickUntil() } };
+      return `Não achei o item ${index}. Itens disponíveis: ${itemRange(count)}.`;
+    }
     if (p?.kind === 'suggest') {
       const option = p.options[index - 1];
       if (option) return dispatch(turn, option);

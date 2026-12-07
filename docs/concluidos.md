@@ -7,6 +7,17 @@ Registro do que já foi entregue, do mais novo para o mais antigo. O que ainda f
 branch (ou PR) e uma ou duas linhas do que mudou, mais links. O detalhe longo mora em
 [architecture.md](architecture.md), [persona.md](persona.md) e [telegram.md](telegram.md), não aqui.
 
+## 07/12/2026 — Rodapé da agenda sem número e "feito", "ver" e "cancelar" sem número
+
+O rodapé do card de `/agenda` passa a `✓ feito   👁 ver   ✕ cancelar` (em `<code>` no Telegram):
+tocar copia só a palavra, e a pessoa completa com o número. Sozinhos, "feito", "ver" e "cancelar"
+não executam nada: o bot pergunta "Qual item?" com o intervalo válido e botões numerados (até 20) e
+guarda a ação por 2 minutos; número válido executa, inexistente repete o intervalo, outro texto
+descarta. Também aceita "feito3", "/feito 3", "/ver 3" e maiúsculas. Branch
+`feat/comandos-sem-numero`.
+([rodapé](../packages/assistant/src/agenda-card.ts), [regras](../packages/assistant/src/rules.ts),
+[motor](../packages/assistant/src/engine.ts), [Telegram](../apps/worker/src/telegram.ts))
+
 ## 07/12/2026 — Card escaneável de `/agenda` com HTML escapado no Telegram
 
 Refatora `/agenda` em funções pequenas e testáveis (`formatar_cabecalho`, `formatar_dia`,
