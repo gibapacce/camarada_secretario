@@ -49,10 +49,10 @@ const NEUTRAL: PanelText = {
   calendarTitle: 'Calendário',
   chatTitle: 'Conversar',
   chatIntro:
-    'Escreva como no chat. Ex.: "nova tarefa: lavar a louça amanhã às 20h", "pendentes", "feito 1".',
+    'Escreva normalmente — antes de salvar, eu sempre peço confirmação. Ex.: "me lembra de ir ao dentista quinta às 15h", "nova tarefa: lavar a louça amanhã às 20h" ou "pendentes".',
   startTitle: 'Primeiros passos',
   startIntro:
-    'Exemplos prontos de frases para o assistente. Copie, cole na conversa e troque pelo que você precisa.',
+    'Guia rápido para usar o bot no Telegram ou por aqui. Copie qualquer exemplo e troque pelo que você precisa.',
   preferencesTitle: 'Preferências',
   historyTitle: 'Histórico',
   photosTitle: 'Fotos',
@@ -87,10 +87,10 @@ const THEMED: PanelText = {
   calendarTitle: 'Calendário da Revolução',
   chatTitle: 'Falar com o Camarada',
   chatIntro:
-    'Fale como no chat, camarada. Ex.: "nova tarefa: lavar a louça amanhã às 20h", "pendentes", "feito 1".',
+    'Fale normalmente, camarada — antes de salvar, eu sempre peço confirmação. Ex.: "me lembra de ir ao dentista quinta às 15h", "nova tarefa: lavar a louça amanhã às 20h" ou "pendentes".',
   startTitle: 'Círculo de Estudos',
   startIntro:
-    'Frases prontas para falar com o Camarada. Copie, cole na conversa e troque pelo que você precisa.',
+    'Guia rápido para falar com o Camarada no Telegram ou por aqui. Copie qualquer exemplo e troque pelo que você precisa.',
   preferencesTitle: 'Comitê de Preferências',
   historyTitle: 'Anais do Coletivo',
   photosTitle: 'Arquivo Nacional',

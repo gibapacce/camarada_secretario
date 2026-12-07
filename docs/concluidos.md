@@ -7,6 +7,20 @@ Registro do que já foi entregue, do mais novo para o mais antigo. O que ainda f
 branch (ou PR) e uma ou duas linhas do que mudou, mais links. O detalhe longo mora em
 [architecture.md](architecture.md), [persona.md](persona.md) e [telegram.md](telegram.md), não aqui.
 
+## 07/12/2026 — Instruções e mensagens de uso mais claras para iniciantes
+
+Reescreve `/ajuda`, os 7 temas de ajuda (incluindo `ajuda lembretes`, antes fora da lista), as
+boas-vindas, a vinculação do Telegram (passo a passo numerado + guia inicial com botão do painel) e
+a página **Primeiros passos** (novo cartão "Como funciona em 3 passos", exemplos de Agenda pessoal,
+Tarefas da casa e vários itens numa mensagem). Também reconhece "como usar" e "comandos" direto nas
+regras e melhora as descrições do menu `/` do Telegram. Branch `feat/mensagens-ajuda-claras`.
+**Opcional após deploy: rode `npm run telegram:webhook -- set <url>` para atualizar o menu `/` do
+Telegram.**
+([respostas](../packages/assistant/src/replies.ts),
+[boas-vindas](../packages/assistant/src/training.ts),
+[Telegram](../apps/worker/src/telegram.ts),
+[Primeiros passos](../apps/web/src/pages/GetStartedPage.tsx))
+
 ## 07/12/2026 — Gemini como IA principal do bot
 
 Com o segredo `GEMINI_API_KEY`, o bot usa o Gemini (plano gratuito) para entender o que as regras

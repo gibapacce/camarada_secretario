@@ -198,7 +198,7 @@ export function parseRules(text: string, ctx: RuleContext): Intent | null {
   }
 
   const help =
-    /^(?:\/?ajuda|\/start|\/help|menu|me ensina|nao sei usar|o que voce faz|exemplos|como (?:faco|funciona)(?: .*)?)(?: (criar|consultar|concluir|fotos|lembretes|treino|agenda))?$/.exec(
+    /^(?:\/?ajuda|\/start|\/help|menu|comandos|me ensina|nao sei usar|o que voce faz|exemplos|como (?:faco|funciona|usar|uso)(?: .*)?)(?: (criar|consultar|concluir|fotos|lembretes|treino|agenda))?$/.exec(
       n,
     );
   if (help) {

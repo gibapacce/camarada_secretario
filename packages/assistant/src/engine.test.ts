@@ -647,7 +647,7 @@ describe('Agenda pessoal pelo bot', () => {
 
   it('texto livre com cara de compromisso oferece as duas opções', async () => {
     const r = await say('dentista quinta 15h');
-    expect(r.reply).toContain('Foi algo assim?');
+    expect(r.reply).toContain('Você quis dizer:');
     expect(r.reply).toMatch(/1\) Criar o compromisso "Dentista"/);
     expect(r.reply).toMatch(/2\) Criar a tarefa "Dentista"/);
     await say('1');
@@ -710,7 +710,7 @@ describe('rascunho antes de criar', () => {
     expect(card).toContain('│ "Consulta"');
     expect(card).toMatch(/│ ⏰ Quando: .+ 15:00/);
     expect(card).toContain('│ 🔔 Avisos: 1 h antes');
-    expect(card).toContain('Responda "sim" para criar ou "não" para descartar.');
+    expect(card).toContain('Responda "sim" para salvar ou "não" para descartar.');
 
     expect((await say('avisa 30 min antes')).reply).toContain('│ 🔔 Avisos: 30 min antes');
     expect((await say('às 16h')).reply).toMatch(/│ ⏰ Quando: .+ 16:00/);
@@ -800,7 +800,7 @@ describe('vários itens numa mensagem', () => {
     expect(card).toContain('│ 1) "Tomar o remédio"');
     expect(card).toMatch(/│ {4}📅 Agenda · .+ 09:00 · 🔔 1 h antes/);
     expect(card).toMatch(/│ 3\) "Pagar a luz"\n│ {4}📅 Agenda · .+ 20:00/);
-    expect(card).toContain('Responda "sim" para criar os 3');
+    expect(card).toContain('Responda "sim" para salvar os 3');
 
     expect((await say('2 às 15h')).reply).toMatch(/│ 2\) "Ligar pro banco"\n│ {4}.+ 15:00/);
     expect((await say('3 sem aviso')).reply).toMatch(/20:00 · 🔕 sem aviso/);
@@ -904,7 +904,7 @@ describe('assistente com IA', () => {
     const model = new FakeModel(async () => null);
     const r = await say('bora lavar o quintal juntos', { model });
     expect(r).toMatchObject({ usedAi: true, changed: false });
-    expect(r.reply).toContain('Foi algo assim?');
+    expect(r.reply).toContain('Você quis dizer:');
     expect(await openTitles()).toEqual([]);
   });
 
@@ -918,7 +918,7 @@ describe('assistente com IA', () => {
   it('assunto fora do escopo', async () => {
     const model = new FakeModel({ type: 'out_of_scope' });
     expect((await say('qual a capital da França?', { model })).reply).toMatch(
-      /gato de assuntos domésticos/,
+      /gato de Agenda pessoal e tarefas da casa/,
     );
   });
 });

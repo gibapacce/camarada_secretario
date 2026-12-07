@@ -164,6 +164,7 @@ describe('quem pode falar com o bot', () => {
     expect(res.status).toBe(200);
     expect(sent).toHaveLength(1);
     expect(sent[0]?.text).toContain('/start CÓDIGO');
+    expect(sent[0]?.keyboard).toEqual([[{ text: 'Abrir painel', url: PANEL }]]);
     expect((await tasks.listTasks({ householdId: f.householdId })).tasks).toEqual([]);
   });
 
@@ -174,6 +175,8 @@ describe('quem pode falar com o bot', () => {
     });
     await post(update(`/start ${code}`));
     expect(sent[0]?.text).toContain('Pronto, Ana!');
+    expect(sent[0]?.text).toContain('Agenda pessoal');
+    expect(sent[0]?.keyboard).toEqual([[{ text: 'Abrir painel', url: PANEL }]]);
     await pg.query(`update household_members set guidance_mode = 'normal' where id = $1`, [
       f.ownerId,
     ]);

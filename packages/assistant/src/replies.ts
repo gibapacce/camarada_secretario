@@ -90,8 +90,8 @@ export function listReply(
   const lines = tasks.map((t, i) => taskLine(ctx, t, i + 1));
   const tail =
     ctx.intensity === 'off'
-      ? 'Para concluir: "feito 1".'
-      : 'Para concluir, diga "feito 1", camarada.';
+      ? 'Use o número: "feito 1", "ver 1" ou "cancelar 1".'
+      : 'Use o número, camarada: "feito 1", "ver 1" ou "cancelar 1".';
   return [header, ...lines, ...(more ? ['…e mais. Use o painel para ver tudo.'] : []), tail].join(
     '\n',
   );
@@ -99,49 +99,53 @@ export function listReply(
 
 const HELP_TOPICS: Record<string, string> = {
   criar: [
-    'Criar tarefas:',
+    '🏠 Criar tarefas da casa (compartilhadas):',
     '• "Nova tarefa: lavar a louça amanhã às 20h"',
-    '• "Anota: comprar ração pra Deise" (responsável)',
+    '• "Anota: comprar ração pra Deise" (com responsável)',
     '• "Tarefa: trocar o filtro, pros dois, urgente"',
-    'Se faltar algo (o prazo, por exemplo), eu pergunto. Antes de criar, mostro um cartão para você confirmar.',
-    'Vários de uma vez (até 10): "me lembra de X às 9h, Y às 14h e Z de noite" ou um por linha.',
+    '• Vários de uma vez (até 10): mande um por linha ou na mesma frase.',
+    'Como funciona: se faltar prazo ou horário, eu pergunto. Antes de salvar, mostro um cartão para você confirmar com "sim".',
   ].join('\n'),
   consultar: [
-    'Consultar:',
-    '• "O que falta fazer?"  • "O que está atrasado?"  • "/hoje" (casa: hoje e atrasadas)',
-    '• "O que vence esta semana?"  • "Quais tarefas estão comigo?"',
-    '• "O que foi concluído nesta semana?"  • "Resumo"',
-    '• "/agenda" mostra só os seus compromissos.',
+    '📋 Ver tarefas e compromissos:',
+    '• "/agenda" — só seus compromissos pessoais',
+    '• "/hoje" — casa: o que vence hoje e atrasadas',
+    '• "Pendentes" ou "O que falta fazer?" — todas da casa em aberto',
+    '• "O que está atrasado?" · "O que vence esta semana?"',
+    '• "Quais tarefas estão comigo?" · "Resumo"',
+    'Dica: depois de qualquer lista, use o número do item (ex.: "feito 1", "ver 2").',
   ].join('\n'),
   agenda: [
-    'Agenda pessoal (só você vê; nada aparece para a casa):',
+    '📅 Agenda pessoal (só você vê; nunca aparece para a casa):',
     '• "Me lembra de ir ao dentista quinta às 15h"',
-    '• "Me lembra de pagar o IPTU dia 10 às 9h e me avisa 1 dia antes"',
     '• "Agendar reunião sexta às 14h" ou "... na minha agenda"',
-    '• "/agenda" lista; "feito 1", "adiar dentista para sexta" e "cancelar dentista" funcionam igual.',
-    'Se eu ficar em dúvida entre Agenda e casa, pergunto antes de criar.',
-    'Sem dia ou horário, eu pergunto. O aviso padrão é 1 hora antes; mude no cartão antes de confirmar.',
-    'Avisos antes: "me avisa 1 hora antes" (até 3: "1 dia antes e 1 hora antes") ou "sem aviso".',
+    '• "Me lembra de pagar o IPTU dia 10 às 9h e me avisa 1 dia antes"',
+    '• Ver sua agenda: "/agenda"',
+    'Como funciona: compromissos precisam de dia e horário. O aviso padrão é 1 hora antes — dá para mudar no cartão antes de confirmar ("avisa 30 min antes" ou "sem aviso").',
   ].join('\n'),
   concluir: [
-    'Concluir e corrigir:',
-    '• "Feito 2" (número da última lista) ou "Concluí a louça"',
-    '• "Reabrir 2", "Cancelar 3", "Adiar louça para sexta"',
-    '• "Desfazer" volta a sua última ação (até 15 minutos).',
+    '✅ Concluir, adiar e desfazer:',
+    '• "Feito 1" (número da última lista) ou "Concluí a louça"',
+    '• "Adiar louça para sexta" · "Reabrir 2" · "Cancelar 3"',
+    '• "Ver 1" — mostra todos os detalhes do item',
+    '• "Desfazer" — volta sua última ação (em até 15 minutos)',
   ].join('\n'),
-  fotos: 'Fotos: por enquanto, anexe pelo painel, na página da tarefa.',
+  fotos:
+    '📸 Fotos: por enquanto, anexe pelo painel web, abrindo a página da tarefa (envie "/painel" para abrir).',
   lembretes: [
-    'Lembretes (pelo Telegram):',
-    '• No prazo e de atraso (1 por dia, de manhã) já vêm ligados.',
-    '• "24 h antes" é opcional. Ligue ou desligue cada um no painel, em Preferências.',
-    '• À noite fico em silêncio; tarefas coletivas lembram as duas pessoas.',
+    '⏰ Lembretes pelo Telegram:',
+    '• Vêm ligados: aviso no horário do prazo e resumo de atrasadas (1x por dia, de manhã).',
+    '• Avisos antes: diga "me avisa 1 hora antes" (até 3 avisos) ou ajuste no cartão antes de confirmar.',
+    '• Nos lembretes você pode tocar nos botões para Concluir, Adiar 1 h ou jogar para Amanhã.',
+    '• Das 21h às 9h fico em silêncio. Ajuste suas preferências no painel ("/painel").',
   ].join('\n'),
   treino: [
-    'Missão de Treino (5 passos, 2 minutos):',
-    '• "Treino" começa; "depois" pausa; "continuar treino" retoma.',
-    '• "Pular" sai do treino e apaga as tarefas de treino.',
-    '• "Reiniciar treino" começa de novo.',
-    'As tarefas de treino não aparecem nas listas, nos resumos nem nos lembretes.',
+    '🎓 Treino rápido (5 passos, ~2 minutos):',
+    '• "Treino" — começa o passo a passo guiado',
+    '• "Depois" — pausa  ·  "Continuar treino" — retoma',
+    '• "Pular" — sai e apaga as tarefas de treino',
+    '• "Reiniciar treino" — começa do zero',
+    'Nada do treino aparece nas listas reais nem gera lembretes.',
   ].join('\n'),
 };
 
@@ -149,20 +153,25 @@ export function helpReply(intensity: PersonaIntensity, topic?: string): string {
   if (topic && HELP_TOPICS[topic]) return HELP_TOPICS[topic];
   const head =
     intensity === 'off'
-      ? 'Ajuda. Exemplos:'
+      ? 'Como usar o assistente'
       : intensity === 'light'
-        ? '📚 Círculo de Estudos. Exemplos:'
-        : '📚 Círculo de Estudos, camarada! Eu entendo frases normais. Exemplos:';
+        ? '📚 Ajuda do Camarada'
+        : '📚 Ajuda do Camarada Ho Chi Miau 🐱🚩';
   return [
     head,
-    '• "Nova tarefa: lavar a louça amanhã às 20h"',
-    '• "O que falta fazer?"',
-    '• "Feito 2" ou "Concluí a louça"',
-    '• "Desfazer"  • "Resumo"',
-    '• "Treino": missão guiada de 2 minutos',
-    '• "Me lembra de ir ao dentista quinta às 15h": compromisso na sua Agenda (só você vê)',
-    '• "Modo sério" / "Modo camarada"',
-    'Temas: "ajuda criar", "ajuda consultar", "ajuda concluir", "ajuda agenda", "ajuda fotos", "ajuda treino".',
+    'Cuido de duas coisas: sua 📅 Agenda pessoal (só você vê) e as 🏠 Tarefas da casa (dos dois).',
+    'Escreva normalmente — antes de salvar, eu sempre mostro um cartão para você confirmar com "sim".',
+    '',
+    'Exemplos prontos para testar:',
+    '• Lembrete só seu: "Me lembra de ir ao dentista quinta às 15h"',
+    '• Tarefa da casa: "Nova tarefa: lavar a louça amanhã às 20h"',
+    '• Vários de uma vez: "Me lembra de tomar remédio às 9h e pagar a luz às 14h"',
+    '• Ver listas: "/agenda" (só você) · "/hoje" · "pendentes" · "resumo"',
+    '• Concluir ou corrigir: "feito 1" · "adiar louça para sexta" · "desfazer"',
+    '• Tom das respostas: "modo sério" (sem piadas) · "modo leve" · "modo camarada"',
+    '',
+    'Primeira vez? Envie "treino" (guia rápido de 2 minutos).',
+    'Mais detalhes: "ajuda agenda", "ajuda criar", "ajuda consultar", "ajuda concluir", "ajuda lembretes", "ajuda fotos" ou "ajuda treino".',
   ].join('\n');
 }
 
@@ -292,8 +301,8 @@ export function draftCard(ctx: ReplyContext, d: DraftView): string {
   ];
   return [
     renderCard(cardHeader(d.personal ? 'appointment' : 'task', 'revisar'), lines),
-    'Confirma? Responda "sim" para criar ou "não" para descartar.',
-    'Para mudar, diga por exemplo "às 16h", "avisa 30 min antes", "sem aviso" ou "nome: ...".',
+    '✅ Responda "sim" para salvar ou "não" para descartar.',
+    '✏️ Quer ajustar antes? Diga por ex.: "às 16h", "avisa 30 min antes", "sem aviso" ou "nome: ...".',
   ].join('\n');
 }
 
@@ -347,9 +356,9 @@ export function batchCard(ctx: ReplyContext, items: DraftView[], truncated = fal
       ? [`Só consigo ${MAX_BATCH} itens por mensagem; os demais ficaram de fora.`]
       : []),
     n > 1
-      ? `Confirma? Responda "sim" para criar os ${n} ou "não" para descartar.`
-      : 'Confirma? Responda "sim" para criar ou "não" para descartar.',
-    'Para mudar um item, diga o número e a mudança, ex.: "2 às 16h", "2 sem aviso", "2 na agenda", "2 nome: ..." ou "tirar 2".',
+      ? `✅ Responda "sim" para salvar os ${n} ou "não" para descartar.`
+      : '✅ Responda "sim" para salvar ou "não" para descartar.',
+    '✏️ Para ajustar um item, diga o número: "2 às 16h", "2 sem aviso", "2 na agenda", "2 nome: ..." ou "tirar 2".',
   ].join('\n');
 }
 
@@ -384,20 +393,20 @@ export function batchFallbackReply(intensity: PersonaIntensity): string {
 export function unknownReply(ctx: ReplyContext, options: Intent[]): string {
   const head =
     ctx.intensity === 'full'
-      ? 'Miau? Não entendi bem e ainda não fiz nada. Foi algo assim?'
-      : 'Não entendi bem e ainda não fiz nada. Foi algo assim?';
+      ? 'Miau? Não entendi bem — ainda não fiz nada. Você quis dizer:'
+      : 'Não entendi bem — ainda não fiz nada. Você quis dizer:';
   const nums = options.map((_, i) => String(i + 1));
   return [
     head,
     ...options.map((o, i) => `${i + 1}) ${describeOption(ctx, o)}`),
-    `Responda ${nums.slice(0, -1).join(', ')}${nums.length > 1 ? ' ou ' : ''}${nums.at(-1)}, ou escreva de outro jeito.`,
+    `Responda com o número (${nums.slice(0, -1).join(', ')}${nums.length > 1 ? ' ou ' : ''}${nums.at(-1)}) ou escreva de outro jeito.`,
   ].join('\n');
 }
 
 export function outOfScopeReply(intensity: PersonaIntensity): string {
   return intensity === 'off'
-    ? 'Só consigo ajudar com as tarefas da casa. Diga "ajuda" para ver exemplos.'
-    : 'Sou um gato de assuntos domésticos. Para o resto, consulte um gato com mais pós-graduação. 🐱 Diga "ajuda" para ver exemplos.';
+    ? 'Só consigo ajudar com sua Agenda pessoal e as tarefas da casa. Envie "ajuda" para ver exemplos.'
+    : 'Sou um gato de Agenda pessoal e tarefas da casa. Para o resto, consulte um gato com pós-graduação. 🐱 Envie "ajuda" para ver exemplos.';
 }
 
 export function modeReply(intensity: PersonaIntensity): string {
