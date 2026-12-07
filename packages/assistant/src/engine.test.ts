@@ -168,7 +168,7 @@ describe('assistente sem IA', () => {
     await addTask('A');
     await addTask('B');
     const list = await say('pendentes');
-    expect(list.reply).toMatch(/1\) A — Coletiva\n2\) B — Coletiva/);
+    expect(list.reply).toMatch(/1\) A — Compartilhada\n2\) B — Compartilhada/);
     const done = await say('feito 2');
     expect(done.reply).toContain('"B"');
     expect(await openTitles()).toEqual(['A']);
@@ -947,7 +947,7 @@ describe('vários itens numa mensagem', () => {
     const card = (await say('agenda')).reply;
     expect(card).toContain('🗂️ 3 ITENS · revisar');
     expect(card).toMatch(/1\) "Consulta"\n {3}Agenda/);
-    expect(card).toMatch(/2\) "Lavar o carro"\n {3}Coletiva/);
+    expect(card).toMatch(/2\) "Lavar o carro"\n {3}Compartilhada/);
     const two = (await say('tirar 3')).reply;
     expect(two).toMatch(/^Ok, tirei "Varrer a sala"\.\n\n/);
     expect(two).toContain('🗂️ 2 ITENS · revisar');

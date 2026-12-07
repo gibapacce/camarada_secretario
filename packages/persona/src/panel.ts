@@ -69,48 +69,20 @@ const NEUTRAL: PanelText = {
   greeting: () => null,
 };
 
+/** Navegação, títulos, botões e contadores são funcionais em todos os níveis; o tema fica nos textos de apoio. */
 const THEMED: PanelText = {
-  nav: {
-    summary: 'Assembleia',
-    tasks: 'Plano Quinquenal',
-    calendar: 'Calendário',
-    agenda: 'Agenda',
-    chat: 'Falar com o Camarada',
-    start: 'Círculo de Estudos',
-    preferences: 'Comitê',
-  },
-  summaryTitle: 'Assembleia Geral',
-  tasksTitle: 'Plano Quinquenal',
-  agendaTitle: 'Agenda',
-  newAppointment: 'Novo compromisso',
-  emptyAgenda: 'Nenhum compromisso aqui.',
-  calendarTitle: 'Calendário da Revolução',
-  chatTitle: 'Falar com o Camarada',
+  ...NEUTRAL,
   chatIntro:
     'Fale normalmente, camarada — antes de salvar, eu sempre peço confirmação. Ex.: "me lembra de ir ao dentista quinta às 15h", "nova tarefa: lavar a louça amanhã às 20h" ou "pendentes".',
-  startTitle: 'Círculo de Estudos',
   startIntro:
     'Guia rápido para falar com o Camarada no Telegram ou por aqui. Copie qualquer exemplo e troque pelo que você precisa.',
-  preferencesTitle: 'Comitê de Preferências',
-  historyTitle: 'Anais do Coletivo',
-  photosTitle: 'Arquivo Nacional',
-  newTask: 'Nova missão',
-  shared: 'Coletiva',
-  emptyList: 'Nenhuma missão aqui.',
-  noPhotos: 'O Arquivo Nacional desta missão está vazio.',
-  counters: {
-    open: 'Missões em andamento',
-    overdue: 'Desvios de rota',
-    dueWeek: 'Próximas lutas (7 dias)',
-    completedWeek: 'Vitórias da semana',
-  },
   greeting: (name) => `Olá, camarada ${name}!`,
 };
 
 const FULL: PanelText = {
   ...THEMED,
-  emptyList: 'Nenhuma missão aqui. Soneca estratégica liberada. 😺',
-  greeting: (name) => `Miau, camarada ${name}! 🐱🚩 O Plano Quinquenal aguarda.`,
+  emptyList: 'Nenhuma tarefa aqui. Soneca estratégica liberada. 😺',
+  greeting: (name) => `Miau, camarada ${name}! 🐱🚩 As tarefas da casa aguardam.`,
 };
 
 /** Rótulos do painel; em `off` são neutros, sem perder nenhuma função. */

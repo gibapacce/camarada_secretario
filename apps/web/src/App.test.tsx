@@ -237,11 +237,11 @@ describe('App', () => {
 
   it('resumo com a persona completa', async () => {
     renderApp({ auth: fakeAuth(true), api: fakeApi('full') });
-    expect(await screen.findByRole('heading', { name: 'Assembleia Geral' })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'Resumo' })).toBeDefined();
     expect(screen.getByText(/Miau, camarada Giba!/)).toBeDefined();
-    const counter = await screen.findByText('Missões em andamento');
+    const counter = await screen.findByText('Pendentes');
     expect(counter.previousElementSibling?.textContent).toBe('312');
-    expect(screen.getByRole('link', { name: 'Plano Quinquenal' })).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Tarefas' })).toBeDefined();
   });
 
   it('menu hambúrguer abre, fecha ao navegar e com Esc', async () => {
@@ -251,7 +251,7 @@ describe('App', () => {
     fireEvent.click(toggle);
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     expect(toggle.getAttribute('aria-label')).toBe('Fechar menu');
-    fireEvent.click(screen.getByRole('link', { name: 'Plano Quinquenal' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Tarefas' }));
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(toggle);
     fireEvent.keyDown(screen.getByRole('link', { name: 'Agenda' }), { key: 'Escape' });
@@ -733,7 +733,7 @@ describe('App', () => {
     renderApp({ auth: fakeAuth(true), api: fakeApi('full') }, `/tarefas/${task().id}`);
     const img = await screen.findByRole('img', { name: 'Antes da faxina' });
     expect(img.getAttribute('src')).toContain('token=t');
-    expect(screen.getByRole('heading', { name: 'Arquivo Nacional' })).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'Fotos' })).toBeDefined();
   });
 
   it('anexa foto com chave de idempotência e avisa com o título exato', async () => {
@@ -768,7 +768,7 @@ describe('App', () => {
   it('conversa com o assistente e recarrega os dados quando algo muda', async () => {
     const api = fakeApi('full');
     renderApp({ auth: fakeAuth(true), api }, '/conversar');
-    expect(await screen.findByRole('heading', { name: 'Falar com o Camarada' })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'Conversar' })).toBeDefined();
     const meCalls = api.me.mock.calls.length;
     fireEvent.change(screen.getByLabelText('Mensagem'), { target: { value: 'tarefa: varrer' } });
     fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));
