@@ -13,16 +13,16 @@ export const TIPS = {
 export type TipKey = keyof typeof TIPS;
 
 const EXAMPLES = [
-  '• "Lavar a louça hoje às 20h"',
-  '• "O que falta fazer?"',
-  '• "Concluí a louça"',
+  '• "Me lembra de ir ao dentista quinta às 15h" (só na sua Agenda)',
+  '• "Nova tarefa: lavar a louça amanhã às 20h" (para a casa)',
+  '• "O que falta fazer?" (ver pendências)',
 ].join('\n');
 
 export function welcomeText(name: string, intensity: PersonaIntensity): string {
   const head =
     intensity === 'full'
-      ? `Miau, Camarada ${name}! 🐱🚩 Sou o Camarada Ho Chi Miau, e vou cuidar do Plano Quinquenal da casa com vocês. É fácil, é só conversar comigo.`
-      : `Olá, ${name}! Eu ajudo a cuidar das tarefas da casa. É fácil, é só conversar comigo.`;
+      ? `Miau, Camarada ${name}! 🐱🚩 Cuido da sua Agenda pessoal (só você vê) e das tarefas da casa. É só conversar comigo.`
+      : `Olá, ${name}! Cuido da sua Agenda pessoal (só você vê) e das tarefas da casa. É só conversar comigo.`;
   return [
     head,
     'Experimente enviar:',

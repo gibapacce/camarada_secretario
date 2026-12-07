@@ -13,11 +13,11 @@ de copiar.
 
 ## Pedir ajuda
 
-Funciona em qualquer modo, com ou sem persona: "ajuda", "/ajuda", "menu", "me ensina",
-"não sei usar", "exemplos", "o que você faz".
+Funciona em qualquer modo, com ou sem persona: "ajuda", "/ajuda", "menu", "comandos", "como usar",
+"me ensina", "não sei usar", "exemplos", "o que você faz".
 
-Temas: "ajuda criar", "ajuda consultar", "ajuda concluir", "ajuda fotos", "ajuda lembretes",
-"ajuda treino".
+Temas: "ajuda agenda", "ajuda criar", "ajuda consultar", "ajuda concluir", "ajuda lembretes",
+"ajuda fotos", "ajuda treino".
 
 ## Missão de Treino (5 passos, ~2 minutos)
 

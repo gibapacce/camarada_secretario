@@ -230,11 +230,15 @@ function sameSecret(a: string, b: string): boolean {
 
 const ok = () => new Response('ok', { status: 200 });
 
-const UNKNOWN_SENDER =
-  'Ainda não sei quem você é. No painel, em Preferências, gere um código do Telegram e envie aqui: /start CÓDIGO';
+const UNKNOWN_SENDER = [
+  'Ainda não sei quem você é. Para conectar sua conta em 3 passos:',
+  '1) Abra o painel e entre com seu e-mail e senha',
+  '2) Vá em Preferências → Telegram e clique em "Gerar código"',
+  '3) Volte aqui e envie: /start CÓDIGO',
+].join('\n');
 const LINK_FAILED =
-  'Esse código não vale (venceu, já foi usado ou está errado). Gere um novo no painel, em Preferências.';
-const NON_TEXT = 'Por enquanto só entendo texto. Para anexar fotos, use o painel.';
+  'Esse código não vale (venceu, já foi usado ou está errado). Gere um novo no painel, em Preferências → Telegram.';
+const NON_TEXT = 'Por enquanto só entendo texto. Para anexar fotos, abra a tarefa pelo "/painel".';
 
 /** Comandos do Telegram chegam como "/pendentes@meu_bot"; o assistente só conhece "/pendentes". */
 function cleanCommand(text: string): string {
@@ -377,7 +381,10 @@ async function respond(incoming: IncomingMessage, deps: TelegramDeps): Promise<v
   if (!member) {
     const code = LINK_START.exec(text)?.[1];
     if (!code) {
-      await send(UNKNOWN_SENDER);
+      await send(
+        UNKNOWN_SENDER,
+        deps.panelUrl ? { text: 'Abrir painel', url: deps.panelUrl } : undefined,
+      );
       return;
     }
     const linked = await deps.members.linkTelegram({ code, telegramUserId: userId, chatId });
@@ -390,7 +397,20 @@ async function respond(incoming: IncomingMessage, deps: TelegramDeps): Promise<v
       return;
     }
     await send(
-      `Pronto, ${linked.member.display_name}! Seu Telegram está vinculado. Envie "ajuda" para ver o que eu faço.`,
+      [
+        `Pronto, ${linked.member.display_name}! Seu Telegram está vinculado.`,
+        '',
+        'Cuido da sua 📅 Agenda pessoal (só você vê) e das 🏠 Tarefas da casa (dos dois).',
+        'Antes de salvar qualquer coisa, sempre mostro um cartão para você confirmar com "sim".',
+        '',
+        'Experimente enviar:',
+        '• "Me lembra de ir ao dentista quinta às 15h"',
+        '• "Nova tarefa: lavar a louça amanhã às 20h"',
+        '• "O que falta fazer?"',
+        '',
+        'Quer um guia rápido de 2 minutos? Envie "treino". Para ver tudo o que faço, envie "/ajuda".',
+      ].join('\n'),
+      deps.panelUrl ? { text: 'Abrir painel', url: deps.panelUrl } : undefined,
     );
     return;
   }

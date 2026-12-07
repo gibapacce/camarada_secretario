@@ -22,14 +22,14 @@ function loadVars() {
 }
 
 const COMMANDS = [
-  { command: 'ajuda', description: 'Ver exemplos do que eu entendo' },
-  { command: 'pendentes', description: 'O que falta fazer' },
-  { command: 'hoje', description: 'Casa: o que vence hoje e o que está atrasado' },
+  { command: 'ajuda', description: 'Como usar e exemplos prontos' },
   { command: 'agenda', description: 'Seus compromissos pessoais (só você vê)' },
-  { command: 'resumo', description: 'Resumo da semana' },
-  { command: 'desfazer', description: 'Desfazer a última ação' },
-  { command: 'treino', description: 'Missão de Treino (2 minutos)' },
-  { command: 'painel', description: 'Abrir o painel visual' },
+  { command: 'hoje', description: 'Casa: tarefas de hoje e atrasadas' },
+  { command: 'pendentes', description: 'Casa: todas as tarefas em aberto' },
+  { command: 'resumo', description: 'Resumo da semana da casa' },
+  { command: 'desfazer', description: 'Desfazer sua última ação (até 15 min)' },
+  { command: 'treino', description: 'Guia rápido passo a passo (2 minutos)' },
+  { command: 'painel', description: 'Abrir o painel visual na web' },
 ];
 
 const [action, url] = process.argv.slice(2);
