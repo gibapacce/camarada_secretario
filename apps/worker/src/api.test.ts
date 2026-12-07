@@ -593,10 +593,13 @@ describe('fotos', () => {
 
 describe('assistente', () => {
   it('conversa com dados reais da casa de quem está logado', async () => {
-    const created = await call('POST', '/api/assistant', {
+    const ask = await call('POST', '/api/assistant', {
       as: users.ana,
       body: { text: 'Nova tarefa: regar plantas pra Pedro' },
     });
+    expect(ask.body).toMatchObject({ ok: true, changed: false });
+    await call('POST', '/api/assistant', { as: users.ana, body: { text: 'sem prazo' } });
+    const created = await call('POST', '/api/assistant', { as: users.ana, body: { text: 'sim' } });
     expect(created.body).toMatchObject({ ok: true, changed: true });
     expect(created.body.reply).toContain('"Regar plantas"');
 

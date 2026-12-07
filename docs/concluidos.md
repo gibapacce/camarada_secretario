@@ -7,6 +7,18 @@ Registro do que já foi entregue, do mais novo para o mais antigo. O que ainda f
 branch (ou PR) e uma ou duas linhas do que mudou, mais links. O detalhe longo mora em
 [architecture.md](architecture.md), [persona.md](persona.md) e [telegram.md](telegram.md), não aqui.
 
+## 07/12/2026 — Bot pergunta o que falta e confirma no cartão antes de criar
+
+Criar pela conversa (Telegram e painel) agora abre um rascunho: o bot pergunta um campo por vez
+(o que lembrar, dia e horário) e mostra um cartão `· revisar`. Só grava com "sim". Na Agenda, o
+horário é obrigatório; na casa, ele pergunta o prazo e aceita "sem prazo"/"sem horário". Com
+horário, o aviso sugerido é 1 h antes, e dá para editar no cartão ("às 16h", "avisa 30 min antes",
+"sem aviso", "nome: …"). Um "sim" repetido não duplica. O passo 1 do Treino continua direto.
+Branch `feat/rascunho-confirmacao-conversa`.
+([motor](../packages/assistant/src/engine.ts), [regras](../packages/assistant/src/rules.ts),
+[cartão](../packages/assistant/src/replies.ts), [testes](../packages/assistant/src/engine.test.ts),
+[Telegram](telegram.md))
+
 ## 04/12/2026 — Avisos do Telegram configuráveis por compromisso
 
 No formulário de tarefa e de compromisso, **Avisos no Telegram** passa a ter dois modos: "Padrão das

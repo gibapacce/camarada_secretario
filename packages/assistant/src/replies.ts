@@ -2,12 +2,13 @@ import type { Task } from '@camarada/db';
 import {
   cardHeader,
   factLines,
+  offsetLabel,
   panelText,
   renderCard,
   type MessageFormat,
   type PersonaIntensity,
 } from '@camarada/persona';
-import { formatDateTime } from '@camarada/shared';
+import { formatDateTime, formatDayLabel } from '@camarada/shared';
 import type { Intent, IntentOf } from './intents.ts';
 
 export interface ReplyContext {
@@ -101,7 +102,7 @@ const HELP_TOPICS: Record<string, string> = {
     '• "Nova tarefa: lavar a louça amanhã às 20h"',
     '• "Anota: comprar ração pra Deise" (responsável)',
     '• "Tarefa: trocar o filtro, pros dois, urgente"',
-    'Sem data, a tarefa fica sem prazo.',
+    'Se faltar algo (o prazo, por exemplo), eu pergunto. Antes de criar, mostro um cartão para você confirmar.',
   ].join('\n'),
   consultar: [
     'Consultar:',
@@ -117,7 +118,8 @@ const HELP_TOPICS: Record<string, string> = {
     '• "Agendar reunião sexta às 14h" ou "... na minha agenda"',
     '• "/agenda" lista; "feito 1", "adiar dentista para sexta" e "cancelar dentista" funcionam igual.',
     'Se eu ficar em dúvida entre Agenda e casa, pergunto antes de criar.',
-    'Avisos antes: "me avisa 1 hora antes" (até 3: "1 dia antes e 1 hora antes").',
+    'Sem dia ou horário, eu pergunto. O aviso padrão é 1 hora antes; mude no cartão antes de confirmar.',
+    'Avisos antes: "me avisa 1 hora antes" (até 3: "1 dia antes e 1 hora antes") ou "sem aviso".',
   ].join('\n'),
   concluir: [
     'Concluir e corrigir:',
@@ -171,9 +173,10 @@ function whenText(intent: IntentOf<'create_task'>): string | undefined {
 export function describeOption(ctx: ReplyContext, intent: Intent): string {
   switch (intent.type) {
     case 'create_task': {
+      const title = intent.title ? ` "${intent.title}"` : '';
       if (intent.module === 'personal') {
         const extra = whenText(intent);
-        return `Criar o compromisso "${intent.title}" na sua Agenda${extra ? ` (${extra})` : ''}, só você vê`;
+        return `Criar o compromisso${title} na sua Agenda${extra ? ` (${extra})` : ''}, só você vê`;
       }
       const extra = [
         whenText(intent),
@@ -185,7 +188,7 @@ export function describeOption(ctx: ReplyContext, intent: Intent): string {
               ? `com ${who(ctx, intent.assignee)}`
               : undefined,
       ].filter(Boolean);
-      return `Criar a tarefa "${intent.title}"${extra.length ? ` (${extra.join(', ')})` : ''}`;
+      return `Criar a tarefa${title}${extra.length ? ` (${extra.join(', ')})` : ''}`;
     }
     case 'list_tasks':
       return 'Ver as tarefas pendentes';
@@ -209,6 +212,82 @@ export function moduleQuestion(ctx: ReplyContext, title: string, options: Intent
         `${i + 1}) ${o.type === 'create_task' && o.module === 'personal' ? describeOption(ctx, o) : `${describeOption(ctx, o)} (da casa)`}`,
     ),
     'Responda 1 ou 2.',
+  ].join('\n');
+}
+
+/** O que falta no rascunho: o bot pergunta um campo por vez. */
+export type DraftField = 'title' | 'when' | 'time';
+
+const DRAFT_FOOTER = 'Ainda não criei nada. Para desistir, diga "cancela".';
+
+export function draftQuestion(
+  ctx: ReplyContext,
+  field: DraftField,
+  d: { title?: string | undefined; personal: boolean; date?: string | undefined },
+): string {
+  const q = d.title ? `"${d.title}"` : '';
+  const day = d.date
+    ? formatDayLabel(d.date, { weekday: 'long', day: '2-digit', month: '2-digit' })
+    : '';
+  let ask: string;
+  if (field === 'title') {
+    ask = d.personal
+      ? 'O que devo te lembrar? Ex.: "consulta no dentista".'
+      : 'Qual é a tarefa? Ex.: "lavar a louça".';
+  } else if (field === 'when') {
+    ask = d.personal
+      ? `Quando é ${q}? Diga o dia e o horário, ex.: "amanhã às 15h".`
+      : `${q} tem prazo? Diga o dia e o horário (ex.: "sábado às 10h") ou "sem prazo".`;
+  } else {
+    ask = d.personal
+      ? `Que horas é ${q} (${day})? Ex.: "15h" ou "9h30".`
+      : `Que horas para ${q} (${day})? Ou "sem horário" (vale até o fim do dia).`;
+  }
+  const head = ctx.intensity === 'full' && field === 'title' ? `Miau? ${ask}` : ask;
+  return `${head}\n${DRAFT_FOOTER}`;
+}
+
+/** Agenda exige horário; a resposta explica por quê antes de perguntar de novo. */
+export function draftNeedsTime(): string {
+  return 'Na Agenda preciso do horário para te lembrar na hora certa.';
+}
+
+/** Cartão para revisar antes de gravar: nada existe no banco até o "sim". */
+export function draftCard(
+  ctx: ReplyContext,
+  d: {
+    title: string;
+    personal: boolean;
+    dueAt?: string | undefined;
+    assignee: string | null;
+    remindBefore: number[];
+    priority?: string | undefined;
+  },
+): string {
+  const facts = factLines(
+    {
+      title: d.title,
+      status: 'pending',
+      due_at: d.dueAt ?? null,
+      assigned_to_member_id: d.assignee,
+      module: d.personal ? 'personal' : 'home',
+      remind_before_minutes: d.remindBefore,
+    },
+    formatOf(ctx),
+  );
+  const alerts = d.remindBefore.map((m) => `${offsetLabel(m)} antes`).join(', ');
+  const lines = [
+    `"${d.title}"`,
+    ...facts,
+    // A Agenda já mostra os avisos nas linhas de fatos.
+    ...(!d.personal && alerts ? [`🔔 Avisos: ${alerts}`] : []),
+    ...(d.dueAt && !alerts ? ['🔕 Sem aviso antes'] : []),
+    ...(d.priority === 'high' ? ['❗ Prioridade: alta'] : []),
+  ];
+  return [
+    renderCard(cardHeader(d.personal ? 'appointment' : 'task', 'revisar'), lines),
+    'Confirma? Responda "sim" para criar ou "não" para descartar.',
+    'Para mudar, diga por exemplo "às 16h", "avisa 30 min antes", "sem aviso" ou "nome: ...".',
   ].join('\n');
 }
 

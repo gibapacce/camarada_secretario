@@ -26,6 +26,14 @@ Telegram ──POST /telegram/webhook (cabeçalho com o segredo)──> Worker
 - **Fotos:** por enquanto o bot só entende texto; para fotos ele orienta a usar o painel.
 - **Casa e Agenda:** o bot cuida dos dois módulos sem misturá-los. As respostas saem em cartão com
   cabeçalho que diz o que é (`📋 TAREFA · criada`, `📅 COMPROMISSO · criado`).
+  - **Nada é criado sem confirmação:** o bot pergunta o que falta, um campo por vez, e mostra um
+    cartão `· revisar`; só grava com "sim" ("não" ou "cancela" descartam). Na Agenda, o que lembrar,
+    o dia e o horário são obrigatórios; na casa ele pergunta o prazo, mas aceita "sem prazo" ou
+    "sem horário". Com horário, o aviso sugerido é 1 hora antes. No cartão, dá para mudar com
+    "às 16h", "sexta", "avisa 30 min antes", "sem aviso" ou "nome: …". Outro pedido no meio deixa o
+    rascunho de lado, e o rascunho vence em 30 minutos. Um "sim" repetido não duplica: a gravação
+    usa uma chave derivada da mensagem que abriu o rascunho. O passo 1 da Missão de Treino continua
+    gravando direto.
   - **Agenda (pessoal, só você vê):** "me lembra de ir ao dentista quinta às 15h", "agendar reunião
     sexta às 14h" ou "… na minha agenda". Dá para pedir avisos: "me avisa 1 dia antes e 1 hora
     antes" (até 3, de 5 min a 7 dias; exigem data). `/agenda` lista só os seus compromissos.

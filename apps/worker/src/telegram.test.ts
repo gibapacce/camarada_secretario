@@ -177,7 +177,10 @@ describe('quem pode falar com o bot', () => {
       f.ownerId,
     ]);
     await post(update('tarefa: varrer a sala'));
-    expect(sent[1]?.text).toContain('"Varrer a sala"');
+    expect(sent[1]?.text).toContain('"Varrer a sala" tem prazo?');
+    await post(update('sem prazo'));
+    await post(update('sim'));
+    expect(sent[3]?.text).toContain('"Varrer a sala"');
     expect((await tasks.listTasks({ householdId: f.householdId })).tasks).toHaveLength(1);
   });
 
@@ -216,24 +219,33 @@ describe('conversa', () => {
     const body = update('tarefa: varrer', { messageId: 555 });
     await post(body);
     await post(body);
-    expect((await tasks.listTasks({ householdId: f.householdId })).tasks).toHaveLength(1);
     expect(sent[0]?.text).toBe(sent[1]?.text);
+    await post(update('sem prazo'));
+    const yes = update('sim');
+    await post(yes);
+    await post(yes);
+    expect((await tasks.listTasks({ householdId: f.householdId })).tasks).toHaveLength(1);
   });
 
   it('comandos com @bot funcionam', async () => {
     await post(update('tarefa: A'));
+    await post(update('sem prazo'));
+    await post(update('sim'));
     await post(update('/pendentes@camarada_bot'));
-    expect(sent[1]?.text).toContain('1) A');
+    expect(sent[3]?.text).toContain('1) A');
   });
 
   it('/agenda e "me lembra de..." usam a Agenda pessoal pelo Telegram', async () => {
     await post(update('tarefa: lavar a louça'));
+    // Um pedido novo no meio da pergunta deixa o rascunho anterior de lado.
     await post(update('Me lembra de ir ao dentista amanhã às 15h'));
+    expect(sent[1]?.text).toContain('📅 COMPROMISSO · revisar');
+    await post(update('sim'));
     await post(update('/agenda@camarada_bot'));
-    expect(sent[1]?.text).toContain('📅 COMPROMISSO · criado');
-    expect(sent[2]?.text).toContain('1) Ir ao dentista');
-    expect(sent[2]?.text).not.toContain('louça');
-    expect((await tasks.listTasks({ householdId: f.householdId })).tasks).toHaveLength(1);
+    expect(sent[2]?.text).toContain('📅 COMPROMISSO · criado');
+    expect(sent[3]?.text).toContain('1) Ir ao dentista');
+    expect(sent[3]?.text).not.toContain('louça');
+    expect((await tasks.listTasks({ householdId: f.householdId })).tasks).toHaveLength(0);
   });
 
   it('/painel e "painel" mandam o link com botão; /start vira ajuda com botão', async () => {

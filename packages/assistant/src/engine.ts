@@ -26,10 +26,19 @@ import {
   zonedToUtcIso,
 } from '@camarada/shared';
 import { z } from 'zod';
-import { intentSchema, type Intent, type IntentOf, type TaskRef } from './intents.ts';
+import {
+  createIntentSchema,
+  intentSchema,
+  type Intent,
+  type IntentOf,
+  type TaskRef,
+} from './intents.ts';
 import type { ChatModel } from './model.ts';
 import {
   detailsCard,
+  draftCard,
+  draftNeedsTime,
+  draftQuestion,
   formatOf,
   helpReply,
   listReply,
@@ -39,9 +48,10 @@ import {
   outOfScopeReply,
   taskLine,
   unknownReply,
+  type DraftField,
   type ReplyContext,
 } from './replies.ts';
-import { buildCreate, parseRules } from './rules.ts';
+import { buildCreate, parseDraftAnswer, parseRules, type RuleContext } from './rules.ts';
 import {
   TIPS,
   TRAINING_TEXT,
@@ -85,10 +95,22 @@ const stateSchema = z.object({
       }),
       z.object({ kind: z.literal('suggest'), options: z.array(intentSchema).min(1).max(5) }),
       z.object({ kind: z.literal('exit') }),
+      z.object({
+        kind: z.literal('draft'),
+        /** Chave da mensagem que abriu o rascunho: a gravação usa uma derivada estável. */
+        key: z.string().min(1).max(220),
+        task: createIntentSchema,
+        /** Tarefa da casa sem horário, por escolha ("sem prazo"/"sem horário"). */
+        noTime: z.boolean().optional(),
+      }),
     ])
     .optional(),
 });
 type State = z.infer<typeof stateSchema>;
+type Draft = Extract<NonNullable<State['pending']>, { kind: 'draft' }>;
+
+/** Aviso sugerido no cartão quando há horário e a pessoa não disse nada. */
+const DEFAULT_REMIND_MINUTES = 60;
 
 export interface AssistantDeps {
   tasks: TaskService;
@@ -183,6 +205,22 @@ export function createAssistant(deps: AssistantDeps) {
     const text = input.text.trim().slice(0, MAX_TEXT);
     const ruleCtx = { today: turn.today, members: member.members, training: turn.training };
 
+    const draft = turn.state.pending?.kind === 'draft' ? turn.state.pending : undefined;
+    if (draft && text) {
+      turn.next = { ...(turn.state.list && { list: turn.state.list }) };
+      let draftReply: string | null;
+      try {
+        draftReply = await continueDraft(turn, draft, text, ruleCtx);
+      } catch (error) {
+        draftReply = failureReply(turn, error);
+      }
+      if (draftReply !== null) {
+        draftReply += await afterReply(turn, 'create_task');
+        await saveState(turn);
+        return { reply: draftReply, intent: 'create_task', usedAi: false, changed: turn.changed };
+      }
+    }
+
     let intent = text ? parseRules(text, ruleCtx) : ({ type: 'help' } as Intent);
     let usedAi = false;
     if (!intent && deps.model) {
@@ -204,16 +242,23 @@ export function createAssistant(deps: AssistantDeps) {
       turn.next = { ...(turn.state.list && { list: turn.state.list }) };
       try {
         reply = await dispatch(turn, intent);
-        reply += await afterReply(turn, intent);
+        reply += await afterReply(turn, intent.type);
       } catch (error) {
         reply = failureReply(turn, error);
       }
     }
 
-    await deps.state
-      .set({ householdId: member.member.household_id, memberId: member.member.id }, turn.next)
-      .catch(() => console.warn('assistant_state_failed'));
+    await saveState(turn);
     return { reply, intent: intent?.type ?? 'unknown', usedAi, changed: turn.changed };
+  }
+
+  async function saveState(turn: Turn): Promise<void> {
+    await deps.state
+      .set(
+        { householdId: turn.member.member.household_id, memberId: turn.member.member.id },
+        turn.next,
+      )
+      .catch(() => console.warn('assistant_state_failed'));
   }
 
   function failureReply(turn: Turn, error: unknown): string {
@@ -261,14 +306,11 @@ export function createAssistant(deps: AssistantDeps) {
   }
 
   function suggest(turn: Turn, text: string): string {
-    const create = buildCreate(text, { today: turn.today, members: turn.member.members }, 'auto');
+    const built = buildCreate(text, { today: turn.today, members: turn.member.members }, 'auto');
+    const create = built?.type === 'create_task' && built.title ? built : null;
     const short = create && normalizeText(text).split(' ').length <= 12;
     const options: Intent[] = [
-      ...(short && create.type === 'create_task' && create.ask
-        ? moduleOptions(create)
-        : short
-          ? [create]
-          : []),
+      ...(short && create.ask ? moduleOptions(create) : short ? [create] : []),
       { type: 'list_tasks', view: 'open' },
       { type: 'help' },
     ];
@@ -280,14 +322,14 @@ export function createAssistant(deps: AssistantDeps) {
   }
 
   /** Textos extras depois da resposta: avanço do treino, boas-vindas, oferta de saída e dicas. */
-  async function afterReply(turn: Turn, intent: Intent): Promise<string> {
+  async function afterReply(turn: Turn, type: Intent['type']): Promise<string> {
     const m = turn.member.member;
     const scope = { householdId: m.household_id, actorMemberId: m.id };
     const seen = new Set(m.tips_seen);
     const mark = (tip: string) => deps.members.updateTraining(scope, { action: 'tip', tip });
     try {
       if (turn.training === 'active') return await advanceTraining(turn, scope);
-      if (intent.type === 'training' || intent.type === 'help') {
+      if (type === 'training' || type === 'help') {
         if (!seen.has('welcome')) await mark('welcome');
         return '';
       }
@@ -463,13 +505,138 @@ export function createAssistant(deps: AssistantDeps) {
         ...(turn.state.list && { list: turn.state.list }),
         pending: { kind: 'suggest', options },
       };
-      return moduleQuestion(turn.rc, intent.title, options);
+      return moduleQuestion(turn.rc, intent.title ?? '', options);
     }
+    // O passo 1 do treino ensina a criar: grava direto para o tutorial seguir curto.
+    const tutorial =
+      intent.module !== 'personal' &&
+      turn.training === 'active' &&
+      turn.member.member.tutorial_step === 1;
+    if (tutorial && intent.title) {
+      return (await saveCreate(turn, { ...intent, title: intent.title }, turn.key)).reply;
+    }
+    const task = { ...intent };
+    delete task.ask;
+    return showDraft(turn, { kind: 'draft', key: turn.key, task });
+  }
+
+  /** O que ainda falta perguntar; `null` = pronto para o cartão de revisão. */
+  function draftField(d: Draft): DraftField | null {
+    if (!d.task.title) return 'title';
+    if (d.noTime && d.task.module !== 'personal') return null;
+    if (!d.task.date && !d.task.time) return 'when';
+    if (!d.task.time) return 'time';
+    return null;
+  }
+
+  function draftRemind(d: Draft): number[] {
+    return d.task.remindBefore ?? (d.task.time ? [DEFAULT_REMIND_MINUTES] : []);
+  }
+
+  /** Mantém o rascunho aberto e mostra a próxima pergunta ou o cartão para revisar. */
+  function showDraft(turn: Turn, d: Draft, prefix?: string): string {
+    turn.next = { ...(turn.state.list && { list: turn.state.list }), pending: d };
+    const personal = d.task.module === 'personal';
+    const field = draftField(d);
+    const body = field
+      ? draftQuestion(turn.rc, field, { title: d.task.title, personal, date: d.task.date })
+      : draftCard(turn.rc, {
+          title: d.task.title ?? '',
+          personal,
+          dueAt: dueAt(turn, d.task.date, d.task.time),
+          assignee: personal ? null : (assigneeId(turn, d.task.assignee) ?? null),
+          remindBefore: draftRemind(d),
+          priority: d.task.priority,
+        });
+    return prefix ? `${prefix}\n${body}` : body;
+  }
+
+  function discardDraft(d: Draft): string {
+    return `Ok, descartei${d.task.title ? ` "${d.task.title}"` : ' o rascunho'}. Nada foi criado.`;
+  }
+
+  /**
+   * Resposta com um rascunho aberto: completa o que falta, edita, confirma ou descarta.
+   * `null` = a mensagem é outro pedido; o rascunho é deixado de lado e o fluxo normal segue.
+   */
+  async function continueDraft(
+    turn: Turn,
+    d: Draft,
+    text: string,
+    ruleCtx: RuleContext,
+  ): Promise<string | null> {
+    const field = draftField(d);
+    const personal = d.task.module === 'personal';
+    const other = parseRules(text, ruleCtx);
+    if (other?.type === 'confirm') {
+      if (field === null) return other.yes ? commitDraft(turn, d) : discardDraft(d);
+      if (field === 'title' && !other.yes) return discardDraft(d);
+    }
+    // Enquanto pergunta o título, qualquer texto viraria título: comandos vêm antes.
+    // Um pedido de criação completo ("me lembra de X amanhã") troca o rascunho por um novo.
+    const isCommand = other !== null && other.type !== 'confirm' && other.type !== 'choose';
+    if ((field === 'title' && isCommand) || other?.type === 'create_task') return null;
+
+    const a = parseDraftAnswer(text, ruleCtx, field ?? 'review', !personal);
+    if (a.cancel) return discardDraft(d);
+    if (a.noTime && personal) return showDraft(turn, d, draftNeedsTime());
+
+    const task = { ...d.task };
+    const next: Draft = { ...d, task };
+    let edited = false;
+    if (a.title) {
+      task.title = a.title;
+      edited = true;
+    }
+    if (a.date) {
+      task.date = a.date;
+      edited = true;
+    }
+    if (a.time) {
+      task.time = a.time;
+      delete next.noTime;
+      edited = true;
+    }
+    if (a.assignee) {
+      task.assignee = a.assignee;
+      edited = true;
+    }
+    if (a.remindBefore) {
+      task.remindBefore = a.remindBefore;
+      edited = true;
+    }
+    if (a.noTime) {
+      delete task.time;
+      next.noTime = true;
+      edited = true;
+    }
+    if (edited) return showDraft(turn, next);
+    // Nada aproveitável: outro pedido encerra o rascunho; o resto repete a pergunta.
+    if (isCommand) return null;
+    return showDraft(turn, d, 'Não entendi.');
+  }
+
+  async function commitDraft(turn: Turn, d: Draft): Promise<string> {
+    const { title } = d.task;
+    if (!title) return showDraft(turn, d);
+    // Se a gravação falhar sem resposta, o rascunho fica aberto e um novo "sim" usa a mesma chave.
+    turn.next = { ...(turn.state.list && { list: turn.state.list }), pending: d };
+    const r = await saveCreate(turn, { ...d.task, title }, `${d.key}:draft`, draftRemind(d));
+    turn.next = { ...(turn.state.list && { list: turn.state.list }) };
+    return r.reply;
+  }
+
+  async function saveCreate(
+    turn: Turn,
+    intent: IntentOf<'create_task'> & { title: string },
+    key: string,
+    remindBefore = intent.remindBefore,
+  ): Promise<{ ok: boolean; reply: string }> {
     const personal = intent.module === 'personal';
     turn.subject = intent.module;
     const due = dueAt(turn, intent.date, intent.time);
     const assignee = personal ? null : assigneeId(turn, intent.assignee);
-    const remind = due && intent.remindBefore?.length ? intent.remindBefore : undefined;
+    const remind = due && remindBefore?.length ? remindBefore : undefined;
     const r = await write(turn, 'created', intent.title, () =>
       deps.tasks.createTask({
         ...scopeOf(turn),
@@ -482,30 +649,31 @@ export function createAssistant(deps: AssistantDeps) {
         ...(!personal &&
           turn.training === 'active' &&
           turn.member.member.tutorial_step === 1 && { isTutorial: true }),
-        idempotencyKey: turn.key,
+        idempotencyKey: key,
       }),
     );
     if (!r.ok) {
-      return failureMessage(turn.rc.intensity, {
-        event: 'created',
-        title: intent.title,
-        ...(intent.module && { module: intent.module }),
-        code: r.error,
-      });
+      return {
+        ok: false,
+        reply: failureMessage(turn.rc.intensity, {
+          event: 'created',
+          title: intent.title,
+          ...(intent.module && { module: intent.module }),
+          code: r.error,
+        }),
+      };
     }
     turn.changed = !r.task.is_tutorial;
     turn.event = 'create';
     turn.tutorialTask = r.task.is_tutorial;
     if (!due && !personal) turn.tip = 'due_date';
-    const notes: string[] = [];
-    if (personal && !due) {
-      notes.push(
-        `⚠️ Sem data e hora, não tenho quando te lembrar. Para definir: "adiar ${intent.title.toLowerCase()} para sexta às 15h".`,
-      );
-    } else if (!due && intent.remindBefore?.length) {
-      notes.push('⚠️ Sem data, não dá para avisar antes.');
-    }
-    return [resultMessage('created', r, turn.rc.intensity, formatOf(turn.rc)), ...notes].join('\n');
+    const notes = !due && remindBefore?.length ? ['⚠️ Sem data, não dá para avisar antes.'] : [];
+    return {
+      ok: true,
+      reply: [resultMessage('created', r, turn.rc.intensity, formatOf(turn.rc)), ...notes].join(
+        '\n',
+      ),
+    };
   }
 
   async function listTasks(turn: Turn, intent: IntentOf<'list_tasks'>): Promise<string> {

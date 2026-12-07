@@ -58,7 +58,7 @@ const STATUS: Record<string, string> = {
   cancelled: 'cancelada',
 };
 
-function offsetLabel(minutes: number): string {
+export function offsetLabel(minutes: number): string {
   if (minutes % 1440 === 0) return minutes === 1440 ? '1 dia' : `${minutes / 1440} dias`;
   if (minutes % 60 === 0) return `${minutes / 60} h`;
   return `${minutes} min`;

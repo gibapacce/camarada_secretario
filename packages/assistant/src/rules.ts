@@ -33,14 +33,17 @@ const UNIT_MINUTES = (unit: string) =>
   unit.startsWith('min') ? 1 : unit.startsWith('h') ? 60 : 1440;
 const AMOUNT = String.raw`(?:\d{1,3}|um|uma|meia)`;
 const OFFSET = String.raw`${AMOUNT}\s*(?:minutos?|min|horas?|hrs?|h|dias?)\s+antes`;
+const OFFSETS = String.raw`(${OFFSET}(?:\s*(?:,|e)\s*${OFFSET})*)`;
 const REMIND_CLAUSE = new RegExp(
-  String.raw`(?:\be\s+)?(?:\bme\s+)?\b(?:avis(?:a|e|ar)|(?:com\s+)?aviso\s+de)\s+(?:me\s+)?(?:de\s+)?(${OFFSET}(?:\s*(?:,|e)\s*${OFFSET})*)`,
+  String.raw`(?:\be\s+)?(?:\bme\s+)?\b(?:avis(?:a|e|ar)|(?:com\s+)?aviso\s+de)\s+(?:me\s+)?(?:de\s+)?${OFFSETS}`,
 );
+// Resposta a "quanto tempo antes?": "30 min antes" já basta, sem "me avisa".
+const BARE_OFFSETS = new RegExp(String.raw`(?:^|\s)(?:com\s+)?${OFFSETS}`);
 
 /** "me avisa 1 dia antes e 1 hora antes": antecedências em minutos (até 3) e o texto sem a frase. */
-export function parseRemindBefore(text: string): { offsets: number[]; rest: string } {
+export function parseRemindBefore(text: string, bare = false): { offsets: number[]; rest: string } {
   const f = fold(text);
-  const m = REMIND_CLAUSE.exec(f);
+  const m = REMIND_CLAUSE.exec(f) ?? (bare ? BARE_OFFSETS.exec(f) : null);
   if (!m?.[1]) return { offsets: [], rest: text };
   const offsets = new Set<number>();
   for (const part of m[1].matchAll(
@@ -131,12 +134,13 @@ export function buildCreate(
       ? who.rest.replace(/^[\s:,;-]+/, '').replace(/^(?:de|do|da|dos|das|que|sobre)\s+/i, '')
       : who.rest,
   );
-  if (!title) return null;
+  // Sem título, só vale como pedido se já disse quando ou se é da Agenda: o bot pergunta o resto.
+  if (!title && !personal && !when.date && !when.time) return null;
   const assignee = personal ? undefined : (who as { assignee?: string }).assignee;
-  const ask = mode === 'auto' && !assignee && looksLikeAppointment(title);
+  const ask = mode === 'auto' && !assignee && !!title && looksLikeAppointment(title);
   return {
     type: 'create_task',
-    title: title.slice(0, 200),
+    ...(title && { title: title.slice(0, 200) }),
     ...(when.date && { date: when.date }),
     ...(when.time && { time: when.time }),
     ...(assignee && { assignee }),
@@ -315,4 +319,80 @@ export function parseRules(text: string, ctx: RuleContext): Intent | null {
   }
 
   return null;
+}
+
+/** O que uma resposta ao rascunho muda: campos novos, "sem aviso", "sem horário" ou desistência. */
+export interface DraftAnswer {
+  title?: string;
+  date?: string;
+  time?: string;
+  assignee?: string;
+  /** `[]` = sem aviso antes, por escolha. */
+  remindBefore?: number[];
+  /** "sem prazo"/"sem horário": só vale para tarefa da casa. */
+  noTime?: boolean;
+  cancel?: boolean;
+}
+
+const DRAFT_CANCEL_RE =
+  /^(?:cancela|cancelar|cancele|esquece|esqueca|deixa|deixa pra la|descarta|descartar|desisto|para|pare)$/;
+const NO_REMIND_RE =
+  /\b(?:sem (?:aviso|avisos|lembrete)|nao (?:precisa|quero) (?:de )?(?:aviso|avisos|avisar|lembrete|lembrar)|nao (?:me )?avis[ae]|nenhum aviso)\b/;
+const NO_TIME_RE =
+  /^(?:nao|nao tem|nenhum|sem (?:prazo|horario|hora|data)|(?:o )?dia (?:todo|inteiro)|tanto faz|qualquer hora)$/;
+const RENAME_RE =
+  /^(?:titulo|nome|chama(?:r)? de|renomear? (?:para|pra)|muda(?:r)? o (?:nome|titulo) (?:para|pra))\s*:?\s+/;
+
+/**
+ * Lê a resposta enquanto há um rascunho aberto. `asking: 'title'` usa o texto como título;
+ * `'time'` aceita a hora sozinha ("15", "9:30"). Campos não citados ficam de fora.
+ */
+export function parseDraftAnswer(
+  text: string,
+  ctx: RuleContext,
+  asking: 'title' | 'when' | 'time' | 'review',
+  home: boolean,
+): DraftAnswer {
+  const n = normalizeText(text);
+  if (DRAFT_CANCEL_RE.test(n)) return { cancel: true };
+  if (asking !== 'title' && NO_TIME_RE.test(n)) return { noTime: true };
+  if (asking === 'time') {
+    const bare = /^(?:as |a )?(\d{1,2})(?: (\d{2}))?$/.exec(n);
+    const h = Number(bare?.[1]);
+    const min = Number(bare?.[2] ?? 0);
+    if (bare && h <= 23 && min <= 59) {
+      return { time: `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}` };
+    }
+  }
+
+  const out: DraftAnswer = {};
+  let raw = text.trim();
+  const folded = fold(raw);
+  const noRemind = NO_REMIND_RE.exec(folded);
+  if (noRemind) {
+    out.remindBefore = [];
+    raw = `${raw.slice(0, noRemind.index)} ${raw.slice(noRemind.index + noRemind[0].length)}`;
+  } else {
+    const remind = parseRemindBefore(raw, true);
+    if (remind.offsets.length) out.remindBefore = remind.offsets;
+    raw = remind.rest;
+  }
+
+  const rename = RENAME_RE.exec(fold(raw.trim()));
+  if (rename) {
+    const title = tidyTitle(raw.trim().slice(rename[0].length));
+    if (title) out.title = title.slice(0, 200);
+    return out;
+  }
+
+  const when = parseWhen(raw, ctx.today);
+  if (when.date) out.date = when.date;
+  if (when.time) out.time = when.time;
+  const who = home ? parseAssignee(when.rest, ctx) : { rest: when.rest };
+  if ('assignee' in who && who.assignee) out.assignee = who.assignee;
+  if (asking === 'title') {
+    const title = tidyTitle(who.rest.replace(/^(?:de|do|da|dos|das|que|sobre)\s+/i, ''));
+    if (title) out.title = title.slice(0, 200);
+  }
+  return out;
 }
