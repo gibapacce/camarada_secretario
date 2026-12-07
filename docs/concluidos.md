@@ -7,6 +7,20 @@ Registro do que já foi entregue, do mais novo para o mais antigo. O que ainda f
 branch (ou PR) e uma ou duas linhas do que mudou, mais links. O detalhe longo mora em
 [architecture.md](architecture.md), [persona.md](persona.md) e [telegram.md](telegram.md), não aqui.
 
+## 07/12/2026 — Respostas menos poluídas e botões de confirmação e desfazer
+
+Enxuga os textos de revisão, perguntas de rascunho/lote e avisos de erro (tira rodapés repetidos e
+exemplos longos, com linha em branco entre blocos) e adiciona botões inline no Telegram
+(`a:<código>:<token>`) e no chat do painel para confirmar (`Criar`/`Descartar`, `Sim`/`Não`,
+`Desligar dicas`/`Manter`), responder perguntas (`Sem prazo`, `Sem horário`, `Agenda`/`Casa`,
+`Pular item`, `Cancelar`, escolhas numeradas) e `Desfazer` após criar/alterar. Cada cartão e cada
+`Desfazer` leva um token salvo em `assistant_state`, então clicar em um botão antigo não age e
+remove o teclado anterior. Branch `feat/mensagens-limpas-botoes`.
+([motor](../packages/assistant/src/engine.ts),
+[respostas](../packages/assistant/src/replies.ts),
+[Telegram](../apps/worker/src/telegram.ts),
+[chat do painel](../apps/web/src/pages/ChatPage.tsx))
+
 ## 07/12/2026 — Instruções e mensagens de uso mais claras para iniciantes
 
 Reescreve `/ajuda`, os 7 temas de ajuda (incluindo `ajuda lembretes`, antes fora da lista), as

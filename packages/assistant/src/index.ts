@@ -2,9 +2,13 @@ export { parseWhen } from './dates.ts';
 export {
   createAssistant,
   type Assistant,
+  type AssistantActionInput,
+  type AssistantActionReply,
   type AssistantDeps,
   type AssistantInput,
   type AssistantReply,
+  type QuickAction,
+  type QuickActionCode,
 } from './engine.ts';
 export { intentSchema, type Intent } from './intents.ts';
 export {

@@ -118,9 +118,17 @@ export interface Api {
   undo(key: string): Promise<TaskResult>;
   uploadPhoto(taskId: string, file: Blob, caption: string, key: string): Promise<PhotoResult>;
   deletePhoto(photoId: string, key: string): Promise<PhotoResult>;
-  assistant(text: string, key: string): Promise<{ ok: true; reply: string; changed: boolean }>;
+  assistant(
+    text: string,
+    key: string,
+  ): Promise<{ ok: true; reply: string; changed: boolean; actions?: AssistantQuickAction[][] }>;
   createTelegramLink(): Promise<TelegramLink>;
   unlinkTelegram(): Promise<unknown>;
+}
+
+export interface AssistantQuickAction {
+  label: string;
+  text: string;
 }
 
 export interface TelegramLink {

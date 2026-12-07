@@ -210,26 +210,14 @@ export function describeOption(ctx: ReplyContext, intent: Intent): string {
   }
 }
 
-/** Em dúvida entre Agenda e casa: pergunta antes de gravar, citando o que ainda não foi feito. */
-export function moduleQuestion(ctx: ReplyContext, title: string, options: Intent[]): string {
-  const head =
-    ctx.intensity === 'full'
-      ? `Miau? "${title}" é um compromisso só seu ou uma tarefa da casa? Ainda não criei nada.`
-      : `"${title}" é um compromisso só seu ou uma tarefa da casa? Ainda não criei nada.`;
-  return [
-    head,
-    ...options.map(
-      (o, i) =>
-        `${i + 1}) ${o.type === 'create_task' && o.module === 'personal' ? describeOption(ctx, o) : `${describeOption(ctx, o)} (da casa)`}`,
-    ),
-    'Responda 1 ou 2.',
-  ].join('\n');
+/** Em dúvida entre Agenda e casa: pergunta curta antes de gravar (botões oferecem as duas opções). */
+export function moduleQuestion(ctx: ReplyContext, title: string): string {
+  const q = `"${title}" vai para a Agenda pessoal ou para a casa?`;
+  return ctx.intensity === 'full' ? `Miau? ${q}` : q;
 }
 
 /** O que falta no rascunho: o bot pergunta um campo por vez. */
 export type DraftField = 'title' | 'when' | 'time';
-
-const DRAFT_FOOTER = 'Ainda não criei nada. Para desistir, diga "cancela".';
 
 interface DraftAsk {
   title?: string | undefined;
@@ -240,27 +228,24 @@ interface DraftAsk {
 function draftAsk(field: DraftField, d: DraftAsk): string {
   const q = d.title ? `"${d.title}"` : '';
   const day = d.date
-    ? formatDayLabel(d.date, { weekday: 'long', day: '2-digit', month: '2-digit' })
+    ? formatDayLabel(d.date, { weekday: 'short', day: '2-digit', month: '2-digit' })
     : '';
   if (field === 'title') {
     return d.personal
-      ? 'O que devo te lembrar? Ex.: "consulta no dentista".'
-      : 'Qual é a tarefa? Ex.: "lavar a louça".';
+      ? 'O que devo te lembrar? (ex.: "dentista")'
+      : 'Qual é a tarefa? (ex.: "lavar a louça")';
   }
   if (field === 'when') {
     return d.personal
-      ? `Quando é ${q}? Diga o dia e o horário, ex.: "amanhã às 15h".`
-      : `${q} tem prazo? Diga o dia e o horário (ex.: "sábado às 10h") ou "sem prazo".`;
+      ? `Quando é ${q}? (ex.: "amanhã às 15h")`
+      : `Quando é ${q}? (ex.: "sábado às 10h")`;
   }
-  return d.personal
-    ? `Que horas é ${q} (${day})? Ex.: "15h" ou "9h30".`
-    : `Que horas para ${q} (${day})? Ou "sem horário" (vale até o fim do dia).`;
+  return `Que horas é ${q} (${day})? (ex.: 15h ou 9h30)`;
 }
 
 export function draftQuestion(ctx: ReplyContext, field: DraftField, d: DraftAsk): string {
   const ask = draftAsk(field, d);
-  const head = ctx.intensity === 'full' && field === 'title' ? `Miau? ${ask}` : ask;
-  return `${head}\n${DRAFT_FOOTER}`;
+  return ctx.intensity === 'full' && field === 'title' ? `Miau? ${ask}` : ask;
 }
 
 /** Agenda exige horário; a resposta explica por quê antes de perguntar de novo. */
@@ -268,7 +253,7 @@ export function draftNeedsTime(): string {
   return 'Na Agenda preciso do horário para te lembrar na hora certa.';
 }
 
-/** Cartão para revisar antes de gravar: nada existe no banco até o "sim". */
+/** Cartão para revisar antes de gravar: nada existe no banco até confirmar. */
 export interface DraftView {
   title: string;
   personal: boolean;
@@ -301,8 +286,8 @@ export function draftCard(ctx: ReplyContext, d: DraftView): string {
   ];
   return [
     renderCard(cardHeader(d.personal ? 'appointment' : 'task', 'revisar'), lines),
-    '✅ Responda "sim" para salvar ou "não" para descartar.',
-    '✏️ Quer ajustar antes? Diga por ex.: "às 16h", "avisa 30 min antes", "sem aviso" ou "nome: ...".',
+    '',
+    'Confirma? Para ajustar, escreva (ex.: "às 16h" ou "sem aviso").',
   ].join('\n');
 }
 
@@ -310,20 +295,21 @@ export function draftCard(ctx: ReplyContext, d: DraftView): string {
 export type BatchField = DraftField | 'module';
 
 export function batchQuestion(
-  ctx: ReplyContext,
+  _ctx: ReplyContext,
   field: BatchField,
   d: DraftAsk,
   position: number,
   total: number,
 ): string {
-  const ask =
-    field === 'module'
-      ? `"${d.title ?? ''}" é um compromisso só seu (Agenda) ou uma tarefa da casa? Responda "agenda" ou "casa".`
-      : draftAsk(field, d);
-  return [
-    `Item ${position} de ${total}: ${ask}`,
-    'Ainda não criei nada. "Pula" tira este item; "cancela" descarta todos.',
-  ].join('\n');
+  const title = d.title ? ` — "${d.title}"` : '';
+  const day = d.date
+    ? ` (${formatDayLabel(d.date, { weekday: 'short', day: '2-digit', month: '2-digit' })})`
+    : '';
+  const header = `Item ${position} de ${total}${title}${field === 'time' ? day : ''}`;
+  if (field === 'module') return `${header}\nAgenda pessoal ou tarefa da casa?`;
+  if (field === 'title') return `${header}\nO que devo anotar?`;
+  if (field === 'when') return `${header}\nQuando? (ex.: "amanhã às 15h")`;
+  return `${header}\nQue horas? (ex.: 15h ou 9h30)`;
 }
 
 /** Uma linha de fatos por item do lote: onde fica, com quem, quando e avisos. */
@@ -355,14 +341,14 @@ export function batchCard(ctx: ReplyContext, items: DraftView[], truncated = fal
     ...(truncated
       ? [`Só consigo ${MAX_BATCH} itens por mensagem; os demais ficaram de fora.`]
       : []),
+    '',
     n > 1
-      ? `✅ Responda "sim" para salvar os ${n} ou "não" para descartar.`
-      : '✅ Responda "sim" para salvar ou "não" para descartar.',
-    '✏️ Para ajustar um item, diga o número: "2 às 16h", "2 sem aviso", "2 na agenda", "2 nome: ..." ou "tirar 2".',
+      ? `Confirma os ${n} itens? Para ajustar, diga o número (ex.: "2 às 16h" ou "tirar 2").`
+      : 'Confirma? Para ajustar, diga o número (ex.: "1 às 16h" ou "tirar 1").',
   ].join('\n');
 }
 
-/** Resultado do lote gravado; "desfazer" cancela todos de uma vez. */
+/** Resultado do lote gravado; o botão "Desfazer" acompanha a mensagem. */
 export function batchCreatedCard(ctx: ReplyContext, tasks: Task[]): string {
   const items = tasks.map((t) => ({
     title: t.title,
@@ -373,34 +359,24 @@ export function batchCreatedCard(ctx: ReplyContext, tasks: Task[]): string {
     priority: t.priority,
   }));
   const n = tasks.length;
-  return [
-    renderCard(batchHeader(n, n === 1 ? 'criado' : 'criados'), batchLines(ctx, items)),
-    n > 1
-      ? `Para desfazer os ${n} de uma vez, diga "desfazer".`
-      : 'Para desfazer, diga "desfazer".',
-  ].join('\n');
+  return renderCard(batchHeader(n, n === 1 ? 'criado' : 'criados'), batchLines(ctx, items));
 }
 
 /** Vários itens numa mensagem, mas a IA não respondeu: nada é criado com o texto inteiro. */
 export function batchFallbackReply(intensity: PersonaIntensity): string {
-  const head = 'Parece que há vários itens nesta mensagem e não consegui separá-los agora.';
+  const head = 'Não consegui separar os itens dessa mensagem agora.';
   return [
     intensity === 'full' ? `Miau? ${head}` : head,
-    'Ainda não criei nada. Mande um item por mensagem, ex.: "me lembra de ligar pro banco amanhã às 14h".',
+    'Mande um por vez (ex.: "me lembra de ligar pro banco amanhã às 14h").',
   ].join('\n');
 }
 
 export function unknownReply(ctx: ReplyContext, options: Intent[]): string {
   const head =
     ctx.intensity === 'full'
-      ? 'Miau? Não entendi bem — ainda não fiz nada. Você quis dizer:'
-      : 'Não entendi bem — ainda não fiz nada. Você quis dizer:';
-  const nums = options.map((_, i) => String(i + 1));
-  return [
-    head,
-    ...options.map((o, i) => `${i + 1}) ${describeOption(ctx, o)}`),
-    `Responda com o número (${nums.slice(0, -1).join(', ')}${nums.length > 1 ? ' ou ' : ''}${nums.at(-1)}) ou escreva de outro jeito.`,
-  ].join('\n');
+      ? 'Miau? Não entendi bem. Você quis dizer:'
+      : 'Não entendi bem. Você quis dizer:';
+  return [head, ...options.map((o, i) => `${i + 1}) ${describeOption(ctx, o)}`)].join('\n');
 }
 
 export function outOfScopeReply(intensity: PersonaIntensity): string {

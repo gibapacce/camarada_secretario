@@ -1,4 +1,4 @@
-import type { Assistant } from '@camarada/assistant';
+import type { Assistant, QuickAction, QuickActionCode } from '@camarada/assistant';
 import type { MemberService, ReminderAction, ReminderService, Task } from '@camarada/db';
 import { reminderActionReply, type ReminderActionView } from '@camarada/persona';
 
@@ -44,6 +44,14 @@ const REMINDER_BUTTONS: { code: string; action: ReminderAction; text: string }[]
 ];
 const REMINDER_CALLBACK =
   /^r:([cht]):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
+const ASSISTANT_CALLBACK = /^a:([ynckthpm1-5u]):([0-9a-f]{8})$/;
+
+export function actionKeyboard(actions?: QuickAction[][]): InlineKeyboard | undefined {
+  if (!actions || actions.length === 0) return undefined;
+  return actions.map((row) =>
+    row.map((a) => ({ text: a.label, callback_data: `a:${a.code}:${a.token}` })),
+  );
+}
 
 export function reminderActionRow(deliveryId: string): InlineButton[] {
   return REMINDER_BUTTONS.map((b) => ({
@@ -313,7 +321,44 @@ async function bestEffort(task: Promise<void>): Promise<void> {
   }
 }
 
+async function respondAssistantCallback(
+  cb: IncomingCallback,
+  code: QuickActionCode,
+  token: string,
+  deps: TelegramDeps,
+): Promise<void> {
+  const member = await deps.members.getContextByTelegram(cb.userId);
+  if (!member) {
+    await bestEffort(deps.telegram.answerCallbackQuery(cb.id));
+    return;
+  }
+  const r = await deps.assistant.handleAction({
+    member,
+    code,
+    token,
+    key: `telegram:cb:${cb.chatId}:${cb.messageId}:${code}:${token}`,
+  });
+  await bestEffort(deps.telegram.setKeyboard(cb.chatId, cb.messageId));
+  if (r.stale) {
+    await bestEffort(deps.telegram.answerCallbackQuery(cb.id, 'Esta opção não vale mais.'));
+    return;
+  }
+  await bestEffort(deps.telegram.answerCallbackQuery(cb.id));
+  await deps.telegram.sendMessage(cb.chatId, r.reply, actionKeyboard(r.actions));
+}
+
 async function respondCallback(cb: IncomingCallback, deps: TelegramDeps): Promise<void> {
+  const assistantMatch = ASSISTANT_CALLBACK.exec(cb.data);
+  if (assistantMatch?.[1] && assistantMatch[2]) {
+    await respondAssistantCallback(
+      cb,
+      assistantMatch[1] as QuickActionCode,
+      assistantMatch[2],
+      deps,
+    );
+    return;
+  }
+
   const parsed = REMINDER_CALLBACK.exec(cb.data);
   const action = parsed?.[1] ? ACTION_OF_CODE.get(parsed[1]) : undefined;
   const deliveryId = parsed?.[2];
@@ -436,6 +481,6 @@ async function respond(incoming: IncomingMessage, deps: TelegramDeps): Promise<v
   if (r.intent === 'help' && deps.panelUrl) {
     await send(r.reply, { text: 'Abrir painel', url: deps.panelUrl });
   } else {
-    await send(r.reply);
+    await deps.telegram.sendMessage(chatId, r.reply, actionKeyboard(r.actions));
   }
 }

@@ -264,6 +264,14 @@ do Supabase; o navegador nunca a recebe.
 - **Vinculação:** código de 12 caracteres hexadecimais, 15 minutos, uso único, guardado só como
   hash SHA-256 em `telegram_link_codes`. Um Telegram não serve a duas pessoas. Desativar o membro
   ou desvincular corta o acesso.
+- **Botões na conversa:** cartões de revisão (`✅ Criar`/`❌ Descartar`), confirmações
+  (`✅ Sim`/`❌ Não`), perguntas de rascunho/lote (`Sem prazo`, `Sem horário`, `📅 Agenda`/`🏠 Casa`,
+  `⏭️ Pular item`, `❌ Cancelar`), escolhas numeradas e `↩️ Desfazer` após alterações vêm como botões
+  inline no Telegram (`callback_data` `a:<código>:<token>`, 12 bytes) e como botões clicáveis no
+  chat do painel (`actions` em `POST /api/assistant`). Os tokens (`token` da pendência atual e
+  `undoToken` da última escrita) ficam em `assistant_state`: tocar num cartão antigo, editado, já
+  confirmado ou num `Desfazer` ultrapassado não altera o banco, avisa que a opção não vale mais e
+  limpa o teclado da mensagem antiga.
 - **Isolamento:** o adaptador (`apps/worker/src/telegram.ts`) é a única parte que conhece a API do
   Telegram (`TelegramPort`). O token nunca aparece em logs.
 - Passo a passo e limites: [telegram.md](telegram.md).

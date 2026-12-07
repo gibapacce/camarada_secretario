@@ -597,10 +597,23 @@ describe('assistente', () => {
       as: users.ana,
       body: { text: 'Nova tarefa: regar plantas pra Pedro' },
     });
-    expect(ask.body).toMatchObject({ ok: true, changed: false });
+    expect(ask.body).toMatchObject({
+      ok: true,
+      changed: false,
+    });
+    expect(ask.body.actions).toEqual([
+      [
+        { label: 'Sem prazo', text: 'sem prazo' },
+        { label: '❌ Cancelar', text: 'cancela' },
+      ],
+    ]);
     await call('POST', '/api/assistant', { as: users.ana, body: { text: 'sem prazo' } });
     const created = await call('POST', '/api/assistant', { as: users.ana, body: { text: 'sim' } });
-    expect(created.body).toMatchObject({ ok: true, changed: true });
+    expect(created.body).toMatchObject({
+      ok: true,
+      changed: true,
+      actions: [[{ label: '↩️ Desfazer', text: 'desfazer' }]],
+    });
     expect(created.body.reply).toContain('"Regar plantas"');
 
     const list = await call('POST', '/api/assistant', {

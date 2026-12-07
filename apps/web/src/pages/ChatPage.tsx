@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { errorText, outcomeUnknown } from '../lib/api.ts';
+import { errorText, outcomeUnknown, type AssistantQuickAction } from '../lib/api.ts';
 import { useApp } from '../lib/app-context.ts';
 import { navigate, useSearch } from '../lib/router.tsx';
 
@@ -7,6 +7,7 @@ interface Message {
   id: number;
   from: 'me' | 'bot';
   text: string;
+  actions?: AssistantQuickAction[][];
 }
 
 /** Conversa de teste com o assistente. As mensagens ficam só nesta tela (não são gravadas). */
@@ -25,13 +26,17 @@ export function ChatPage() {
   }, [messages]);
 
   async function sendText(msg: string) {
-    const add = (from: Message['from'], body: string) =>
-      setMessages((list) => [...list, { id: nextId.current++, from, text: body }]);
+    const add = (from: Message['from'], body: string, actions?: AssistantQuickAction[][]) =>
+      setMessages((list) => [
+        // Botões valem só na última mensagem: ao responder, os anteriores saem.
+        ...list.map(({ actions: _old, ...rest }) => rest),
+        { id: nextId.current++, from, text: body, ...(actions && { actions }) },
+      ]);
     add('me', msg);
     setBusy(true);
     try {
       const r = await api.assistant(msg, crypto.randomUUID());
-      add('bot', r.reply);
+      add('bot', r.reply, r.actions);
       if (r.changed) refresh();
     } catch (err) {
       if (outcomeUnknown(err)) {
@@ -74,6 +79,25 @@ export function ChatPage() {
           <li key={m.id} className={`chat-msg chat-${m.from}`}>
             <span className="sr-only">{m.from === 'me' ? 'Você: ' : 'Resposta: '}</span>
             {m.text}
+            {m.actions && m.actions.length > 0 && (
+              <div className="chat-actions">
+                {m.actions.map((row, rIdx) => (
+                  <div key={rIdx} className="chat-actions-row">
+                    {row.map((a) => (
+                      <button
+                        key={`${a.label}:${a.text}`}
+                        type="button"
+                        className="btn"
+                        disabled={busy}
+                        onClick={() => void sendText(a.text)}
+                      >
+                        {a.label}
+                      </button>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            )}
           </li>
         ))}
         <li ref={endRef} aria-hidden="true" />

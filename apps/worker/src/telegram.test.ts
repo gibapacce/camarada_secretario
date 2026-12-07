@@ -181,7 +181,8 @@ describe('quem pode falar com o bot', () => {
       f.ownerId,
     ]);
     await post(update('tarefa: varrer a sala'));
-    expect(sent[1]?.text).toContain('"Varrer a sala" tem prazo?');
+    expect(sent[1]?.text).toContain('Quando é "Varrer a sala"?');
+    expect(sent[1]?.keyboard?.flat().map((b) => b.text)).toEqual(['Sem prazo', '❌ Cancelar']);
     await post(update('sem prazo'));
     await post(update('sim'));
     expect(sent[3]?.text).toContain('"Varrer a sala"');
@@ -585,5 +586,69 @@ describe('withTyping', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('botões da conversa', () => {
+  const tap = (data: string, messageId = 88, userId = ANA_TG) => ({
+    update_id: nextUpdate++,
+    callback_query: {
+      id: `cb-${nextUpdate}`,
+      from: { id: userId, is_bot: false },
+      data,
+      message: { message_id: messageId, chat: { id: userId, type: 'private' } },
+    },
+  });
+  const dataOf = (kb: InlineKeyboard | undefined, label: string) => {
+    const btn = kb?.flat().find((b) => b.text === label);
+    return btn && 'callback_data' in btn ? btn.callback_data : '';
+  };
+
+  beforeEach(linkAna);
+
+  it('botões Sem prazo → Criar → Desfazer funcionam ponta a ponta e removem o teclado anterior', async () => {
+    await post(update('tarefa: passar pano'));
+    const noDateData = dataOf(sent[0]?.keyboard, 'Sem prazo');
+    expect(noDateData).toMatch(/^a:t:[0-9a-f]{8}$/);
+
+    await post(tap(noDateData, 101));
+    expect(keyboards[0]).toEqual({ chatId: ANA_TG, messageId: 101 });
+    expect(sent[1]?.text).toContain('│ 📋 TAREFA · revisar');
+    const createData = dataOf(sent[1]?.keyboard, '✅ Criar');
+    expect(createData).toMatch(/^a:y:[0-9a-f]{8}$/);
+
+    await post(tap(createData, 102));
+    expect(keyboards[1]).toEqual({ chatId: ANA_TG, messageId: 102 });
+    expect(sent[2]?.text).toContain('│ 📋 TAREFA · criada');
+    expect((await tasks.listTasks({ householdId: f.householdId })).tasks).toHaveLength(1);
+
+    const undoData = dataOf(sent[2]?.keyboard, '↩️ Desfazer');
+    expect(undoData).toMatch(/^a:u:[0-9a-f]{8}$/);
+
+    await post(tap(undoData, 103));
+    expect(keyboards[2]).toEqual({ chatId: ANA_TG, messageId: 103 });
+    expect(sent[3]?.text).toContain('ação desfeita');
+    expect((await tasks.listTasks({ householdId: f.householdId })).tasks).toEqual([]);
+  });
+
+  it('botão de cartão antigo ou já usado avisa que não vale mais, limpa teclado e não altera nada', async () => {
+    await post(update('tarefa: lavar a louça amanhã às 20h'));
+    const oldCreate = dataOf(sent[0]?.keyboard, '✅ Criar');
+    expect(oldCreate).toMatch(/^a:y:[0-9a-f]{8}$/);
+
+    // Outro pedido substitui o rascunho.
+    await post(update('tarefa: varrer a sala amanhã às 10h'));
+    const sentBefore = sent.length;
+
+    await post(tap(oldCreate, 201));
+    expect(answers.at(-1)).toMatchObject({ text: 'Esta opção não vale mais.' });
+    expect(keyboards.at(-1)).toEqual({ chatId: ANA_TG, messageId: 201 });
+    expect(sent).toHaveLength(sentBefore);
+    expect((await tasks.listTasks({ householdId: f.householdId })).tasks).toEqual([]);
+
+    // Pessoa não vinculada não consegue acionar botões.
+    const currentCreate = dataOf(sent[1]?.keyboard, '✅ Criar');
+    await post(tap(currentCreate, 202, 999));
+    expect((await tasks.listTasks({ householdId: f.householdId })).tasks).toEqual([]);
   });
 });

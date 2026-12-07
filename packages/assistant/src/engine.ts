@@ -92,8 +92,14 @@ const ACTION_TEXT: Record<Action, { verb: string; notDone: string; pool: string 
   details: { verb: 'ver', notDone: '', pool: '' },
 };
 
+const tokenSchema = z.string().regex(/^[0-9a-f]{8}$/);
+
 const stateSchema = z.object({
   list: z.array(z.uuid()).max(MAX_LIST).optional(),
+  /** Identifica a pergunta/cartão atual: botão de mensagem antiga não age. */
+  token: tokenSchema.optional(),
+  /** Identifica a última alteração desfazível: botão "Desfazer" antigo não desfaz outra ação. */
+  undoToken: tokenSchema.optional(),
   pending: z
     .discriminatedUnion('kind', [
       z.object({
@@ -132,8 +138,9 @@ const stateSchema = z.object({
     .optional(),
 });
 type State = z.infer<typeof stateSchema>;
-type Draft = Extract<NonNullable<State['pending']>, { kind: 'draft' }>;
-type Batch = Extract<NonNullable<State['pending']>, { kind: 'batch' }>;
+type Pending = NonNullable<State['pending']>;
+type Draft = Extract<Pending, { kind: 'draft' }>;
+type Batch = Extract<Pending, { kind: 'batch' }>;
 /** Um item em rascunho: o pedido e se "sem horário" foi escolhido. */
 type DraftItem = Pick<Draft, 'task' | 'noTime'>;
 
@@ -152,6 +159,37 @@ const MODULE_RE =
 /** Aviso sugerido no cartão quando há horário e a pessoa não disse nada. */
 const DEFAULT_REMIND_MINUTES = 60;
 
+export type QuickActionCode =
+  'y' | 'n' | 'c' | 'k' | 't' | 'h' | 'p' | 'm' | '1' | '2' | '3' | '4' | '5' | 'u';
+
+export interface QuickAction {
+  label: string;
+  /** Texto equivalente (usado por canais sem callback, como o chat do painel). */
+  text: string;
+  /** Código compacto para callback do Telegram (`a:<code>:<token>`). */
+  code: QuickActionCode;
+  token: string;
+}
+
+const ACTION_TO_TEXT: Record<QuickActionCode, string> = {
+  y: 'sim',
+  n: 'não',
+  c: 'cancela',
+  k: 'pula',
+  t: 'sem prazo',
+  h: 'sem horário',
+  p: 'agenda',
+  m: 'casa',
+  '1': '1',
+  '2': '2',
+  '3': '3',
+  '4': '4',
+  '5': '5',
+  u: 'desfazer',
+};
+
+const DIGIT_CODES = ['1', '2', '3', '4', '5'] as const;
+
 export interface AssistantDeps {
   tasks: TaskService;
   members: MemberService;
@@ -166,12 +204,26 @@ export interface AssistantInput {
   key: string;
 }
 
+export interface AssistantActionInput {
+  member: MemberContext;
+  code: QuickActionCode;
+  token: string;
+  key: string;
+}
+
 export interface AssistantReply {
   reply: string;
   intent: string;
   usedAi: boolean;
   /** Algo foi gravado (o painel deve recarregar). */
   changed: boolean;
+  /** Linhas de botões rápidos (confirmação, cancelar, pular, desfazer). */
+  actions?: QuickAction[][];
+}
+
+export interface AssistantActionReply extends AssistantReply {
+  /** Verdadeiro quando o botão pertence a uma mensagem antiga ou já resolvida. */
+  stale?: boolean;
 }
 
 interface Turn {
@@ -182,6 +234,8 @@ interface Turn {
   state: State;
   next: State;
   changed: boolean;
+  /** Verdadeiro quando a mensagem gerou uma alteração de tarefa que pode ser desfeita. */
+  undoable: boolean;
   /** "active" com o treino em curso, "paused" se pausado, ausente sem treino. */
   training: 'active' | 'paused' | undefined;
   /** O que aconteceu nesta mensagem, para avançar o treino e escolher a dica. */
@@ -226,6 +280,122 @@ export function createAssistant(deps: AssistantDeps) {
     }
   }
 
+  function newToken(): string {
+    return crypto.randomUUID().replace(/-/g, '').slice(0, 8);
+  }
+
+  function isModuleSuggest(options: Intent[]): boolean {
+    return (
+      options.length === 2 &&
+      options[0]?.type === 'create_task' &&
+      options[0].module === 'personal' &&
+      options[1]?.type === 'create_task' &&
+      !options[1].module
+    );
+  }
+
+  function actionsForPending(p: Pending, token: string): QuickAction[][] {
+    const btn = (label: string, code: QuickActionCode): QuickAction => ({
+      label,
+      text: ACTION_TO_TEXT[code],
+      code,
+      token,
+    });
+    switch (p.kind) {
+      case 'draft': {
+        const field = draftField(p);
+        if (field === null) return [[btn('✅ Criar', 'y'), btn('❌ Descartar', 'n')]];
+        if (p.task.module !== 'personal' && field === 'when') {
+          return [[btn('Sem prazo', 't'), btn('❌ Cancelar', 'c')]];
+        }
+        if (p.task.module !== 'personal' && field === 'time') {
+          return [[btn('Sem horário', 'h'), btn('❌ Cancelar', 'c')]];
+        }
+        return [[btn('❌ Cancelar', 'c')]];
+      }
+      case 'batch': {
+        const pos = p.items.findIndex((it) => itemField(it) !== null);
+        const item = p.items[pos];
+        const field = item && itemField(item);
+        if (!field) {
+          const n = p.items.length;
+          return [[btn(n > 1 ? `✅ Criar ${n}` : '✅ Criar', 'y'), btn('❌ Descartar', 'n')]];
+        }
+        const controls = [btn('⏭️ Pular item', 'k'), btn('❌ Cancelar', 'c')];
+        if (field === 'module') return [[btn('📅 Agenda', 'p'), btn('🏠 Casa', 'm')], controls];
+        if (item.task.module !== 'personal' && field === 'when') {
+          return [[btn('Sem prazo', 't')], controls];
+        }
+        if (item.task.module !== 'personal' && field === 'time') {
+          return [[btn('Sem horário', 'h')], controls];
+        }
+        return [controls];
+      }
+      case 'confirm':
+        return [[btn('✅ Sim', 'y'), btn('❌ Não', 'n')]];
+      case 'exit':
+        return [[btn('✅ Desligar dicas', 'y'), btn('❌ Manter', 'n')]];
+      case 'suggest':
+        if (isModuleSuggest(p.options)) {
+          return [[btn('📅 Agenda (só você)', '1'), btn('🏠 Tarefa da casa', '2')]];
+        }
+        return [
+          p.options
+            .slice(0, DIGIT_CODES.length)
+            .map((_, i) => btn(String(i + 1), DIGIT_CODES[i] ?? '1')),
+        ];
+      case 'choose':
+        return [
+          p.ids
+            .slice(0, DIGIT_CODES.length)
+            .map((_, i) => btn(String(i + 1), DIGIT_CODES[i] ?? '1')),
+        ];
+    }
+  }
+
+  async function finalize(
+    turn: Turn,
+    reply: string,
+    intent: string,
+    usedAi: boolean,
+  ): Promise<AssistantReply> {
+    const actions: QuickAction[][] = [];
+    const { pending } = turn.next;
+    if (pending) {
+      const token = newToken();
+      turn.next = { ...turn.next, token };
+      actions.push(...actionsForPending(pending, token));
+    }
+    if (turn.undoable) {
+      const undoToken = newToken();
+      turn.next = { ...turn.next, undoToken };
+      actions.push([{ label: '↩️ Desfazer', text: 'desfazer', code: 'u', token: undoToken }]);
+    } else if (intent !== 'undo' && !turn.changed && turn.state.undoToken) {
+      turn.next = { ...turn.next, undoToken: turn.state.undoToken };
+    }
+    await saveState(turn);
+    return {
+      reply,
+      intent,
+      usedAi,
+      changed: turn.changed,
+      ...(actions.length > 0 && { actions }),
+    };
+  }
+
+  async function handleAction(input: AssistantActionInput): Promise<AssistantActionReply> {
+    const state = await loadState(input.member);
+    const expected = input.code === 'u' ? state.undoToken : state.token;
+    if (!expected || expected !== input.token) {
+      return { reply: '', intent: 'stale', usedAi: false, changed: false, stale: true };
+    }
+    return handle({
+      member: input.member,
+      text: ACTION_TO_TEXT[input.code],
+      key: input.key,
+    });
+  }
+
   async function handle(input: AssistantInput): Promise<AssistantReply> {
     const { member } = input;
     const tz = member.household.timezone;
@@ -241,6 +411,7 @@ export function createAssistant(deps: AssistantDeps) {
       state: await loadState(member),
       next: {},
       changed: false,
+      undoable: false,
       training: trainingOf(member.member),
     };
     const text = input.text.trim().slice(0, MAX_TEXT);
@@ -261,8 +432,7 @@ export function createAssistant(deps: AssistantDeps) {
       if (draftReply !== null) {
         const type = pending.kind === 'draft' ? 'create_task' : 'create_batch';
         draftReply += await afterReply(turn, type);
-        await saveState(turn);
-        return { reply: draftReply, intent: type, usedAi: false, changed: turn.changed };
+        return finalize(turn, draftReply, type, false);
       }
     }
 
@@ -295,9 +465,9 @@ export function createAssistant(deps: AssistantDeps) {
     let reply: string;
     if (!intent && compound && pending?.kind === 'batch') {
       // Não entendeu a mensagem: o lote aberto continua, em vez de sumir sem aviso.
-      reply = showBatch(turn, pending, 'Não entendi essa mensagem; nada mudou.');
+      reply = showBatch(turn, pending, 'Não entendi.');
     } else if (!intent && compound && pending?.kind === 'draft') {
-      reply = showDraft(turn, pending, 'Não entendi essa mensagem; nada mudou.');
+      reply = showDraft(turn, pending, 'Não entendi.');
     } else if (!intent && compound) {
       // Sem IA, nada de criar um item com o texto inteiro: pede um por mensagem.
       turn.next = { ...(turn.state.list && { list: turn.state.list }) };
@@ -315,8 +485,7 @@ export function createAssistant(deps: AssistantDeps) {
       }
     }
 
-    await saveState(turn);
-    return { reply, intent: intent?.type ?? 'unknown', usedAi, changed: turn.changed };
+    return finalize(turn, reply, intent?.type ?? 'unknown', usedAi);
   }
 
   async function saveState(turn: Turn): Promise<void> {
@@ -600,7 +769,7 @@ export function createAssistant(deps: AssistantDeps) {
         ...(turn.state.list && { list: turn.state.list }),
         pending: { kind: 'suggest', options },
       };
-      return moduleQuestion(turn.rc, intent.title ?? '', options);
+      return moduleQuestion(turn.rc, intent.title ?? '');
     }
     // O passo 1 do treino ensina a criar: grava direto para o tutorial seguir curto.
     const tutorial =
@@ -653,7 +822,7 @@ export function createAssistant(deps: AssistantDeps) {
     const body = field
       ? draftQuestion(turn.rc, field, { title: d.task.title, personal, date: d.task.date })
       : draftCard(turn.rc, draftView(turn, d));
-    return prefix ? `${prefix}\n${body}` : body;
+    return prefix ? `${prefix}\n\n${body}` : body;
   }
 
   function discardDraft(d: Draft): string {
@@ -752,7 +921,7 @@ export function createAssistant(deps: AssistantDeps) {
             b.items.map((it) => draftView(turn, it)),
             b.truncated,
           );
-    return prefix ? `${prefix}\n${body}` : body;
+    return prefix ? `${prefix}\n\n${body}` : body;
   }
 
   function discardBatch(b: Batch): string {
@@ -947,6 +1116,7 @@ export function createAssistant(deps: AssistantDeps) {
       });
     }
     turn.changed = true;
+    turn.undoable = true;
     turn.event = 'create';
     return batchCreatedCard(turn.rc, r.tasks);
   }
@@ -999,6 +1169,7 @@ export function createAssistant(deps: AssistantDeps) {
       };
     }
     turn.changed = !r.task.is_tutorial;
+    turn.undoable = !r.task.is_tutorial;
     turn.event = 'create';
     turn.tutorialTask = r.task.is_tutorial;
     if (!due && !personal) turn.tip = 'due_date';
@@ -1126,7 +1297,7 @@ export function createAssistant(deps: AssistantDeps) {
     );
     // "tarefas" e "agenda" abrem com a próxima pendência em cartão; a lista vem ordenada por prazo.
     const next = intent.view === 'open' || intent.view === 'agenda' ? shown[0] : undefined;
-    return next ? `${nextCard(turn.rc, next)}\n${list}` : list;
+    return next ? `${nextCard(turn.rc, next)}\n\n${list}` : list;
   }
 
   async function summary(turn: Turn): Promise<string> {
@@ -1229,7 +1400,6 @@ export function createAssistant(deps: AssistantDeps) {
       return [
         turn.rc.intensity === 'full' ? `Miau? ${question}` : question,
         ...r.tasks.map((t, i) => taskLine(turn.rc, t, i + 1)),
-        'Responda com o número.',
       ].join('\n');
     }
     return act(turn, action, r.task, update);
@@ -1254,8 +1424,8 @@ export function createAssistant(deps: AssistantDeps) {
         ...turn.next,
         pending: { kind: 'confirm', action, id: task.id, title: task.title },
       };
-      const { verb, notDone } = ACTION_TEXT[action];
-      return `${verb[0]?.toUpperCase()}${verb.slice(1)} "${task.title}"? Ainda não ${notDone}: responda "sim" ou "não".`;
+      const { verb } = ACTION_TEXT[action];
+      return `${verb[0]?.toUpperCase()}${verb.slice(1)} "${task.title}"?`;
     }
     const scope = { ...scopeOf(turn), taskId: task.id, idempotencyKey: turn.key };
     switch (action) {
@@ -1329,6 +1499,7 @@ export function createAssistant(deps: AssistantDeps) {
     }
     if (isNoop(r.event)) return resultMessage(event, r, turn.rc.intensity, formatOf(turn.rc));
     turn.changed ||= !r.task.is_tutorial;
+    if (event !== 'undone' && !r.task.is_tutorial) turn.undoable = true;
     if (event === 'completed') {
       turn.event = 'complete';
       turn.tutorialTask = r.task.is_tutorial;
@@ -1393,7 +1564,7 @@ export function createAssistant(deps: AssistantDeps) {
     return act(turn, p.action, d.task, undefined, true);
   }
 
-  return { handle };
+  return { handle, handleAction };
 }
 
 const STOPWORDS = new Set([
