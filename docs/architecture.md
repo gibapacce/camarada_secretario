@@ -144,6 +144,27 @@ Regras de dados:
 - Se outra pessoa alterou a mesma tarefa depois, o resultado é `undo_conflict` (nada muda).
   "Depois" usa a sequência `task_events.seq`, não o horário: carimbos de tempo podem empatar.
 - Desfazer uma conclusão recorrente cancela a próxima ocorrência gerada, se ninguém mexeu nela.
+- Lote (vários itens pedidos numa mesma mensagem): `create_tasks` grava tudo numa transação e marca
+  os eventos `created` com o mesmo `task_events.batch_id`. Se a última ação da pessoa foi um lote,
+  `undo_last_action` cancela todos os itens de uma vez; se outra pessoa mexeu em algum depois, nada
+  é desfeito (`undo_conflict`). A ação isolada continua em `_undo_single_action`, chamada pela
+  `undo_last_action` (migration `20261207100000_task_batches.sql`).
+
+### Vários itens numa mensagem (conversa)
+
+- `looksCompound` (`packages/assistant/src/rules.ts`) detecta mensagem com mais de uma linha (fora
+  um cabeçalho terminado em ":"), ou com dois horários ou dois dias (antecedências de aviso e
+  intervalos "das 9h às 10h" não contam). Nesse caso o motor vai direto à IA, mesmo que as regras
+  tenham entendido "me lembra de…" como um item só.
+- A IA devolve `items[]` (máx. 10; excedentes ficam de fora com aviso). Cada item passa pelas mesmas
+  regras de data (`parseWhen`, sem prazo inventado) e vira um `create_task` validado. O prefixo
+  "me lembra de" manda para a Agenda os itens sem módulo.
+- O lote fica em `assistant_state` (`pending.kind = 'batch'`): o bot pergunta o que falta item a
+  item ("Item 2 de 3: …", inclusive Agenda ou casa), depois mostra um cartão numerado
+  `🗂️ N ITENS · revisar`. Dá para mudar pelo número ("2 às 16h", "2 na agenda"), tirar ("tirar 2",
+  "pula") e confirmar ou descartar tudo. O "sim" grava com `createTasks` e uma chave derivada da
+  mensagem original (`<chave>:batch`).
+- Sem IA, ou com a IA fora do ar, o bot pede um item por mensagem; nada é criado com o texto todo.
 
 ### Pendências conhecidas
 

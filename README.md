@@ -56,6 +56,7 @@ bem-humorado, que pode ser desligada a qualquer momento.
 | Para…             | Exemplos                                                                                                                      |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | Criar             | `nova tarefa: lavar a louça amanhã às 20h` · `anota: comprar ração pra Deise` · `tarefa: trocar o filtro, pros dois, urgente` |
+| Vários de uma vez | `me lembra de tomar o remédio às 9h, ligar pro banco às 14h e pagar a luz de noite` · um item por linha (até 10, com IA)      |
 | Consultar         | `pendentes` · `o que está atrasado?` · `o que vence esta semana?` · `quais tarefas estão comigo?` · `resumo`                  |
 | Concluir/corrigir | `feito 2` · `concluí a louça` · `reabrir 2` · `cancelar 3` · `adiar louça para sexta` · `desfazer`                            |
 | Ajuda             | `ajuda` · `ajuda criar` · `ajuda lembretes` · `treino` · `/painel`                                                            |

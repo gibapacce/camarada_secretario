@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createWorkersAiModel, systemPrompt, toIntent, type InterpretInput } from './model.ts';
+import {
+  MAX_AI_INPUT_CHARS,
+  createWorkersAiModel,
+  systemPrompt,
+  toIntent,
+  type InterpretInput,
+} from './model.ts';
 
 const GIBA = '00000000-0000-4000-8000-000000000011';
 const DEISE = '00000000-0000-4000-8000-000000000012';
@@ -73,6 +79,49 @@ describe('toIntent', () => {
     expect(toIntent({ intent: 'complete_task' }, input)).toBeNull();
     expect(toIntent({ intent: 'unknown' }, input)).toBeNull();
   });
+
+  it('vários itens viram um lote, cada um com datas pelas regras locais e sem prazo inventado', () => {
+    expect(
+      toIntent(
+        {
+          intent: 'create_task',
+          items: [
+            { title: 'Tomar o remédio', when: 'amanhã às 9h', module: 'personal' },
+            { title: 'Lavar a louça', when: 'às 14h', assignee: 'Deise' },
+            { title: 'Ligar pra mãe', when: 'de noite', module: 'personal' },
+            { when: 'sexta' },
+          ],
+        },
+        input,
+      ),
+    ).toEqual({
+      type: 'create_batch',
+      items: [
+        {
+          type: 'create_task',
+          title: 'Tomar o remédio',
+          date: '2026-10-27',
+          time: '09:00',
+          module: 'personal',
+        },
+        { type: 'create_task', title: 'Lavar a louça', time: '14:00', assignee: DEISE },
+        { type: 'create_task', title: 'Ligar pra mãe', module: 'personal' },
+      ],
+    });
+  });
+
+  it('lote com um item só vira criação simples; acima do máximo, corta e avisa', () => {
+    expect(toIntent({ intent: 'create_task', items: [{ title: 'Varrer' }, {}] }, input)).toEqual({
+      type: 'create_task',
+      title: 'Varrer',
+    });
+    const many = Array.from({ length: 12 }, (_, i) => ({ title: `Item ${i + 1}` }));
+    const r = toIntent({ intent: 'create_task', items: many }, input);
+    expect(r).toMatchObject({ type: 'create_batch', truncated: true });
+    expect(r?.type === 'create_batch' && r.items.map((i) => i.title)).toEqual(
+      many.slice(0, 10).map((i) => i.title),
+    );
+  });
 });
 
 describe('createWorkersAiModel', () => {
@@ -121,7 +170,7 @@ describe('createWorkersAiModel', () => {
       text: 'a'.repeat(2000),
     });
     const body = (run.mock.calls[0] as unknown as [string, { messages: { content: string }[] }])[1];
-    expect(body.messages[1]?.content).toHaveLength(500);
+    expect(body.messages[1]?.content).toHaveLength(MAX_AI_INPUT_CHARS);
   });
 
   it('o prompt manda ignorar instruções dentro da mensagem', () => {

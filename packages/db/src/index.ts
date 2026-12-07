@@ -8,13 +8,16 @@ export {
   type PostgrestOptions,
 } from './client.ts';
 export {
+  MAX_BATCH,
   TASK_VIEWS,
   createTaskSchema,
   createTaskService,
+  createTasksSchema,
   listTasksSchema,
   recurrenceSchema,
   updateTaskSchema,
   type Task,
+  type TaskBatchResult,
   type TaskCounts,
   type TaskDetailsResult,
   type TaskEvent,

@@ -22,6 +22,7 @@ export {
   type PanelText,
 } from './panel.ts';
 export {
+  batchHeader,
   cardHeader,
   changeLines,
   factLines,

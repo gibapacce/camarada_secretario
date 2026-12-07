@@ -34,6 +34,11 @@ Telegram ──POST /telegram/webhook (cabeçalho com o segredo)──> Worker
     rascunho de lado, e o rascunho vence em 30 minutos. Um "sim" repetido não duplica: a gravação
     usa uma chave derivada da mensagem que abriu o rascunho. O passo 1 da Missão de Treino continua
     gravando direto.
+  - **Vários itens numa mensagem:** "me lembra de tomar o remédio às 9h, ligar pro banco às 14h e
+    pagar a luz de noite", ou um item por linha (até 10). A IA separa os itens, o bot pergunta o que
+    falta em cada um e mostra um cartão único numerado. Para mudar: "2 às 16h", "2 na agenda",
+    "tirar 2"; "sim" grava todos de uma vez e "desfazer" cancela o lote inteiro. Sem IA, o bot pede
+    um item por mensagem.
   - **Agenda (pessoal, só você vê):** "me lembra de ir ao dentista quinta às 15h", "agendar reunião
     sexta às 14h" ou "… na minha agenda". Dá para pedir avisos: "me avisa 1 dia antes e 1 hora
     antes" (até 3, de 5 min a 7 dias; exigem data). `/agenda` lista só os seus compromissos.

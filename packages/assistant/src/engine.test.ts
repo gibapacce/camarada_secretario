@@ -12,7 +12,7 @@ import { PgliteDbClient, createFixture, createTestDb, type Fixture } from '@cama
 import { addDays, todayKey, zonedToUtcIso } from '@camarada/shared';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createAssistant, type AssistantDeps } from './engine.ts';
-import type { Intent } from './intents.ts';
+import type { Intent, IntentOf } from './intents.ts';
 import type { ChatModel } from './model.ts';
 
 const TZ = 'America/Sao_Paulo';
@@ -761,6 +761,120 @@ describe('rascunho antes de criar', () => {
     const r = await say('hmm');
     expect(r.reply).toMatch(/^Não entendi\.\nQue horas é "Consulta"/);
     expect(await personal()).toEqual([]);
+  });
+});
+
+describe('vários itens numa mensagem', () => {
+  const tomorrow = () => addDays(todayKey(TZ), 1);
+  const personalItems = async (view: 'open' | 'all' = 'open') =>
+    (
+      await tasks.listTasks({
+        householdId: f.householdId,
+        view,
+        module: 'personal',
+        viewerMemberId: f.ownerId,
+      })
+    ).tasks;
+  const batch = (items: Omit<IntentOf<'create_task'>, 'type'>[]) =>
+    new FakeModel({
+      type: 'create_batch',
+      items: items.map((i) => ({ type: 'create_task' as const, ...i })),
+    });
+
+  it('a IA separa os itens, o bot pergunta o que falta, mostra um cartão só e grava o lote no "sim"; desfazer cancela todos', async () => {
+    const model = batch([
+      { title: 'Tomar o remédio', date: tomorrow(), time: '09:00' },
+      { title: 'Ligar pro banco', date: tomorrow(), time: '14:00' },
+      { title: 'Pagar a luz', date: tomorrow() },
+    ]);
+    const text =
+      'me lembra de tomar o remédio amanhã às 9h, ligar pro banco amanhã às 14h e pagar a luz amanhã de noite';
+    const ask = await say(text, { model });
+    expect(ask).toMatchObject({ usedAi: true, changed: false, intent: 'create_batch' });
+    expect(model.calls).toEqual([text]);
+    // "me lembra" já diz que é da Agenda: o bot não pergunta o módulo.
+    expect(ask.reply).toMatch(/^Item 3 de 3: Que horas é "Pagar a luz"/);
+
+    const card = (await say('20h')).reply;
+    expect(card).toContain('│ 🗂️ 3 ITENS · revisar');
+    expect(card).toContain('│ 1) "Tomar o remédio"');
+    expect(card).toMatch(/│ {4}📅 Agenda · .+ 09:00 · 🔔 1 h antes/);
+    expect(card).toMatch(/│ 3\) "Pagar a luz"\n│ {4}📅 Agenda · .+ 20:00/);
+    expect(card).toContain('Responda "sim" para criar os 3');
+
+    expect((await say('2 às 15h')).reply).toMatch(/│ 2\) "Ligar pro banco"\n│ {4}.+ 15:00/);
+    expect((await say('3 sem aviso')).reply).toMatch(/20:00 · 🔕 sem aviso/);
+    expect(await personalItems()).toEqual([]);
+
+    const saved = await say('sim');
+    expect(saved).toMatchObject({ changed: true, intent: 'create_batch' });
+    expect(saved.reply).toContain('│ 🗂️ 3 ITENS · criados');
+    expect(saved.reply).toContain('Para desfazer os 3 de uma vez, diga "desfazer".');
+    const created = await personalItems();
+    expect(created.map((t) => [t.title, t.remind_before_minutes]).sort()).toEqual([
+      ['Ligar pro banco', [60]],
+      ['Pagar a luz', []],
+      ['Tomar o remédio', [60]],
+    ]);
+    expect(created.find((t) => t.title === 'Ligar pro banco')?.due_at).toSatisfy(
+      (d: string) => new Date(d).toISOString() === zonedToUtcIso(tomorrow(), '15:00', TZ),
+    );
+    expect((await say('sim')).reply).toBe('Não há nada para confirmar agora.');
+
+    const undo = (await say('desfazer')).reply;
+    expect(undo).toContain('🗂️ 3 ITENS · ação desfeita');
+    expect(undo).toContain('os 3 itens criados juntos foram cancelados');
+    expect(await personalItems()).toEqual([]);
+  });
+
+  it('em dúvida entre Agenda e casa, pergunta por item; "pula" e "tirar N" tiram itens', async () => {
+    const model = batch([
+      { title: 'Consulta', date: tomorrow(), time: '10:00', ask: true },
+      { title: 'Lavar o carro', date: tomorrow(), time: '16:00' },
+      { title: 'Varrer a sala', date: tomorrow(), time: '18:00' },
+    ]);
+    const ask = (
+      await say('consulta amanhã às 10h, lavar o carro às 16h e varrer às 18h', { model })
+    ).reply;
+    expect(ask).toMatch(/^Item 1 de 3: "Consulta" é um compromisso só seu \(Agenda\)/);
+    const card = (await say('agenda')).reply;
+    expect(card).toMatch(/│ 1\) "Consulta"\n│ {4}📅 Agenda/);
+    expect(card).toMatch(/│ 2\) "Lavar o carro"\n│ {4}👤 /);
+    const two = (await say('tirar 3')).reply;
+    expect(two).toMatch(/^Ok, tirei "Varrer a sala"\.\n/);
+    expect(two).toContain('│ 🗂️ 2 ITENS · revisar');
+    expect((await say('2 na agenda')).reply).toMatch(/│ 2\) "Lavar o carro"\n│ {4}📅 Agenda/);
+    expect((await say('não')).reply).toBe('Ok, descartei os 2 itens. Nada foi criado.');
+    expect(await personalItems()).toEqual([]);
+
+    await say('consulta amanhã às 10h, lavar o carro às 16h e varrer às 18h', { model });
+    const skipped = (await say('pula')).reply;
+    expect(skipped).toMatch(/^Ok, tirei "Consulta"\.\n/);
+    expect(skipped).toContain('│ 🗂️ 2 ITENS · revisar');
+  });
+
+  it('sem IA ou com a IA fora do ar, pede um item por mensagem e não cria nada com o texto todo', async () => {
+    const text =
+      'me lembra de tomar o remédio às 9h, ligar pro banco às 14h e pagar a luz de noite';
+    for (const d of [{}, { model: new FakeModel(null) }]) {
+      const r = await say(text, d);
+      expect(r).toMatchObject({ changed: false });
+      expect(r.reply).toContain('Mande um item por mensagem');
+      expect((await say('sim')).reply).toBe('Não há nada para confirmar agora.');
+    }
+    expect(await personalItems()).toEqual([]);
+  });
+
+  it('uma mensagem com várias linhas abre o lote mesmo com um rascunho aberto', async () => {
+    await say('me lembra da consulta amanhã');
+    const model = batch([
+      { title: 'Comprar pão', module: 'personal', date: tomorrow(), time: '08:00' },
+      { title: 'Buscar a encomenda', module: 'personal', date: tomorrow(), time: '12:00' },
+    ]);
+    const r = await say('amanhã:\n- comprar pão às 8h\n- buscar a encomenda ao meio-dia', {
+      model,
+    });
+    expect(r.reply).toContain('│ 🗂️ 2 ITENS · revisar');
   });
 });
 

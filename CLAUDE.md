@@ -68,7 +68,7 @@ Resto ─> env.ASSETS (SPA, not_found → index.html)
 - `index.ts` monta dependências por request (`buildDeps`/`buildTelegramDeps`); sem segredos → API 503 `not_configured`, webhook 503.
 - Casa e pessoa **sempre** vêm do banco (token → `household_members.auth_user_id`), nunca do corpo.
 - Resultado estruturado `{ok, event, task, changes, replayed}` → `packages/persona` gera o texto (bot e painel usam os mesmos textos).
-- Assistente: `parseRules` primeiro; só se retornar `null` e houver `AI` chama o modelo; saída da IA é revalidada (`toIntent`). Estado de conversa (última lista, pendência de confirmação, rascunho de criação) em `assistant_state` via `get/set_assistant_state`. Criar pela conversa sempre passa por rascunho → perguntas do que falta → cartão `· revisar` → "sim".
+- Assistente: `parseRules` primeiro; só se retornar `null` e houver `AI` chama o modelo; saída da IA é revalidada (`toIntent`). Estado de conversa (última lista, pendência de confirmação, rascunho de criação) em `assistant_state` via `get/set_assistant_state`. Criar pela conversa sempre passa por rascunho → perguntas do que falta → cartão `· revisar` → "sim". Mensagem com vários pedidos (`looksCompound`) vai direto à IA, que devolve `items[]`; o lote (`pending.kind = 'batch'`) é gravado por `create_tasks` numa transação e desfeito inteiro.
 - Painel: `runAction(fn(key), event)` em `App.tsx` gera `Idempotency-Key` (UUID), mostra toast com "Desfazer" e incrementa `version` (recarrega consultas via `useLoad`).
 - Fotos: painel reduz p/ 1600px JPEG (`lib/image.ts`) → Worker valida bytes reais → upload no Storage → `add_task_photo`; se falhar/replay, apaga o arquivo. Leitura por URL assinada 15 min.
 
@@ -155,7 +155,7 @@ Projeto Supabase de produção: `camarada_secretario_miau` (único; não há hom
 | Supabase Auth      | `apps/worker/src/auth.ts` (JWKS `/auth/v1/.well-known/jwks.json`, aud `authenticated`); `apps/web/src/lib/auth.ts` (login, sessão no localStorage) | Sem cadastro público                                   |
 | Supabase Storage   | `apps/worker/src/storage.ts` (bucket privado `task-photos`, URLs assinadas)                                                                        | Bucket criado em `20261026180000_task_photos.sql`      |
 | Telegram Bot API   | `apps/worker/src/telegram.ts` (`createTelegramClient`, webhook, callbacks `r:<c                                                                    | h                                                      | t>:<id>`); `scripts/telegram-webhook.mjs` | Texto sem `parse_mode`; só chat privado de membro vinculado |
-| Workers AI         | `packages/assistant/src/model.ts` (`createWorkersAiModel`)                                                                                         | Máx. 500 chars de entrada; cota 10k neurons/dia        |
+| Workers AI         | `packages/assistant/src/model.ts` (`createWorkersAiModel`)                                                                                         | Máx. 1000 chars de entrada; cota 10k neurons/dia       |
 | Cloudflare Cron    | `wrangler.jsonc` `triggers.crons` + `runScheduled` em `index.ts`                                                                                   | `CLEANUP_CRON = '0 6 * * *'` deve casar com o wrangler |
 
 ## 10. Armadilhas e decisões
@@ -166,7 +166,7 @@ Projeto Supabase de produção: `camarada_secretario_miau` (único; não há hom
 - Migrations rodam no PGlite (Postgres 18) nos testes mas produção é Supabase (15+): não use recursos novos.
 - **Privacidade da Agenda vem das funções SQL**, não da RLS (Worker usa service role). Toda leitura/escrita em `tasks` deve filtrar `module = 'home' or owner_member_id = <ator>`; item alheio responde `task_not_found` (fotos: `photo_not_found`). Padrão de `list_tasks` é só `home`. Testes: `packages/db/src/modules.test.ts`.
 - Itens `personal`: sem responsável, sem `is_tutorial`; `location`/`preparation` só em `personal` (check no banco).
-- Desfazer: ordena por `task_events.seq`, não por timestamp. Evento compensatório `undone`; nada é apagado. Botão "Desfazer" do painel desfaz a **última ação da pessoa**, não necessariamente a do toast (bug no BACKLOG).
+- Desfazer: ordena por `task_events.seq`, não por timestamp. Evento compensatório `undone`; nada é apagado. Lote (`task_events.batch_id`) é desfeito inteiro; a ação isolada mora em `_undo_single_action` (renomeada da antiga `undo_last_action`, que hoje é só o despachante). Botão "Desfazer" do painel desfaz a **última ação da pessoa**, não necessariamente a do toast (bug no BACKLOG).
 - Recorrência: próxima ocorrência nasce ao concluir/cancelar; índice único `(recurrence_rule_id, due_at)` evita duplicar. Dia 29–31 → último dia do mês.
 - Lembretes: silêncio efetivo começa 30 min antes de `quiet_start` (Cron de 5 min). Reserva com `for update skip locked` (10 min). Retry 2/4/8/16 min, 5 tentativas; 400/403 = definitivo. Variante de texto escolhida por hash da chave (retry repete a frase).
 - Botões do lembrete exigem `callback_query` em `allowed_updates` → após deploy rodar `npm run telegram:webhook -- set <url>`.

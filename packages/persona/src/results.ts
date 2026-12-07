@@ -241,6 +241,25 @@ export function cardHeader(kind: 'task' | 'appointment', what: string): string {
   return `${kind === 'task' ? '📋 TAREFA' : '📅 COMPROMISSO'} · ${what}`;
 }
 
+/** Cabeçalho de cartão com vários itens de uma vez: "🗂️ 3 ITENS · revisar". */
+export function batchHeader(count: number, what: string): string {
+  return `🗂️ ${count} ${count === 1 ? 'ITEM' : 'ITENS'} · ${what}`;
+}
+
+/** Desfazer de um lote criado numa mesma mensagem: todos os itens foram cancelados juntos. */
+function batchUndoLines(tasks: ResultTask[]): string[] {
+  return [
+    `Criação desfeita: os ${tasks.length} itens criados juntos foram cancelados.`,
+    ...tasks.map((t) => `• "${t.title}"`),
+  ];
+}
+
+function batchOf(r: ActionResult): ResultTask[] | null {
+  return r.event === 'action_undone' && Array.isArray(r.tasks) && r.tasks.length > 1
+    ? (r.tasks as ResultTask[])
+    : null;
+}
+
 function noopMessage(event: string, q: string, personal: boolean): string | null {
   switch (event) {
     case 'task_already_completed':
@@ -274,6 +293,14 @@ export function resultMessage(
   const personal = r.task.module === 'personal';
   const noop = noopMessage(r.event, q, personal);
   if (noop) return noop;
+
+  const batch = batchOf(r);
+  if (batch) {
+    const lines = batchUndoLines(batch);
+    return fmt.style === 'card'
+      ? renderCard(batchHeader(batch.length, 'ação desfeita'), lines)
+      : lines.join('\n');
+  }
 
   const details: string[] = [];
   if (r.event === 'action_undone') {

@@ -26,15 +26,21 @@ import {
   zonedToUtcIso,
 } from '@camarada/shared';
 import { z } from 'zod';
+import { fold } from './dates.ts';
 import {
   createIntentSchema,
   intentSchema,
+  MAX_BATCH,
   type Intent,
   type IntentOf,
   type TaskRef,
 } from './intents.ts';
 import type { ChatModel } from './model.ts';
 import {
+  batchCard,
+  batchCreatedCard,
+  batchFallbackReply,
+  batchQuestion,
   detailsCard,
   draftCard,
   draftNeedsTime,
@@ -48,10 +54,19 @@ import {
   outOfScopeReply,
   taskLine,
   unknownReply,
+  type BatchField,
   type DraftField,
+  type DraftView,
   type ReplyContext,
 } from './replies.ts';
-import { buildCreate, parseDraftAnswer, parseRules, type RuleContext } from './rules.ts';
+import {
+  buildCreate,
+  looksCompound,
+  parseDraftAnswer,
+  parseRules,
+  type DraftAnswer,
+  type RuleContext,
+} from './rules.ts';
 import {
   TIPS,
   TRAINING_TEXT,
@@ -103,11 +118,33 @@ const stateSchema = z.object({
         /** Tarefa da casa sem horário, por escolha ("sem prazo"/"sem horário"). */
         noTime: z.boolean().optional(),
       }),
+      z.object({
+        kind: z.literal('batch'),
+        /** Chave da mensagem com os vários pedidos: o lote é gravado com uma derivada estável. */
+        key: z.string().min(1).max(220),
+        items: z
+          .array(z.object({ task: createIntentSchema, noTime: z.boolean().optional() }))
+          .min(1)
+          .max(MAX_BATCH),
+        truncated: z.boolean().optional(),
+      }),
     ])
     .optional(),
 });
 type State = z.infer<typeof stateSchema>;
 type Draft = Extract<NonNullable<State['pending']>, { kind: 'draft' }>;
+type Batch = Extract<NonNullable<State['pending']>, { kind: 'batch' }>;
+/** Um item em rascunho: o pedido e se "sem horário" foi escolhido. */
+type DraftItem = Pick<Draft, 'task' | 'noTime'>;
+
+// Respostas do lote: tirar o item perguntado, tirar um item pelo número, mudar um item, Agenda/casa.
+const SKIP_RE =
+  /^(?:pula|pular|pule|tira (?:esse|este)|tirar (?:esse|este)|sem (?:esse|este)|remove (?:esse|este))$/;
+const REMOVE_RE =
+  /^(?:tira|tirar|remove|remover|apaga|apagar|exclui|excluir)\s+(?:o\s+|a\s+)?(?:item\s+)?(\d{1,2})$/;
+const EDIT_RE = /^(?:item\s+)?(\d{1,2})\s*[:.)-]?\s+(\S[\s\S]*)$/;
+const MODULE_RE =
+  /^(?:(?:na|no|pra|para|a|e)\s+)?(?:minha\s+)?(agenda|pessoal|compromisso|casa|tarefa(?: da casa)?)$/;
 
 /** Aviso sugerido no cartão quando há horário e a pessoa não disse nada. */
 const DEFAULT_REMIND_MINUTES = 60;
@@ -149,7 +186,8 @@ interface Turn {
   tutorialTask?: boolean;
   tip?: TipKey;
   /** Gravação em andamento: se falhar sem resposta, o resultado é incerto. */
-  attempt?: { event: PanelEvent | null; title?: string; module?: string } | undefined;
+  attempt?:
+    { event: PanelEvent | null; title?: string; module?: string; count?: number } | undefined;
   /** Módulo do item em que se está agindo; entra no texto de falha ("compromisso", não "tarefa"). */
   subject?: string | undefined;
 }
@@ -205,37 +243,53 @@ export function createAssistant(deps: AssistantDeps) {
     const text = input.text.trim().slice(0, MAX_TEXT);
     const ruleCtx = { today: turn.today, members: member.members, training: turn.training };
 
-    const draft = turn.state.pending?.kind === 'draft' ? turn.state.pending : undefined;
-    if (draft && text) {
+    const pending = turn.state.pending;
+    if ((pending?.kind === 'draft' || pending?.kind === 'batch') && text) {
       turn.next = { ...(turn.state.list && { list: turn.state.list }) };
       let draftReply: string | null;
       try {
-        draftReply = await continueDraft(turn, draft, text, ruleCtx);
+        draftReply =
+          pending.kind === 'draft'
+            ? await continueDraft(turn, pending, text, ruleCtx)
+            : await continueBatch(turn, pending, text, ruleCtx);
       } catch (error) {
         draftReply = failureReply(turn, error);
       }
       if (draftReply !== null) {
-        draftReply += await afterReply(turn, 'create_task');
+        const type = pending.kind === 'draft' ? 'create_task' : 'create_batch';
+        draftReply += await afterReply(turn, type);
         await saveState(turn);
-        return { reply: draftReply, intent: 'create_task', usedAi: false, changed: turn.changed };
+        return { reply: draftReply, intent: type, usedAi: false, changed: turn.changed };
       }
     }
 
     let intent = text ? parseRules(text, ruleCtx) : ({ type: 'help' } as Intent);
     let usedAi = false;
-    if (!intent && deps.model) {
-      usedAi = true;
-      intent = await deps.model.interpret({
-        text,
-        today: turn.today,
-        weekdayName: formatDayLabel(turn.today, { weekday: 'long' }),
-        members: member.members,
-        meId: member.member.id,
-      });
+    // Vários pedidos numa mensagem: as regras leriam tudo como um item só; quem separa é a IA.
+    const compound =
+      text !== '' && (intent === null || intent.type === 'create_task') && looksCompound(text);
+    if (compound || (!intent && deps.model)) {
+      const ruled = intent;
+      intent = null;
+      if (deps.model) {
+        usedAi = true;
+        intent = await deps.model.interpret({
+          text,
+          today: turn.today,
+          weekdayName: formatDayLabel(turn.today, { weekday: 'long' }),
+          members: member.members,
+          meId: member.member.id,
+        });
+      }
+      if (intent && compound) intent = withRuleModule(intent, ruled);
     }
 
     let reply: string;
-    if (!intent) {
+    if (!intent && compound) {
+      // Sem IA, nada de criar um item com o texto inteiro: pede um por mensagem.
+      turn.next = { ...(turn.state.list && { list: turn.state.list }) };
+      reply = batchFallbackReply(turn.rc.intensity);
+    } else if (!intent) {
       reply = suggest(turn, text);
     } else {
       // Manter a última lista entre mensagens; a pendência só vale para a resposta seguinte.
@@ -273,6 +327,7 @@ export function createAssistant(deps: AssistantDeps) {
       ...(a?.event && { event: a.event }),
       ...(a?.title && { title: a.title }),
       ...(a?.module && { module: a.module }),
+      ...(a?.count && { count: a.count }),
       code,
       uncertain,
       channel: 'chat',
@@ -285,15 +340,35 @@ export function createAssistant(deps: AssistantDeps) {
     event: PanelEvent | null,
     title: string | undefined,
     fn: () => Promise<T>,
+    count?: number,
   ): Promise<T> {
     turn.attempt = {
       event,
       ...(title !== undefined && { title }),
       ...(turn.subject && { module: turn.subject }),
+      ...(count !== undefined && { count }),
     };
     const r = await fn();
     turn.attempt = undefined;
     return r;
+  }
+
+  /**
+   * "Me lembra de X às 9h e Y às 14h": o prefixo já diz que é da Agenda, então os itens que a IA
+   * deixou sem módulo vão para a Agenda, sem perguntar.
+   */
+  function withRuleModule(intent: Intent, ruled: Intent | null): Intent {
+    if (ruled?.type !== 'create_task' || ruled.module !== 'personal') return intent;
+    const personal = (t: IntentOf<'create_task'>): IntentOf<'create_task'> => {
+      if (t.module) return t;
+      const p = { ...t, module: 'personal' as const };
+      delete p.ask;
+      delete p.assignee;
+      return p;
+    };
+    if (intent.type === 'create_task') return personal(intent);
+    if (intent.type === 'create_batch') return { ...intent, items: intent.items.map(personal) };
+    return intent;
   }
 
   /** As duas formas de gravar um pedido que pode ser Agenda ou casa. */
@@ -454,6 +529,13 @@ export function createAssistant(deps: AssistantDeps) {
       }
       case 'create_task':
         return createTask(turn, intent);
+      case 'create_batch':
+        return showBatch(turn, {
+          kind: 'batch',
+          key: turn.key,
+          items: intent.items.map((task) => ({ task })),
+          ...(intent.truncated && { truncated: true }),
+        });
       case 'list_tasks':
         return listTasks(turn, intent);
       case 'weekly_summary':
@@ -521,7 +603,7 @@ export function createAssistant(deps: AssistantDeps) {
   }
 
   /** O que ainda falta perguntar; `null` = pronto para o cartão de revisão. */
-  function draftField(d: Draft): DraftField | null {
+  function draftField(d: DraftItem): DraftField | null {
     if (!d.task.title) return 'title';
     if (d.noTime && d.task.module !== 'personal') return null;
     if (!d.task.date && !d.task.time) return 'when';
@@ -529,8 +611,25 @@ export function createAssistant(deps: AssistantDeps) {
     return null;
   }
 
-  function draftRemind(d: Draft): number[] {
+  /** No lote, a dúvida entre Agenda e casa vem antes do resto. */
+  function itemField(d: DraftItem): BatchField | null {
+    return d.task.ask ? 'module' : draftField(d);
+  }
+
+  function draftRemind(d: DraftItem): number[] {
     return d.task.remindBefore ?? (d.task.time ? [DEFAULT_REMIND_MINUTES] : []);
+  }
+
+  function draftView(turn: Turn, d: DraftItem): DraftView {
+    const personal = d.task.module === 'personal';
+    return {
+      title: d.task.title ?? '',
+      personal,
+      dueAt: dueAt(turn, d.task.date, d.task.time),
+      assignee: personal ? null : (assigneeId(turn, d.task.assignee) ?? null),
+      remindBefore: draftRemind(d),
+      priority: d.task.priority,
+    };
   }
 
   /** Mantém o rascunho aberto e mostra a próxima pergunta ou o cartão para revisar. */
@@ -540,19 +639,46 @@ export function createAssistant(deps: AssistantDeps) {
     const field = draftField(d);
     const body = field
       ? draftQuestion(turn.rc, field, { title: d.task.title, personal, date: d.task.date })
-      : draftCard(turn.rc, {
-          title: d.task.title ?? '',
-          personal,
-          dueAt: dueAt(turn, d.task.date, d.task.time),
-          assignee: personal ? null : (assigneeId(turn, d.task.assignee) ?? null),
-          remindBefore: draftRemind(d),
-          priority: d.task.priority,
-        });
+      : draftCard(turn.rc, draftView(turn, d));
     return prefix ? `${prefix}\n${body}` : body;
   }
 
   function discardDraft(d: Draft): string {
     return `Ok, descartei${d.task.title ? ` "${d.task.title}"` : ' o rascunho'}. Nada foi criado.`;
+  }
+
+  /** Aplica a resposta ao item; `edited` = algo mudou. */
+  function applyAnswer<T extends DraftItem>(d: T, a: DraftAnswer): { item: T; edited: boolean } {
+    const task = { ...d.task };
+    const item: T = { ...d, task };
+    let edited = false;
+    if (a.title) {
+      task.title = a.title;
+      edited = true;
+    }
+    if (a.date) {
+      task.date = a.date;
+      edited = true;
+    }
+    if (a.time) {
+      task.time = a.time;
+      delete item.noTime;
+      edited = true;
+    }
+    if (a.assignee) {
+      task.assignee = a.assignee;
+      edited = true;
+    }
+    if (a.remindBefore) {
+      task.remindBefore = a.remindBefore;
+      edited = true;
+    }
+    if (a.noTime) {
+      delete task.time;
+      item.noTime = true;
+      edited = true;
+    }
+    return { item, edited };
   }
 
   /**
@@ -565,6 +691,7 @@ export function createAssistant(deps: AssistantDeps) {
     text: string,
     ruleCtx: RuleContext,
   ): Promise<string | null> {
+    if (looksCompound(text)) return null;
     const field = draftField(d);
     const personal = d.task.module === 'personal';
     const other = parseRules(text, ruleCtx);
@@ -581,39 +708,191 @@ export function createAssistant(deps: AssistantDeps) {
     if (a.cancel) return discardDraft(d);
     if (a.noTime && personal) return showDraft(turn, d, draftNeedsTime());
 
-    const task = { ...d.task };
-    const next: Draft = { ...d, task };
-    let edited = false;
-    if (a.title) {
-      task.title = a.title;
-      edited = true;
-    }
-    if (a.date) {
-      task.date = a.date;
-      edited = true;
-    }
-    if (a.time) {
-      task.time = a.time;
-      delete next.noTime;
-      edited = true;
-    }
-    if (a.assignee) {
-      task.assignee = a.assignee;
-      edited = true;
-    }
-    if (a.remindBefore) {
-      task.remindBefore = a.remindBefore;
-      edited = true;
-    }
-    if (a.noTime) {
-      delete task.time;
-      next.noTime = true;
-      edited = true;
-    }
-    if (edited) return showDraft(turn, next);
+    const { item, edited } = applyAnswer(d, a);
+    if (edited) return showDraft(turn, item);
     // Nada aproveitável: outro pedido encerra o rascunho; o resto repete a pergunta.
     if (isCommand) return null;
     return showDraft(turn, d, 'Não entendi.');
+  }
+
+  /** Mantém o lote aberto e pergunta o que falta no primeiro item incompleto, ou mostra o cartão. */
+  function showBatch(turn: Turn, b: Batch, prefix?: string): string {
+    turn.next = { ...(turn.state.list && { list: turn.state.list }), pending: b };
+    const pos = b.items.findIndex((it) => itemField(it) !== null);
+    const item = b.items[pos];
+    const field = item && itemField(item);
+    const body =
+      item && field
+        ? batchQuestion(
+            turn.rc,
+            field,
+            {
+              title: item.task.title,
+              personal: item.task.module === 'personal',
+              date: item.task.date,
+            },
+            pos + 1,
+            b.items.length,
+          )
+        : batchCard(
+            turn.rc,
+            b.items.map((it) => draftView(turn, it)),
+            b.truncated,
+          );
+    return prefix ? `${prefix}\n${body}` : body;
+  }
+
+  function discardBatch(b: Batch): string {
+    return b.items.length > 1
+      ? `Ok, descartei os ${b.items.length} itens. Nada foi criado.`
+      : discardDraft({
+          kind: 'draft',
+          key: b.key,
+          task: b.items[0]?.task ?? { type: 'create_task' },
+        });
+  }
+
+  function removeItem(turn: Turn, b: Batch, index: number): string {
+    const removed = b.items[index];
+    if (!removed) return showBatch(turn, b, `Não há item ${index + 1}.`);
+    const items = b.items.filter((_, i) => i !== index);
+    const what = removed.task.title ? `"${removed.task.title}"` : 'o item';
+    if (items.length === 0) return `Ok, tirei ${what}. Nada foi criado.`;
+    return showBatch(turn, { ...b, items }, `Ok, tirei ${what}.`);
+  }
+
+  function setModule(d: DraftItem, personal: boolean): DraftItem {
+    const task = { ...d.task };
+    delete task.ask;
+    if (personal) {
+      task.module = 'personal';
+      delete task.assignee;
+    } else delete task.module;
+    return { ...d, task };
+  }
+
+  /** Muda um item do lote com a resposta; `null` = a mensagem é outro pedido. */
+  function editItem(
+    turn: Turn,
+    b: Batch,
+    index: number,
+    text: string,
+    asking: DraftField | 'review',
+    ruleCtx: RuleContext,
+    isCommand: boolean,
+  ): string | null {
+    const d = b.items[index];
+    if (!d) return showBatch(turn, b, `Não há item ${index + 1}.`);
+    const replace = (item: DraftItem) =>
+      showBatch(turn, { ...b, items: b.items.map((it, i) => (i === index ? item : it)) });
+    const m = MODULE_RE.exec(normalizeText(text));
+    if (m?.[1]) return replace(setModule(d, !/^(?:casa|tarefa)/.test(m[1])));
+
+    const personal = d.task.module === 'personal';
+    const a = parseDraftAnswer(text, ruleCtx, asking, !personal);
+    if (a.cancel) return discardBatch(b);
+    if (a.noTime && personal) return showBatch(turn, b, draftNeedsTime());
+    const { item, edited } = applyAnswer(d, a);
+    if (edited) return replace(item);
+    if (isCommand) return null;
+    return showBatch(
+      turn,
+      b,
+      asking === 'review' ? `Não entendi o que mudar no item ${index + 1}.` : 'Não entendi.',
+    );
+  }
+
+  /**
+   * Resposta com um lote aberto: completa o que falta item a item, edita pelo número, tira itens,
+   * confirma ou descarta. `null` = a mensagem é outro pedido; o lote é deixado de lado.
+   */
+  async function continueBatch(
+    turn: Turn,
+    b: Batch,
+    text: string,
+    ruleCtx: RuleContext,
+  ): Promise<string | null> {
+    if (looksCompound(text)) return null;
+    const n = normalizeText(text);
+    const pos = b.items.findIndex((it) => itemField(it) !== null);
+    const item = b.items[pos];
+    const field = item && itemField(item);
+    // Respostas próprias do lote vêm antes dos comandos ("agenda" e "pular" também são comandos).
+    if (field && SKIP_RE.test(n)) return removeItem(turn, b, pos);
+    if (field === 'module' && MODULE_RE.test(n)) {
+      return editItem(turn, b, pos, text, 'review', ruleCtx, false);
+    }
+    const other = parseRules(text, ruleCtx);
+    if (other?.type === 'create_task') return null;
+    const isCommand = other !== null && other.type !== 'confirm' && other.type !== 'choose';
+
+    if (!field) {
+      if (other?.type === 'confirm') return other.yes ? commitBatch(turn, b) : discardBatch(b);
+      const rm = REMOVE_RE.exec(n);
+      if (rm) return removeItem(turn, b, Number(rm[1]) - 1);
+      const raw = text.trim();
+      const ed = EDIT_RE.exec(fold(raw));
+      if (ed?.[2]) {
+        const rest = raw.slice(raw.length - ed[2].length);
+        return editItem(turn, b, Number(ed[1]) - 1, rest, 'review', ruleCtx, isCommand);
+      }
+      if (other?.type === 'choose') {
+        return showBatch(
+          turn,
+          b,
+          `O que mudar no item ${other.index}? Ex.: "${other.index} às 16h" ou "tirar ${other.index}".`,
+        );
+      }
+      if (isCommand) return null;
+      return showBatch(turn, b, 'Não entendi.');
+    }
+
+    if (field === 'module') {
+      if (other?.type === 'confirm' && !other.yes) return discardBatch(b);
+      if (isCommand) return null;
+      return showBatch(turn, b, 'Não entendi.');
+    }
+    return editItem(turn, b, pos, text, field, ruleCtx, isCommand);
+  }
+
+  async function commitBatch(turn: Turn, b: Batch): Promise<string> {
+    if (b.items.some((it) => itemField(it) !== null)) return showBatch(turn, b);
+    // Se a gravação falhar sem resposta, o lote fica aberto e um novo "sim" usa a mesma chave.
+    turn.next = { ...(turn.state.list && { list: turn.state.list }), pending: b };
+    const items = b.items.map((it) => {
+      const v = draftView(turn, it);
+      return {
+        title: v.title,
+        ...(v.assignee && { assignedToMemberId: v.assignee }),
+        ...(v.dueAt && { dueAt: v.dueAt }),
+        ...(it.task.priority && { priority: it.task.priority }),
+        ...(v.personal && { module: 'personal' as const }),
+        ...(v.dueAt && v.remindBefore.length > 0 && { remindBeforeMinutes: v.remindBefore }),
+      };
+    });
+    const r = await write(
+      turn,
+      'created',
+      undefined,
+      () =>
+        deps.tasks.createTasks({
+          ...scopeOf(turn),
+          items,
+          idempotencyKey: `${b.key}:batch`,
+        }),
+      items.length,
+    );
+    turn.next = { ...(turn.state.list && { list: turn.state.list }) };
+    if (!r.ok) {
+      return failureMessage(turn.rc.intensity, {
+        event: 'created',
+        count: items.length,
+        code: r.error,
+      });
+    }
+    turn.changed = true;
+    turn.event = 'create';
+    return batchCreatedCard(turn.rc, r.tasks);
   }
 
   async function commitDraft(turn: Turn, d: Draft): Promise<string> {

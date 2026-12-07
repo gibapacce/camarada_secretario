@@ -231,6 +231,97 @@ describe('concluir, reabrir e cancelar', () => {
   });
 });
 
+describe('criar em lote', () => {
+  const scope = () => ({ householdId: f.householdId, actorMemberId: f.ownerId });
+  const statuses = async () =>
+    (
+      await pg.query<{ title: string; status: string }>(
+        'select title, status from tasks where household_id = $1 order by title',
+        [f.householdId],
+      )
+    ).rows;
+
+  it('grava todos de uma vez, com módulo e avisos por item, e repetir não duplica', async () => {
+    const input = {
+      ...scope(),
+      idempotencyKey: 'telegram:1:2:batch',
+      items: [
+        {
+          title: 'Dentista',
+          module: 'personal' as const,
+          dueAt: iso(HOUR * 5),
+          remindBeforeMinutes: [30],
+        },
+        { title: 'Lavar a louça', assignedToMemberId: f.memberId },
+      ],
+    };
+    const r = await svc.createTasks(input);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.tasks.map((t) => [t.title, t.module, t.owner_member_id])).toEqual([
+      ['Dentista', 'personal', f.ownerId],
+      ['Lavar a louça', 'home', null],
+    ]);
+    expect(r.tasks[0]?.remind_before_minutes).toEqual([30]);
+    expect(r.tasks[1]?.assigned_to_member_id).toBe(f.memberId);
+    expect(await svc.createTasks(input)).toEqual({ ...r, replayed: true });
+    expect(await count('tasks where household_id = $1', [f.householdId])).toBe(2);
+  });
+
+  it('um item inválido não grava nenhum', async () => {
+    await expectDomainError(
+      svc.createTasks({
+        ...scope(),
+        items: [{ title: 'A' }, { title: 'B', assignedToMemberId: f.outsiderId }],
+      }),
+      'invalid_assignee',
+    );
+    expect(await count('tasks where household_id = $1', [f.householdId])).toBe(0);
+    await expectDomainError(svc.createTasks({ ...scope(), items: [] }), 'invalid_input');
+  });
+
+  it('desfazer cancela o lote inteiro; o seguinte volta à ação anterior', async () => {
+    await create('Antes');
+    await svc.createTasks({ ...scope(), items: [{ title: 'A' }, { title: 'B' }, { title: 'C' }] });
+    const undo = await svc.undoLastAction({ ...scope(), idempotencyKey: 'web:undo-lote' });
+    expect(undo).toMatchObject({ ok: true, event: 'action_undone', undone_event_type: 'created' });
+    expect((undo as { tasks?: Task[] }).tasks?.map((t) => t.status)).toEqual([
+      'cancelled',
+      'cancelled',
+      'cancelled',
+    ]);
+    expect(await statuses()).toEqual([
+      { title: 'A', status: 'cancelled' },
+      { title: 'Antes', status: 'pending' },
+      { title: 'B', status: 'cancelled' },
+      { title: 'C', status: 'cancelled' },
+    ]);
+    expect(await svc.undoLastAction({ ...scope(), idempotencyKey: 'web:undo-lote' })).toMatchObject(
+      { ok: true, replayed: true },
+    );
+    await svc.undoLastAction(scope());
+    expect((await statuses()).find((t) => t.title === 'Antes')?.status).toBe('cancelled');
+  });
+
+  it('se outra pessoa mexeu num item, nada do lote é desfeito', async () => {
+    const r = await svc.createTasks({ ...scope(), items: [{ title: 'A' }, { title: 'B' }] });
+    if (!r.ok) throw new Error(r.error);
+    await svc.completeTask({
+      householdId: f.householdId,
+      actorMemberId: f.memberId,
+      taskId: r.tasks[1]?.id ?? '',
+    });
+    const undo = await svc.undoLastAction({ ...scope(), idempotencyKey: 'web:undo-conflito' });
+    expect(undo).toMatchObject({ ok: false, error: 'undo_conflict', task: { title: 'B' } });
+    expect(await statuses()).toEqual([
+      { title: 'A', status: 'pending' },
+      { title: 'B', status: 'completed' },
+    ]);
+    expect(
+      await svc.undoLastAction({ ...scope(), idempotencyKey: 'web:undo-conflito' }),
+    ).toMatchObject({ ok: false, error: 'undo_conflict', replayed: true });
+  });
+});
+
 describe('editar', () => {
   it('registra só os campos alterados e permite voltar a responsabilidade compartilhada', async () => {
     const task = await create('Passar roupa', { assignedToMemberId: f.memberId });

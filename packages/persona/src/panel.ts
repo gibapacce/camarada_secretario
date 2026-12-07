@@ -274,13 +274,20 @@ export interface FailureOptions {
   uncertain?: boolean;
   /** Onde a pessoa confere o resultado: na tela do painel ou pedindo a lista na conversa. */
   channel?: 'panel' | 'chat';
+  /** Criação de vários itens de uma vez (lote): o texto fala em "os N itens". */
+  count?: number;
 }
 
 /** Falha sem dar a ação como feita: diz o que não deu certo e o próximo passo. */
 export function failureMessage(intensity: PersonaIntensity, o: FailureOptions = {}): string {
   const t = o.title ? ` "${o.title}"` : '';
   const table = o.module === 'personal' ? ATTEMPT_APPOINTMENT : ATTEMPT;
-  const phrase = o.event ? table[o.event] : { attempt: 'fazer isso', outcome: 'deu certo' };
+  const phrase =
+    o.event === 'created' && o.count && o.count > 1
+      ? { attempt: `criar os ${o.count} itens`, outcome: `os ${o.count} itens foram criados` }
+      : o.event
+        ? table[o.event]
+        : { attempt: 'fazer isso', outcome: 'deu certo' };
   const fill = (s: string) => s.replace('{t}', () => t);
   let text: string;
   if (o.uncertain) {
