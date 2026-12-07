@@ -1,4 +1,4 @@
-import { formatDateTime } from '@camarada/shared';
+import { formatDateTime, formatDayLabel, utcToZonedInput } from '@camarada/shared';
 import { renderCard } from './card.ts';
 import type { PersonaIntensity } from './index.ts';
 import { actionFlavor, actionMessage, isSensitive, type PanelEvent } from './panel.ts';
@@ -64,15 +64,42 @@ export function offsetLabel(minutes: number): string {
   return `${minutes} min`;
 }
 
+/**
+ * Avisos de um item, do mais cedo ao mais tarde. No item só com data (prazo 23:59), antecedências
+ * que caem em hora cheia do mesmo dia viram horário ("às 8h"), como no "dia todo".
+ */
+export function alertLabels(
+  offsets: number[],
+  dueAt: string | null | undefined,
+  tz: string,
+): string[] {
+  const endOfDay = !!dueAt && utcToZonedInput(dueAt, tz).time === '23:59';
+  return [...offsets]
+    .sort((a, b) => (endOfDay ? b - a : a - b))
+    .map((m) =>
+      endOfDay && m < 1440 && (m + 1) % 60 === 0
+        ? `às ${24 - (m + 1) / 60}h`
+        : `${offsetLabel(m)} antes`,
+    );
+}
+
 export function factLines(task: ResultTask, fmt: MessageFormat): string[] {
   const due = task.due_at ? formatDateTime(task.due_at, fmt.tz) : 'sem prazo';
   if (task.module !== 'personal') {
     return [`Responsável: ${fmt.memberName(task.assigned_to_member_id)}`, `Prazo: ${due}`];
   }
-  const alerts = alertLine(task);
+  const alerts = alertLine(task, fmt.tz);
+  const whenText =
+    task.due_at && utcToZonedInput(task.due_at, fmt.tz).time === '23:59'
+      ? `${formatDayLabel(utcToZonedInput(task.due_at, fmt.tz).date, {
+          weekday: 'short',
+          day: '2-digit',
+          month: '2-digit',
+        })} (dia todo)`
+      : due;
   return [
     'Agenda pessoal (só você vê)',
-    `Quando: ${task.due_at ? due : 'sem data'}`,
+    `Quando: ${task.due_at ? whenText : 'sem data'}`,
     ...(task.location ? [`Local: ${task.location}`] : []),
     ...(task.preparation ? [`Levar/preparar: ${task.preparation}`] : []),
     ...(alerts ? [alerts] : []),
@@ -80,10 +107,8 @@ export function factLines(task: ResultTask, fmt: MessageFormat): string[] {
 }
 
 /** Avisos do item: no modo `custom` lista só o que foi escolhido; no padrão, só as antecedências. */
-function alertLine(task: ResultTask): string | null {
-  const offsets = [...(task.remind_before_minutes ?? [])]
-    .sort((a, b) => a - b)
-    .map((m) => `${offsetLabel(m)} antes`);
+function alertLine(task: ResultTask, tz: string): string | null {
+  const offsets = alertLabels(task.remind_before_minutes ?? [], task.due_at, tz);
   if (task.reminder_mode !== 'custom') {
     return offsets.length > 0 ? `Avisos: ${offsets.join(', ')}` : null;
   }

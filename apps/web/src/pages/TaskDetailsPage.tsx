@@ -4,8 +4,9 @@ import { TaskBadges, priorityLabel, STATUS_LABEL } from '../components/TaskList.
 import { TaskForm } from '../components/TaskForm.tsx';
 import { errorText, type TaskEvent } from '../lib/api.ts';
 import { useApp, useLoad } from '../lib/app-context.ts';
-import { basePath, formatOffset } from '../lib/modules.ts';
+import { basePath } from '../lib/modules.ts';
 import { Link } from '../lib/router.tsx';
+import { alertLabels } from '@camarada/persona';
 import { formatDateTime } from '@camarada/shared';
 
 const EVENT_LABEL: Record<TaskEvent['event_type'], string> = {
@@ -156,10 +157,7 @@ export function TaskDetails({ id, onClose }: { id: string; onClose?: () => void 
             <dt>Avisos</dt>
             <dd>
               {[
-                ...task.remind_before_minutes
-                  .slice()
-                  .sort((a, b) => a - b)
-                  .map((m) => `${formatOffset(m)} antes`),
+                ...alertLabels(task.remind_before_minutes, task.due_at, tz),
                 ...(task.reminder_mode === 'custom' && task.remind_at_due ? ['na hora'] : []),
               ].join(', ') || 'Nenhum'}
               {task.reminder_mode === 'custom' && ' (só estes)'}

@@ -249,18 +249,20 @@ describe('conversa', () => {
     await post(update('tarefa: lavar a louça'));
     // Um pedido novo no meio da pergunta deixa o rascunho anterior de lado.
     await post(update('Me lembra de ir ao dentista <A & B> hoje às 23h'));
-    expect(sent[1]?.text).toContain('📅 COMPROMISSO · revisar');
-    expect(sent[1]?.parseMode).toBeUndefined();
+    expect(sent[1]?.text).toContain('Quanto tempo antes devo avisar?');
+    await post(update('1 h'));
+    expect(sent[2]?.text).toContain('📅 COMPROMISSO · revisar');
+    expect(sent[2]?.parseMode).toBeUndefined();
     await post(update('sim'));
     await post(update('/agenda@camarada_bot'));
-    expect(sent[2]?.text).toContain('📅 COMPROMISSO · criado');
-    expect(sent[3]?.parseMode).toBe('HTML');
-    expect(sent[3]?.text).toContain('📅 <b>AGENDA</b> · ');
-    expect(sent[3]?.text).toContain('<code>1  23:00</code> 📌 Ir ao dentista &lt;A &amp; B&gt;');
-    expect(sent[3]?.text).toContain(
+    expect(sent[3]?.text).toContain('📅 COMPROMISSO · criado');
+    expect(sent[4]?.parseMode).toBe('HTML');
+    expect(sent[4]?.text).toContain('📅 <b>AGENDA</b> · ');
+    expect(sent[4]?.text).toContain('<code>1  23:00</code> 📌 Ir ao dentista &lt;A &amp; B&gt;');
+    expect(sent[4]?.text).toContain(
       '✓ <code>feito</code>   👁 <code>ver</code>   ✕ <code>cancelar</code>',
     );
-    expect(sent[3]?.text).not.toContain('louça');
+    expect(sent[4]?.text).not.toContain('louça');
     expect((await tasks.listTasks({ householdId: f.householdId })).tasks).toHaveLength(0);
   });
 
@@ -624,6 +626,20 @@ describe('botões da conversa', () => {
   };
 
   beforeEach(linkAna);
+
+  it('botões da antecedência: "1 h" e "Dia todo" respondem a pergunta do aviso', async () => {
+    await post(update('me lembra do dentista amanhã às 15h'));
+    const hourData = dataOf(sent[0]?.keyboard, '1 h');
+    expect(hourData).toMatch(/^a:o:[0-9a-f]{8}$/);
+    expect(dataOf(sent[0]?.keyboard, '15 min')).toMatch(/^a:q:/);
+    expect(dataOf(sent[0]?.keyboard, '30 min')).toMatch(/^a:r:/);
+    const allDayData = dataOf(sent[0]?.keyboard, '🌞 Dia todo (8h, 12h e 16h)');
+    expect(allDayData).toMatch(/^a:a:[0-9a-f]{8}$/);
+
+    await post(tap(allDayData, 301));
+    expect(sent[1]?.text).toContain('📅 COMPROMISSO · revisar');
+    expect(sent[1]?.text).toContain('Avisos: às 8h, às 12h, às 16h');
+  });
 
   it('botões Sem prazo → Criar → Desfazer funcionam ponta a ponta e removem o teclado anterior', async () => {
     await post(update('tarefa: passar pano'));

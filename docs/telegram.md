@@ -29,7 +29,11 @@ Telegram ──POST /telegram/webhook (cabeçalho com o segredo)──> Worker
   - **Nada é criado sem confirmação:** o bot pergunta o que falta, um campo por vez, e mostra um
     cartão `· revisar`; só grava com "sim" ("não" ou "cancela" descartam). Na Agenda, o que lembrar,
     o dia e o horário são obrigatórios; na casa ele pergunta o prazo, mas aceita "sem prazo" ou
-    "sem horário". Com horário, o aviso sugerido é 1 hora antes. No cartão, dá para mudar com
+    "sem horário". Na Agenda, com horário, o bot pergunta quanto tempo antes avisar, com botões
+    `15 min`, `30 min`, `1 h` e `🌞 Dia todo (8h, 12h e 16h)`; também aceita "2 h", "1 dia" ou
+    "sem aviso". "Dia todo" (também aceito no lugar do horário) tira a hora: o item vence às 23:59 e
+    avisa às 8h, 12h e 16h daquele dia, sem outros avisos. Na casa, com horário, o aviso sugerido é
+    1 hora antes. No cartão, dá para mudar com
     "às 16h", "sexta", "avisa 30 min antes", "sem aviso" ou "nome: …". Outro pedido no meio deixa o
     rascunho de lado, e o rascunho vence em 30 minutos. Um "sim" repetido não duplica: a gravação
     usa uma chave derivada da mensagem que abriu o rascunho. O passo 1 da Missão de Treino continua

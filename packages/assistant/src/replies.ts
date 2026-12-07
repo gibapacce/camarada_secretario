@@ -1,15 +1,15 @@
 import type { Task } from '@camarada/db';
 import {
+  alertLabels,
   batchHeader,
   cardHeader,
   factLines,
-  offsetLabel,
   panelText,
   renderCard,
   type MessageFormat,
   type PersonaIntensity,
 } from '@camarada/persona';
-import { dayKey, formatDateTime, formatDayLabel } from '@camarada/shared';
+import { dayKey, formatDateTime, formatDayLabel, utcToZonedInput } from '@camarada/shared';
 import {
   dividir_mensagens,
   formatar_atrasados,
@@ -358,7 +358,11 @@ export function moduleQuestion(ctx: ReplyContext, title: string): string {
 }
 
 /** O que falta no rascunho: o bot pergunta um campo por vez. */
-export type DraftField = 'title' | 'when' | 'time';
+export type DraftField = 'title' | 'when' | 'time' | 'remind';
+
+const REMIND_ASK = 'Quanto tempo antes devo avisar? 15 min, 30 min ou 1 h?';
+const REMIND_ALL_DAY =
+  'Se for coisa do dia todo, sem horário certo, diga "dia todo": aviso às 8h, 12h e 16h.';
 
 interface DraftAsk {
   title?: string | undefined;
@@ -381,7 +385,10 @@ function draftAsk(field: DraftField, d: DraftAsk): string {
       ? `Quando é ${q}? (ex.: "amanhã às 15h")`
       : `Quando é ${q}? (ex.: "sábado às 10h")`;
   }
-  return `Que horas é ${q} (${day})? (ex.: 15h ou 9h30)`;
+  if (field === 'remind') {
+    return `${q ? `${q}\n` : ''}${REMIND_ASK}\n${REMIND_ALL_DAY}`;
+  }
+  return `Que horas é ${q} (${day})? (ex.: 15h ou 9h30${d.personal ? ', ou "dia todo"' : ''})`;
 }
 
 export function draftQuestion(ctx: ReplyContext, field: DraftField, d: DraftAsk): string {
@@ -391,7 +398,7 @@ export function draftQuestion(ctx: ReplyContext, field: DraftField, d: DraftAsk)
 
 /** Agenda exige horário; a resposta explica por quê antes de perguntar de novo. */
 export function draftNeedsTime(): string {
-  return 'Na Agenda preciso do horário para te lembrar na hora certa.';
+  return 'Na Agenda preciso do horário para te lembrar na hora certa. Sem horário certo? Diga "dia todo".';
 }
 
 /** Cartão para revisar antes de gravar: nada existe no banco até confirmar. */
@@ -416,7 +423,7 @@ export function draftCard(ctx: ReplyContext, d: DraftView): string {
     },
     formatOf(ctx),
   );
-  const alerts = d.remindBefore.map((m) => `${offsetLabel(m)} antes`).join(', ');
+  const alerts = alertLabels(d.remindBefore, d.dueAt, ctx.tz).join(', ');
   const lines = [
     `"${d.title}"`,
     ...facts,
@@ -450,7 +457,8 @@ export function batchQuestion(
   if (field === 'module') return `${header}\nAgenda pessoal ou tarefa da casa?`;
   if (field === 'title') return `${header}\nO que devo anotar?`;
   if (field === 'when') return `${header}\nQuando? (ex.: "amanhã às 15h")`;
-  return `${header}\nQue horas? (ex.: 15h ou 9h30)`;
+  if (field === 'remind') return `${header}\n${REMIND_ASK}\n${REMIND_ALL_DAY}`;
+  return `${header}\nQue horas? (ex.: 15h ou 9h30${d.personal ? ', ou "dia todo"' : ''})`;
 }
 
 function batchScope(items: DraftView[]): 'personal' | 'home' | undefined {
@@ -460,17 +468,25 @@ function batchScope(items: DraftView[]): 'personal' | 'home' | undefined {
   return undefined;
 }
 
+/** Prazo só com data (23:59) aparece como "dia todo". */
+function dueText(dueAt: string, tz: string): string {
+  const { date, time } = utcToZonedInput(dueAt, tz);
+  return time === '23:59'
+    ? `${formatDayLabel(date, { weekday: 'short', day: '2-digit', month: '2-digit' })} (dia todo)`
+    : formatDateTime(dueAt, tz);
+}
+
 /** Uma linha limpa de fatos por item do lote, sem emojis repetidos. */
 function batchFacts(ctx: ReplyContext, d: DraftView, scope?: 'personal' | 'home'): string {
   const parts: string[] = [];
   if (scope !== 'personal') {
     parts.push(d.personal ? 'Agenda' : who(ctx, d.assignee));
   }
-  parts.push(d.dueAt ? formatDateTime(d.dueAt, ctx.tz) : 'sem prazo');
+  parts.push(d.dueAt ? dueText(d.dueAt, ctx.tz) : 'sem prazo');
   if (d.dueAt) {
     parts.push(
       d.remindBefore.length
-        ? `aviso ${d.remindBefore.map((m) => `${offsetLabel(m)} antes`).join(', ')}`
+        ? `aviso ${alertLabels(d.remindBefore, d.dueAt, ctx.tz).join(', ')}`
         : 'sem aviso',
     );
   }

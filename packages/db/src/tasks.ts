@@ -157,6 +157,8 @@ export const createTasksSchema = z.object({
           priority: z.enum(['low', 'normal', 'high']).optional(),
           module: z.enum(['home', 'personal']).optional(),
           remindBeforeMinutes: remindBefore.optional(),
+          reminderMode: z.enum(['default', 'custom']).optional(),
+          remindAtDue: z.boolean().optional(),
         })
         .refine(
           (t) => t.module !== 'personal' || !t.assignedToMemberId,
@@ -293,6 +295,8 @@ export function createTaskService(db: DbClient) {
           priority: i.priority ?? 'normal',
           module: i.module ?? 'home',
           remind_before_minutes: i.remindBeforeMinutes ?? null,
+          reminder_mode: i.reminderMode ?? null,
+          remind_at_due: i.remindAtDue ?? null,
         })),
         p_idempotency_key: t.idempotencyKey,
       });

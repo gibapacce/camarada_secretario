@@ -266,6 +266,7 @@ do Supabase; o navegador nunca a recebe.
   ou desvincular corta o acesso.
 - **Botões na conversa:** cartões de revisão (`✅ Criar`/`❌ Descartar`), confirmações
   (`✅ Sim`/`❌ Não`), perguntas de rascunho/lote (`Sem prazo`, `Sem horário`, `📅 Agenda`/`🏠 Casa`,
+  antecedência da Agenda `15 min`/`30 min`/`1 h`/`🌞 Dia todo`,
   `⏭️ Pular item`, `❌ Cancelar`), escolhas numeradas e `↩️ Desfazer` após alterações vêm como botões
   inline no Telegram (`callback_data` `a:<código>:<token>`, 12 bytes) e como botões clicáveis no
   chat do painel (`actions` em `POST /api/assistant`). Os tokens (`token` da pendência atual e
@@ -342,6 +343,11 @@ do Supabase; o navegador nunca a recebe.
   antecedências e sem aviso na hora, o item fica em silêncio. Silêncio e fuso da casa continuam
   valendo; a série herda o modo e "desfazer" o restaura. Regra em `_reminder_candidates`
   (migration `20261204150000_alert_settings`).
+- **"Dia todo" na Agenda (bot):** item sem horário certo vence às 23:59 do dia, em modo `custom`,
+  sem aviso na hora, com antecedências 959, 719 e 479 min, ou seja, avisos às 8h, 12h e 16h. Os
+  textos (`alertLabels` em `packages/persona`) mostram essas antecedências como horário. O silêncio
+  da casa continua valendo: com `quiet_end` às 09:00, o aviso das 8h sai às 9h. O lote passa o
+  modo em `create_tasks` (migration `20261207180000_batch_alert_mode`).
 - **Ajustes da casa** (sem tela no painel por enquanto; altere por SQL): `quiet_start`,
   `quiet_end`, `overdue_reminder_time` e `overdue_reminder_days` (0 = todo dia, até 1 ano).
 
