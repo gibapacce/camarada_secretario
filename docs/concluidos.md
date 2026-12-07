@@ -7,6 +7,18 @@ Registro do que já foi entregue, do mais novo para o mais antigo. O que ainda f
 branch (ou PR) e uma ou duas linhas do que mudou, mais links. O detalhe longo mora em
 [architecture.md](architecture.md), [persona.md](persona.md) e [telegram.md](telegram.md), não aqui.
 
+## 07/12/2026 — Cadeia de IA mais resiliente (Groq → Gemini leve → Workers AI Gemma 4)
+
+Adiciona a Groq (plano gratuito, sem cartão, segredo opcional `GROQ_API_KEY`) na ponta da cadeia
+com `openai/gpt-oss-120b`, `qwen/qwen3.8-27b` e `openai/gpt-oss-20b` (12 s total, JSON Schema). No
+Gemini, sai o `gemini-4-hydrogen` (gargalo de 20/dia e 503) e entram `gemini-3.5-flash-lite`,
+`gemma-4-26b-a4b-it` e `gemini-3.1-flash-lite` com `thinking_level: minimal` e timeouts balanceados
+(10 s cada, 22 s total). No Workers AI, troca o Llama 3.3 70B pelo `@cf/google/gemma-4-26b-a4b-it`
+com raciocínio desligado (`enable_thinking: false`) e suporte a resposta no formato OpenAI. Branch
+`feat/ia-groq-gemma`.
+([modelo](../packages/assistant/src/model.ts), [Worker](../apps/worker/src/index.ts),
+[decisões](architecture.md))
+
 ## 07/12/2026 — Gemini como IA principal do bot
 
 Com o segredo `GEMINI_API_KEY`, o bot usa o Gemini (plano gratuito) para entender o que as regras

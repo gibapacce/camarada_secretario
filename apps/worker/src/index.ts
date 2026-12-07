@@ -1,8 +1,11 @@
 import {
   GEMINI_BUDGET_MS,
   GEMINI_MODELS,
+  GROQ_BUDGET_MS,
+  GROQ_MODELS,
   createAssistant,
   createGeminiModel,
+  createGroqModel,
   createModelChain,
   createWorkersAiModel,
   type AiBinding,
@@ -37,8 +40,13 @@ export interface Env {
   /** Workers AI (opcional): sem o binding, o assistente funciona só com regras. */
   AI?: AiBinding;
   /**
-   * Chave da API do Gemini (segredo, opcional). Com ela o Gemini é a IA principal e o Workers AI
-   * fica de reserva. No plano gratuito o Google pode usar as mensagens para melhorar os produtos.
+   * Chave da API da Groq (segredo, opcional). Com ela a Groq é a IA principal (rápida e fora da
+   * fila do Google); Gemini e Workers AI ficam de reserva.
+   */
+  GROQ_API_KEY?: string;
+  /**
+   * Chave da API do Gemini (segredo, opcional). Reserva da Groq (ou principal se GROQ_API_KEY não
+   * estiver configurada). No plano gratuito o Google pode usar as mensagens para melhorar produtos.
    */
   GEMINI_API_KEY?: string;
 }
@@ -54,11 +62,18 @@ export function buildDeps(env: Env): ApiDeps | null {
   const maxPhotoBytes = Number(env.PHOTO_MAX_BYTES);
   const tasks = createTaskService(db);
   const members = createMemberService(db);
-  // Os modelos do Gemini dividem um tempo total; o Workers AI fica de reserva depois dele.
-  const apiKey = env.GEMINI_API_KEY;
-  const gemini = apiKey
+  // Ordem da cadeia: Groq (rápida) → Gemini (leves) → Workers AI (Gemma 4).
+  const groqKey = env.GROQ_API_KEY;
+  const groq = groqKey
     ? createModelChain(
-        GEMINI_MODELS.map((model) => createGeminiModel({ apiKey, model })),
+        GROQ_MODELS.map((model) => createGroqModel({ apiKey: groqKey, model })),
+        { budgetMs: GROQ_BUDGET_MS },
+      )
+    : null;
+  const geminiKey = env.GEMINI_API_KEY;
+  const gemini = geminiKey
+    ? createModelChain(
+        GEMINI_MODELS.map((model) => createGeminiModel({ apiKey: geminiKey, model })),
         { budgetMs: GEMINI_BUDGET_MS },
       )
     : null;
@@ -76,6 +91,7 @@ export function buildDeps(env: Env): ApiDeps | null {
       members,
       state: createAssistantStateStore(db),
       model: createModelChain([
+        ...(groq ? [groq] : []),
         ...(gemini ? [gemini] : []),
         ...(env.AI ? [createWorkersAiModel({ binding: env.AI })] : []),
       ]),
