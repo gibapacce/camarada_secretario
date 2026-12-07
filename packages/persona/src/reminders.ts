@@ -1,5 +1,5 @@
 import { addDays, dayKey, formatDayLabel, utcToZonedInput } from '@camarada/shared';
-import { renderCard } from './card.ts';
+import { iconFor } from './icons.ts';
 import type { PersonaIntensity } from './index.ts';
 import { isSensitive } from './panel.ts';
 
@@ -7,76 +7,9 @@ export type ReminderType = 'before_24h' | 'before' | 'due' | 'overdue';
 
 export interface ReminderInput {
   type: ReminderType;
-  /** Chave de deduplicação: escolhe a variante, então um retry reenvia o mesmo texto. */
-  key: string;
-  intensity: PersonaIntensity;
   title: string;
   dueAt: string;
-  /** Momento do envio; "hoje", "amanhã" e os dias de atraso são relativos a ele. */
-  sentAt: string;
   timezone: string;
-  shared: boolean;
-  /** `personal` = compromisso da Agenda: tom objetivo de secretário, sem tema. */
-  module?: 'home' | 'personal';
-  /** Antecedência do aviso, em minutos (tipo `before`; `before_24h` vale 1440). */
-  offsetMinutes?: number | null;
-  location?: string | null;
-  preparation?: string | null;
-}
-
-// Tempero depois do cartão, só para tarefas da casa nos modos leve e camarada (sem emoji extra).
-const FLAVOR: Record<'light' | 'full', Record<'before' | 'due' | 'overdue', string[]>> = {
-  light: {
-    before: ['Aviso do Comitê.', 'Comunicado do Comitê Central.'],
-    due: ['Chegou a hora.', 'Comunicado do Comitê Central.'],
-    overdue: [
-      'Desvio de rota. Conclua ou defina uma nova data.',
-      'Comunicado do Comitê. Conclua ou defina uma nova data.',
-    ],
-  },
-  full: {
-    before: [
-      'Procrastinar é coisa da burguesia.',
-      'As tarefas da casa contam com as suas patas.',
-      'Até a revolução precisa de cronograma. Miau!',
-      'Atenção, camarada! Prepare as patas.',
-      'O coletivo agradece a organização.',
-    ],
-    due: [
-      'Chegou a hora, camarada. Às patas!',
-      'A luta é agora.',
-      'A burguesia da pia não vai se derrotar sozinha.',
-      'Miau! O coletivo confia em você.',
-      'Hora da missão. Avante, camarada!',
-    ],
-    overdue: [
-      'Não é acusação, é análise materialista. Conclua ou me dê uma nova data.',
-      'Desvio de rota. Sem drama: conclua ou escolha uma nova data.',
-      'O Comitê sugere uma autocrítica leve: conclua ou marque uma nova data.',
-      'Uma nova data também é vitória. Conclua ou me diga qual.',
-      'Miau... Conclua ou me diga uma nova data, camarada.',
-    ],
-  },
-};
-
-const OVERDUE_HINT = 'Conclua ou defina uma nova data.';
-
-/** FNV-1a de 32 bits: estável entre execuções e plataformas. */
-function hash(text: string): number {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  return h >>> 0;
-}
-
-function pick(list: string[], key: string): string {
-  return list[hash(key) % list.length] ?? list[0] ?? '';
-}
-
-function dayDiff(from: string, to: string): number {
-  return Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
 }
 
 function dueLabel(dueAt: string, ref: string, tz: string): string {
@@ -93,64 +26,24 @@ function dueLabel(dueAt: string, ref: string, tz: string): string {
   return time === '23:59' ? day : `${day} às ${time}`;
 }
 
-function lateLabel(dueAt: string, ref: string, tz: string, personal: boolean): string {
-  const days = dayDiff(dayKey(dueAt, tz), dayKey(ref, tz));
-  // Aviso adiado de uma tarefa que venceu há poucas horas chega no mesmo dia do prazo.
-  if (days <= 0) return personal ? 'Passou hoje' : 'Venceu hoje';
-  return days === 1
-    ? personal
-      ? 'Passou ontem'
-      : 'Venceu ontem'
-    : personal
-      ? `Passou há ${days} dias`
-      : `Está atrasada há ${days} dias`;
+/** Só a primeira letra em maiúscula; o resto do título fica como foi digitado. */
+function capitalizeFirst(text: string): string {
+  const [first = '', ...rest] = Array.from(text.trim());
+  return first.toLocaleUpperCase('pt-BR') + rest.join('');
 }
-
-function offsetLabel(minutes: number): string {
-  if (minutes % 1440 === 0) return minutes === 1440 ? '1 dia' : `${minutes / 1440} dias`;
-  if (minutes % 60 === 0) return `${minutes / 60} h`;
-  return `${minutes} min`;
-}
-
-const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /**
- * Lembrete em cartão com cabeçalho que diz o que é: "⏰ LEMBRETE · TAREFA" ou
- * "⏰ LEMBRETE · COMPROMISSO" (atraso: "⚠️ ATRASADA" / "⚠️ ATRASADO"). Fato primeiro (título e
- * prazo exatos); o tempero da persona vem depois do cartão, separado por linha em branco, e só em
- * tarefas da casa.
+ * Lembrete em uma linha, sem cartão nem tema: `08/12 | 20h00 | 🚌 Buscar Iuri na rodoviária`.
+ * Item só com data (prazo 23:59) omite a hora; atrasado ganha `⚠️` na frente.
  */
 export function reminderMessage(input: ReminderInput): string {
-  const personal = input.module === 'personal';
-  const level = personal || isSensitive(input.title) ? 'off' : input.intensity;
-  const overdue = input.type === 'overdue';
-  const kind = personal ? 'COMPROMISSO' : 'TAREFA';
-  const header = overdue
-    ? `⚠️ ${personal ? 'ATRASADO' : 'ATRASADA'} · ${kind}`
-    : `⏰ LEMBRETE · ${kind}`;
-
-  const when = dueLabel(input.dueAt, input.sentAt, input.timezone);
-  const lines = [`"${input.title}"`];
-  if (overdue) {
-    const late = lateLabel(input.dueAt, input.sentAt, input.timezone, personal);
-    lines.push(`${late} (${personal ? 'era' : 'prazo'}: ${when})`);
-  } else {
-    const baseWhen = personal ? capitalize(when) : `Vence ${when}`;
-    const minutes = input.type === 'before_24h' ? 1440 : input.offsetMinutes;
-    lines.push(
-      input.type !== 'due' && minutes ? `${baseWhen} · faltam ${offsetLabel(minutes)}` : baseWhen,
-    );
-  }
-  if (!personal && input.shared) lines.push('Compartilhada');
-  if (personal && input.location) lines.push(`Local: ${input.location}`);
-  if (personal && input.preparation) lines.push(`Levar/preparar: ${input.preparation}`);
-
-  const card = renderCard(header, lines);
-  if (level === 'off') return overdue ? `${card}\n\n${OVERDUE_HINT}` : card;
-  const kindKey = input.type === 'before_24h' ? 'before' : input.type;
-  return `${card}\n\n${pick(FLAVOR[level][kindKey], input.key)}`;
+  const { date, time } = utcToZonedInput(input.dueAt, input.timezone);
+  const parts = [`${date.slice(8, 10)}/${date.slice(5, 7)}`];
+  if (time !== '23:59') parts.push(time.replace(':', 'h'));
+  parts.push(`${iconFor(input.title)} ${capitalizeFirst(input.title)}`);
+  const line = parts.join(' | ');
+  return input.type === 'overdue' ? `⚠️ ${line}` : line;
 }
-
 /** O que a pessoa tocou em um botão do lembrete (já resolvido pelo banco). */
 export type ReminderActionView =
   | { result: 'completed'; title: string; module?: 'home' | 'personal'; nextDueAt?: string | null }

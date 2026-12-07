@@ -10,6 +10,7 @@ export function isPersonaIntensity(value: unknown): value is PersonaIntensity {
 }
 
 export { CARD_RULE, renderCard } from './card.ts';
+export { DEFAULT_ICON, ICON_RULES, iconFor, type IconRule } from './icons.ts';
 export {
   actionFlavor,
   actionMessage,

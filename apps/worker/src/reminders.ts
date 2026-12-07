@@ -34,17 +34,9 @@ function outcomeOf(error: unknown): ReminderOutcome {
 function textOf(job: ReminderJob): string {
   return reminderMessage({
     type: job.type,
-    key: job.key,
-    intensity: job.intensity,
     title: job.task.title,
     dueAt: job.task.due_at,
-    sentAt: job.attempted_at,
     timezone: job.timezone,
-    shared: job.task.shared,
-    module: job.task.module,
-    offsetMinutes: job.offset_minutes,
-    location: job.task.location,
-    preparation: job.task.preparation,
   });
 }
 
