@@ -279,7 +279,12 @@ export function createAssistant(deps: AssistantDeps) {
           weekdayName: formatDayLabel(turn.today, { weekday: 'long' }),
           members: member.members,
           meId: member.member.id,
+          ...(compound && { compound: true }),
         });
+      }
+      // Pedido com vários itens só aceita criação: "ajuda" ou "listar" aqui seria engano da IA.
+      if (compound && intent?.type !== 'create_task' && intent?.type !== 'create_batch') {
+        intent = null;
       }
       if (intent && compound) intent = withRuleModule(intent, ruled);
     }

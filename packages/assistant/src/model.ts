@@ -9,6 +9,8 @@ export interface InterpretInput {
   weekdayName: string;
   members: { id: string; display_name: string }[];
   meId: string;
+  /** As regras acharam vários pedidos na mensagem: o prompt reforça que é para separar itens. */
+  compound?: boolean;
 }
 
 /** Adaptador de modelo: devolve uma intenção validada ou null (não entendeu / indisponível). */
@@ -121,6 +123,12 @@ export function systemPrompt(input: InterpretInput): string {
     `  items (máx. ${MAX_BATCH}), cada um com title, when, assignee, module e priority próprios; deixe`,
     '  title e when do nível de cima vazios. Se um dia vale para vários itens (ex.: "amanhã: X às 9h e',
     '  Y às 14h"), repita esse dia no when de cada um. Com um item só, não use items.',
+    ...(input.compound
+      ? [
+          'ATENÇÃO: esta mensagem parece pedir para criar VÁRIOS itens (tem várias linhas, horários ou',
+          'dias). Use intent create_task com um objeto por item em items. Não responda help nem unknown.',
+        ]
+      : []),
   ].join('\n');
 }
 
@@ -158,6 +166,12 @@ function batchCandidate(items: AiItem[], input: InterpretInput): unknown {
     .filter((i) => i.title?.trim())
     .map((i) => createIntentSchema.safeParse(createCandidate(i, input)))
     .flatMap((r) => (r.success ? [r.data] : []));
+  // "Amanhã às 9h X e às 14h Y": o item só com horário fica no dia do item anterior.
+  let lastDate: string | undefined;
+  for (const item of valid) {
+    if (item.date) lastDate = item.date;
+    else if (item.time && lastDate) item.date = lastDate;
+  }
   if (valid.length <= 1) return valid[0] ?? null;
   return {
     type: 'create_batch',

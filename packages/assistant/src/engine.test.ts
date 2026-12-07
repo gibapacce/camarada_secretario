@@ -865,6 +865,22 @@ describe('vários itens numa mensagem', () => {
     expect(await personalItems()).toEqual([]);
   });
 
+  it('com vários itens, a IA é avisada; se ela responder outra coisa (ex.: ajuda), pede um item por mensagem', async () => {
+    const seen: { compound?: boolean }[] = [];
+    const model = {
+      async interpret(i: { compound?: boolean }) {
+        seen.push(i);
+        return { type: 'help' } as Intent;
+      },
+    };
+    const r = await say('me lembra de tomar o remédio amanhã às 9h e ligar pro banco às 14h', {
+      model,
+    });
+    expect(seen[0]?.compound).toBe(true);
+    expect(r.reply).toContain('Mande um item por mensagem');
+    expect(r.reply).not.toContain('Círculo de Estudos');
+  });
+
   it('uma mensagem com várias linhas abre o lote mesmo com um rascunho aberto', async () => {
     await say('me lembra da consulta amanhã');
     const model = batch([

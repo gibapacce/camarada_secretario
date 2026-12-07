@@ -107,10 +107,41 @@ describe('toIntent', () => {
           time: '09:00',
           module: 'personal',
         },
-        { type: 'create_task', title: 'Lavar a louça', time: '14:00', assignee: DEISE },
+        {
+          type: 'create_task',
+          title: 'Lavar a louça',
+          date: '2026-10-27',
+          time: '14:00',
+          assignee: DEISE,
+        },
         { type: 'create_task', title: 'Ligar pra mãe', module: 'personal' },
       ],
     });
+  });
+
+  it('no lote, item só com horário fica no dia do item anterior', () => {
+    expect(
+      toIntent(
+        {
+          intent: 'create_task',
+          items: [
+            { title: 'Tomar o remédio', when: 'amanhã às 9h', module: 'personal' },
+            { title: 'Ligar pro banco', when: 'às 14h', module: 'personal' },
+            { title: 'Pagar a luz', module: 'personal' },
+          ],
+        },
+        input,
+      ),
+    ).toMatchObject({
+      type: 'create_batch',
+      items: [
+        { date: '2026-10-27', time: '09:00' },
+        { date: '2026-10-27', time: '14:00' },
+        { title: 'Pagar a luz' },
+      ],
+    });
+    expect(systemPrompt({ ...input, compound: true })).toMatch(/parece pedir para criar VÁRIOS/);
+    expect(systemPrompt(input)).not.toMatch(/parece pedir para criar VÁRIOS/);
   });
 
   it('lote com um item só vira criação simples; acima do máximo, corta e avisa', () => {
