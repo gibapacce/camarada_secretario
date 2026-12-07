@@ -7,6 +7,8 @@ export type ReminderType = 'before_24h' | 'before' | 'due' | 'overdue';
 
 export interface ReminderInput {
   type: ReminderType;
+  /** Tema da pessoa: com tema a saudação chama de "camarada"; `off` fica neutro. */
+  intensity: PersonaIntensity;
   title: string;
   dueAt: string;
   timezone: string;
@@ -33,7 +35,8 @@ function capitalizeFirst(text: string): string {
 }
 
 /**
- * Lembrete em uma linha, sem cartão nem tema: `08/12 | 20h00 | 🚌 Buscar Iuri na rodoviária`.
+ * Saudação do secretário e, na linha seguinte, o lembrete:
+ * `Olá, camarada, lembre que:` / `08/12 | 20h00 | 🚌 Buscar Iuri na rodoviária`.
  * Item só com data (prazo 23:59) omite a hora; atrasado ganha `⚠️` na frente.
  */
 export function reminderMessage(input: ReminderInput): string {
@@ -42,8 +45,14 @@ export function reminderMessage(input: ReminderInput): string {
   if (time !== '23:59') parts.push(time.replace(':', 'h'));
   parts.push(`${iconFor(input.title)} ${capitalizeFirst(input.title)}`);
   const line = parts.join(' | ');
-  return input.type === 'overdue' ? `⚠️ ${line}` : line;
+  const overdue = input.type === 'overdue';
+  const hello = input.intensity === 'off' ? 'Olá!' : 'Olá, camarada,';
+  const header = overdue
+    ? `${hello} ${input.intensity === 'off' ? 'Isto' : 'isto'} ficou para trás:`
+    : `${hello} ${input.intensity === 'off' ? 'Lembre' : 'lembre'} que:`;
+  return `${header}\n${overdue ? `⚠️ ${line}` : line}`;
 }
+
 /** O que a pessoa tocou em um botão do lembrete (já resolvido pelo banco). */
 export type ReminderActionView =
   | { result: 'completed'; title: string; module?: 'home' | 'personal'; nextDueAt?: string | null }

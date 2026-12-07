@@ -34,6 +34,7 @@ function outcomeOf(error: unknown): ReminderOutcome {
 function textOf(job: ReminderJob): string {
   return reminderMessage({
     type: job.type,
+    intensity: job.intensity,
     title: job.task.title,
     dueAt: job.task.due_at,
     timezone: job.timezone,

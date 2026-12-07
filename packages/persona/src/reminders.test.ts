@@ -10,17 +10,28 @@ import {
 const tz = 'America/Sao_Paulo';
 const base: ReminderInput = {
   type: 'due',
+  intensity: 'full',
   title: 'Buscar Iuri e Tamiris na rodoviária',
   dueAt: '2026-12-08T23:00:00.000Z', // 08/12 20:00 em São Paulo
   timezone: tz,
 };
+const HELLO = 'Olá, camarada, lembre que:';
 
 describe('reminderMessage', () => {
-  it('uma linha só: data | horário | ícone e título, no fuso da casa', () => {
-    expect(reminderMessage(base)).toBe('08/12 | 20h00 | 🚌 Buscar Iuri e Tamiris na rodoviária');
+  it('saudação do secretário e, na linha seguinte, data | horário | ícone e título', () => {
+    expect(reminderMessage(base)).toBe(
+      `${HELLO}\n08/12 | 20h00 | 🚌 Buscar Iuri e Tamiris na rodoviária`,
+    );
     for (const type of ['before', 'before_24h', 'due'] as const) {
       expect(reminderMessage({ ...base, type })).toBe(reminderMessage(base));
     }
+    expect(reminderMessage({ ...base, intensity: 'light' })).toBe(reminderMessage(base));
+  });
+
+  it('modo sério cumprimenta sem "camarada"', () => {
+    expect(reminderMessage({ ...base, intensity: 'off' })).toBe(
+      'Olá! Lembre que:\n08/12 | 20h00 | 🚌 Buscar Iuri e Tamiris na rodoviária',
+    );
   });
 
   it('sem categoria usa 📌, capitaliza a primeira letra e não altera o resto do título', () => {
@@ -30,18 +41,22 @@ describe('reminderMessage', () => {
         title: 'consulta no médico {due} $&',
         dueAt: '2026-11-20T12:05:00.000Z',
       }),
-    ).toBe('20/11 | 09h05 | 📌 Consulta no médico {due} $&');
+    ).toBe(`${HELLO}\n20/11 | 09h05 | 📌 Consulta no médico {due} $&`);
   });
 
   it('item só com data (23:59) omite o horário', () => {
     expect(
       reminderMessage({ ...base, title: 'Lavar a louça', dueAt: '2026-11-21T02:59:00.000Z' }),
-    ).toBe('20/11 | 📌 Lavar a louça');
+    ).toBe(`${HELLO}\n20/11 | 📌 Lavar a louça`);
   });
 
-  it('atrasado ganha ⚠️ na frente e mantém a data original', () => {
-    expect(reminderMessage({ ...base, type: 'overdue', title: 'tomar o remédio' })).toBe(
-      '⚠️ 08/12 | 20h00 | 💊 Tomar o remédio',
+  it('atrasado muda a saudação, ganha ⚠️ na frente e mantém a data original', () => {
+    const overdue = { ...base, type: 'overdue' as const, title: 'tomar o remédio' };
+    expect(reminderMessage(overdue)).toBe(
+      'Olá, camarada, isto ficou para trás:\n⚠️ 08/12 | 20h00 | 💊 Tomar o remédio',
+    );
+    expect(reminderMessage({ ...overdue, intensity: 'off' })).toBe(
+      'Olá! Isto ficou para trás:\n⚠️ 08/12 | 20h00 | 💊 Tomar o remédio',
     );
   });
 });

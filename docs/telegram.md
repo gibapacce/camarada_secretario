@@ -98,7 +98,8 @@ Sem vinculação, o Worker tentará responder ao Telegram de verdade e o envio f
 - Lembretes: no prazo, de atraso, 24 h antes e avisos antes do prazo por tarefa (até 3, pedidos no
   painel ou pelo bot), configuráveis por pessoa no painel (veja
   "Lembretes (Fase 8)" em [architecture.md](architecture.md)). Exigem `telegram_chat_id`, gravado
-  na vinculação. Saem em uma linha (`08/12 | 20h00 | 🚌 Buscar Iuri na rodoviária`), com os botões
+  na vinculação. Saem com uma saudação ("Olá, camarada, lembre que:") e, na linha seguinte,
+  `08/12 | 20h00 | 🚌 Buscar Iuri na rodoviária`, com os botões
   Concluir, Adiar 1 h e Amanhã (adiar muda só o aviso, nunca o prazo).
 - Mensagens repetidas pelo Telegram após uma falha podem gerar a mesma resposta duas vezes; os
   dados nunca duplicam.

@@ -100,7 +100,8 @@ Missão registrada. Que as patas do proletariado façam o seu trabalho. Miau!
   divisórias horizontais separam as áreas sem quebrar linhas longas tortas no celular (`renderCard`,
   em [card.ts](../packages/persona/src/card.ts)).
 - **Compromissos (Agenda):** tom sempre objetivo de secretário, sem tema, sem as palavras
-  "tarefa" e "missão", em qualquer intensidade.
+  "tarefa" e "missão", em qualquer intensidade. Exceção: a saudação do lembrete ("Olá, camarada")
+  segue o nível de tema da pessoa também nos compromissos.
 - **Tarefas da casa:** o tema entra só como a linha depois do cartão (sem emojis extras); assuntos
   sensíveis ficam neutros.
 - **Painel (toasts):** continua em texto corrido (`MessageFormat.style` ausente), mas também fala
@@ -108,11 +109,18 @@ Missão registrada. Que as patas do proletariado façam o seu trabalho. Miau!
 
 ## Lembretes
 
-Os lembretes ([reminders.ts](../packages/persona/src/reminders.ts)) são uma linha só, sem cartão
-nem tema, para a notificação do celular mostrar tudo: `08/12 | 20h00 | 🚌 Buscar Iuri e Tamiris
-na rodoviária` (data e horário no fuso da casa, ícone por categoria do mesmo mapa da agenda,
-[icons.ts](../packages/persona/src/icons.ts)). Item só com data omite o horário; atrasado ganha `⚠️`
-na frente. Valem para tarefas da casa e compromissos, em qualquer intensidade.
+Os lembretes ([reminders.ts](../packages/persona/src/reminders.ts)) são duas linhas curtas, sem
+cartão, para a notificação do celular mostrar tudo: uma saudação do secretário e o lembrete.
+
+```text
+Olá, camarada, lembre que:
+08/12 | 20h00 | 🚌 Buscar Iuri e Tamiris na rodoviária
+```
+
+Data e horário no fuso da casa, ícone por categoria do mesmo mapa da agenda
+([icons.ts](../packages/persona/src/icons.ts)). Item só com data omite o horário; atrasado começa
+com "isto ficou para trás:" e ganha `⚠️` na frente da linha. No modo sério a saudação é neutra
+("Olá! Lembre que:"). Vale para tarefas da casa e compromissos.
 
 ## Ainda por fazer
 

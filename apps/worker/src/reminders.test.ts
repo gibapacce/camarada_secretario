@@ -57,7 +57,7 @@ beforeEach(async () => {
 
 const run = (local: string) => runReminders({ reminders, telegram, panelUrl: PANEL }, at(local));
 
-const CARD_TEXT = '20/11 | 15h00 | 📌 Levar o lixo';
+const CARD_TEXT = 'Olá! Lembre que:\n20/11 | 15h00 | 📌 Levar o lixo';
 
 describe('runReminders', () => {
   it('envia o lembrete em uma linha com os botões de ação e o da tarefa, uma única vez', async () => {
@@ -97,7 +97,7 @@ describe('runReminders', () => {
     // O lembrete do lixo (15:00) ainda está na janela de 2 h e sai junto.
     expect(await run('2026-11-20 16:00')).toEqual({ sent: 2, retry: 0, failed: 0 });
     const message = must(sent.find((s) => s.text.includes('Dentista')));
-    expect(message.text).toBe('20/11 | 16h00 | 📌 Dentista');
+    expect(message.text).toBe('Olá! Lembre que:\n20/11 | 16h00 | 📌 Dentista');
     const link = message.keyboard?.[1]?.[0];
     expect(link).toMatchObject({ text: 'Abrir compromisso' });
     expect((link as { url: string }).url).toMatch(new RegExp(`^${PANEL}/agenda/[0-9a-f-]{36}$`));
