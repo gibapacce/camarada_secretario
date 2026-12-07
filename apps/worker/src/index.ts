@@ -1,4 +1,5 @@
 import {
+  GEMINI_MODELS,
   createAssistant,
   createGeminiModel,
   createModelChain,
@@ -66,7 +67,11 @@ export function buildDeps(env: Env): ApiDeps | null {
       members,
       state: createAssistantStateStore(db),
       model: createModelChain([
-        ...(env.GEMINI_API_KEY ? [createGeminiModel({ apiKey: env.GEMINI_API_KEY })] : []),
+        ...(env.GEMINI_API_KEY
+          ? GEMINI_MODELS.map((model) =>
+              createGeminiModel({ apiKey: env.GEMINI_API_KEY as string, model }),
+            )
+          : []),
         ...(env.AI ? [createWorkersAiModel({ binding: env.AI })] : []),
       ]),
     }),

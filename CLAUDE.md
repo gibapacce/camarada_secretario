@@ -13,17 +13,17 @@
 
 ## 2. Stack
 
-| Camada      | Tecnologia                                                                                                                                                                              |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Linguagem   | TypeScript ^6 estrito (`tsconfig.base.json`: `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`, imports com `.ts`)                                                               |
-| Runtime     | Node ≥ 22 (CI usa 24); monorepo **npm workspaces**                                                                                                                                      |
-| Backend     | Cloudflare Worker (wrangler ^4), `jose` p/ JWT; serve também o painel (assets)                                                                                                          |
-| Front       | React 19 + Vite 8, sem router lib, sem lib de estado; `@supabase/auth-js` só p/ login                                                                                                   |
-| Banco       | Supabase Postgres (PostgREST RPC), Auth, Storage privado (`task-photos`)                                                                                                                |
-| Validação   | zod ^4 (`packages/db`, `packages/assistant`)                                                                                                                                            |
-| IA          | Gemini API (`gemini-4-hydrogen`, plano gratuito, segredo `GEMINI_API_KEY`) principal; Workers AI (binding `AI`, `@cf/meta/llama-3.3-70b-instruct-fp8-fast`) de reserva; ambos opcionais |
-| Testes      | Vitest ^5; PGlite (Postgres em memória) roda as migrations reais; jsdom no web                                                                                                          |
-| Lint/format | ESLint 10 (typescript-eslint strict + react-hooks), Prettier (single quote, 100 col)                                                                                                    |
+| Camada      | Tecnologia                                                                                                                                                                                                                        |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Linguagem   | TypeScript ^6 estrito (`tsconfig.base.json`: `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`, imports com `.ts`)                                                                                                         |
+| Runtime     | Node ≥ 22 (CI usa 24); monorepo **npm workspaces**                                                                                                                                                                                |
+| Backend     | Cloudflare Worker (wrangler ^4), `jose` p/ JWT; serve também o painel (assets)                                                                                                                                                    |
+| Front       | React 19 + Vite 8, sem router lib, sem lib de estado; `@supabase/auth-js` só p/ login                                                                                                                                             |
+| Banco       | Supabase Postgres (PostgREST RPC), Auth, Storage privado (`task-photos`)                                                                                                                                                          |
+| Validação   | zod ^4 (`packages/db`, `packages/assistant`)                                                                                                                                                                                      |
+| IA          | Gemini API (plano gratuito, segredo `GEMINI_API_KEY`): `gemini-4-hydrogen` (20/dia) e depois `gemini-3.5-flash-lite` (500/dia); Workers AI (binding `AI`, `@cf/meta/llama-3.3-70b-instruct-fp8-fast`) de reserva; todos opcionais |
+| Testes      | Vitest ^5; PGlite (Postgres em memória) roda as migrations reais; jsdom no web                                                                                                                                                    |
+| Lint/format | ESLint 10 (typescript-eslint strict + react-hooks), Prettier (single quote, 100 col)                                                                                                                                              |
 
 ## 3. Estrutura de pastas
 

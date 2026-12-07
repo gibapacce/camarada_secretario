@@ -9,9 +9,10 @@ branch (ou PR) e uma ou duas linhas do que mudou, mais links. O detalhe longo mo
 
 ## 07/12/2026 — Gemini como IA principal do bot
 
-Com o segredo `GEMINI_API_KEY`, o bot usa o Gemini (`gemini-4-hydrogen`, plano gratuito) para
-entender o que as regras não entendem, inclusive vários itens numa mensagem. Se o Gemini cair,
-estourar a cota ou demorar, o Workers AI assume. A conversa não fica guardada no Google
+Com o segredo `GEMINI_API_KEY`, o bot usa o Gemini (plano gratuito) para entender o que as regras
+não entendem, inclusive vários itens numa mensagem: primeiro o `gemini-4-hydrogen` (20 pedidos por
+dia) e, quando a cota acaba, o `gemini-3.5-flash-lite` (500 por dia). Se os dois falharem ou
+demorarem, o Workers AI assume. A conversa não fica guardada no Google
 (`store: false`), mas no plano gratuito o Google pode usar e ler o conteúdo enviado (decisão D4
 revista). Branch `feat/gemini`.
 ([modelo](../packages/assistant/src/model.ts), [Worker](../apps/worker/src/index.ts),

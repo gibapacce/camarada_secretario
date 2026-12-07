@@ -300,6 +300,11 @@ export function createWorkersAiModel(o: WorkersAiOptions): FallibleModel {
 }
 
 export const DEFAULT_GEMINI_MODEL = 'gemini-4-hydrogen';
+/**
+ * Ordem de uso no plano gratuito: o Hydrogen entende melhor, mas tem só 20 pedidos/dia (5/min);
+ * ao estourar (429), o 3.5 Flash Lite assume (500/dia, 15/min).
+ */
+export const GEMINI_MODELS = [DEFAULT_GEMINI_MODEL, 'gemini-3.5-flash-lite'] as const;
 const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/interactions';
 const GEMINI_API_REVISION = '2026-05-20';
 /** O raciocínio do modelo também conta no limite de saída; sobra folga para o JSON de 10 itens. */
@@ -349,7 +354,7 @@ export function createGeminiModel(o: GeminiOptions): FallibleModel {
         }),
       });
       if (!res.ok) {
-        console.warn('ai_unavailable', 'gemini', res.status);
+        console.warn('ai_unavailable', model, res.status);
         return null;
       }
       const body = (await res.json()) as GeminiInteraction;
@@ -361,7 +366,7 @@ export function createGeminiModel(o: GeminiOptions): FallibleModel {
         .join('');
       return fromOutput(JSON.parse(text), input);
     } catch {
-      console.warn('ai_unavailable', 'gemini');
+      console.warn('ai_unavailable', model);
       return null;
     } finally {
       clearTimeout(timer);
