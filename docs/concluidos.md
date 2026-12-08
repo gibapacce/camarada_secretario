@@ -7,6 +7,17 @@ Registro do que já foi entregue, do mais novo para o mais antigo. O que ainda f
 branch (ou PR) e uma ou duas linhas do que mudou, mais links. O detalhe longo mora em
 [architecture.md](architecture.md), [persona.md](persona.md) e [telegram.md](telegram.md), não aqui.
 
+## 08/12/2026 — Ajustes da casa no painel (horário de silêncio e lembrete de atrasadas)
+
+Criada a função SQL `update_household_settings` (`20261208110000_household_settings.sql`), o serviço
+em `@camarada/db`, a rota `PATCH /api/households/settings` no Worker e a seção "Ajustes da casa" em
+Preferências, permitindo ativar/desativar e ajustar `quiet_start`/`quiet_end`, além do horário e
+limite de dias do lembrete diário de atrasadas, sem precisar editar via SQL. Branch
+`feat/ajustes-da-casa`.
+([migration](../supabase/migrations/20261208110000_household_settings.sql),
+[membros](../packages/db/src/members.ts), [API](../apps/worker/src/api.ts),
+[Preferências](../apps/web/src/pages/PreferencesPage.tsx))
+
 ## 07/12/2026 — Lembrete do Telegram curto, com saudação do secretário
 
 O lembrete deixa de ser um cartão e vira duas linhas legíveis na notificação: a saudação ("Olá,

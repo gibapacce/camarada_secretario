@@ -224,6 +224,15 @@ const routes: Route[] = [
     },
   },
   {
+    pattern: /^\/api\/households\/settings$/,
+    methods: {
+      PATCH: async ({ request, deps, member }) =>
+        result(
+          await deps.members.updateHouseholdSettings(scopeOf(member), await readJson(request)),
+        ),
+    },
+  },
+  {
     pattern: /^\/api\/me\/telegram$/,
     methods: {
       // Gera o código de vinculação (15 min). O código só aparece nesta resposta.

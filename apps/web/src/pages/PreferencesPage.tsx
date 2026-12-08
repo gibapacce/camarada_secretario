@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import {
   errorText,
   outcomeUnknown,
+  type HouseholdSettingsInput,
   type PersonaIntensity,
   type PreferencesInput,
   type TelegramLink,
@@ -139,10 +140,137 @@ export function PreferencesPage() {
         </p>
       </fieldset>
 
+      <HouseholdSettingsSection />
+
       <p role="status" aria-live="polite">
         {status}
       </p>
     </section>
+  );
+}
+
+function HouseholdSettingsSection() {
+  const { api, me, refresh } = useApp();
+  const h = me.household;
+  const initiallyQuiet = h.quiet_start !== h.quiet_end;
+  const [quietEnabled, setQuietEnabled] = useState(initiallyQuiet);
+  const [quietStart, setQuietStart] = useState(initiallyQuiet ? h.quiet_start : '22:00');
+  const [quietEnd, setQuietEnd] = useState(initiallyQuiet ? h.quiet_end : '08:00');
+  const [overdueTime, setOverdueTime] = useState(h.overdue_reminder_time);
+  const [overdueDays, setOverdueDays] = useState(String(h.overdue_reminder_days));
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    const days = Number(overdueDays);
+    if (!Number.isInteger(days) || days < 0 || days > 365) {
+      setError('Informe os dias de atraso entre 0 e 365.');
+      return;
+    }
+    const payload: HouseholdSettingsInput = {
+      quietStart: quietEnabled ? quietStart : '00:00',
+      quietEnd: quietEnabled ? quietEnd : '00:00',
+      overdueReminderTime: overdueTime,
+      overdueReminderDays: days,
+    };
+    setBusy(true);
+    setStatus(null);
+    setError(null);
+    try {
+      await api.updateHouseholdSettings(payload);
+      setStatus('Ajustes da casa salvos.');
+      refresh();
+    } catch (err) {
+      if (outcomeUnknown(err)) {
+        setError('Não consegui confirmar se os ajustes da casa foram salvos. Confira os valores.');
+        refresh();
+      } else {
+        setError(`${errorText(err)} Nada foi alterado.`);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={(e) => void submit(e)}>
+      <fieldset className="card" disabled={busy}>
+        <legend>Ajustes da casa</legend>
+        <p className="muted">Vale para todas as pessoas da casa ({h.name}).</p>
+        <label className="radio">
+          <input
+            type="checkbox"
+            checked={quietEnabled}
+            onChange={(e) => setQuietEnabled(e.target.checked)}
+          />
+          <span>
+            <strong>Horário de silêncio</strong>
+            <span className="muted"> — pausa lembretes no intervalo escolhido.</span>
+          </span>
+        </label>
+        {quietEnabled && (
+          <div className="form-row">
+            <label>
+              Início do silêncio
+              <input
+                type="time"
+                value={quietStart}
+                onChange={(e) => setQuietStart(e.target.value)}
+                required
+              />
+            </label>
+            <label>
+              Fim do silêncio
+              <input
+                type="time"
+                value={quietEnd}
+                onChange={(e) => setQuietEnd(e.target.value)}
+                required
+              />
+            </label>
+          </div>
+        )}
+        <div className="form-row">
+          <label>
+            Lembrete diário de atrasadas
+            <input
+              type="time"
+              value={overdueTime}
+              onChange={(e) => setOverdueTime(e.target.value)}
+              required
+            />
+          </label>
+          <label>
+            Dias de atraso (0 = sem limite)
+            <input
+              type="number"
+              min={0}
+              max={365}
+              value={overdueDays}
+              onChange={(e) => setOverdueDays(e.target.value)}
+              required
+            />
+          </label>
+        </div>
+        <div className="actions">
+          <button type="submit" className="btn btn-primary">
+            Salvar ajustes da casa
+          </button>
+        </div>
+        {status && (
+          <p role="status" aria-live="polite">
+            {status}
+          </p>
+        )}
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
+      </fieldset>
+    </form>
   );
 }
 

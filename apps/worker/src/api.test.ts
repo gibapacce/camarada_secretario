@@ -252,6 +252,46 @@ describe('perfil', () => {
       ).status,
     ).toBe(400);
   });
+
+  it('altera os ajustes da casa (silêncio e atrasadas) isolados por casa', async () => {
+    const res = await call('PATCH', '/api/households/settings', {
+      as: users.ana,
+      body: {
+        quietStart: '22:30',
+        quietEnd: '07:30',
+        overdueReminderTime: '10:00',
+        overdueReminderDays: 14,
+      },
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.household).toMatchObject({
+      quiet_start: '22:30',
+      quiet_end: '07:30',
+      overdue_reminder_time: '10:00',
+      overdue_reminder_days: 14,
+    });
+
+    const pedro = await call('GET', '/api/me', { as: users.pedro });
+    expect(pedro.body.household).toMatchObject({
+      quiet_start: '22:30',
+      quiet_end: '07:30',
+      overdue_reminder_time: '10:00',
+      overdue_reminder_days: 14,
+    });
+
+    const outsider = await call('GET', '/api/me', { as: users.outsider });
+    expect(outsider.body.household.quiet_start).not.toBe('22:30');
+
+    // Início sem fim é recusado.
+    expect(
+      (
+        await call('PATCH', '/api/households/settings', {
+          as: users.ana,
+          body: { quietStart: '22:00' },
+        })
+      ).status,
+    ).toBe(400);
+  });
 });
 
 describe('tarefas', () => {

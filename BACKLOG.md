@@ -7,6 +7,7 @@
 **Categorias:** `[BUG]` · `[BACKEND]` · `[IA]` · `[FEAT]` · `[UX]` · `[SEC]` · `[OBS]` · `[TEST]` · `[DOC]`
 
 **Prioridades:**
+
 - 🔴 **CRÍTICO** — Bloqueia funcionalidade essencial ou representa risco alto
 - 🟠 **ALTO** — Impacto significativo na experiência ou confiabilidade
 - 🟡 **MÉDIO** — Melhoria importante mas não urgente
@@ -57,14 +58,6 @@
   - **Solução:** Se botão se refere à tarefa A e pessoa altera B depois, clicar em "Desfazer" nunca altera B; reverter ação original se válida ou explicar conflito
   - **Esforço:** M (1 dia)
   - **Arquivos:** `apps/web/src/App.tsx`, `packages/assistant/src/engine.ts`, `supabase/migrations/20261207100000_task_batches.sql`
-
-### Funcionalidades Essenciais
-
-- [ ] 🔴 **[UX] Ajustes da casa (quiet_start, quiet_end) só por SQL** (UX-01)
-  - **Problema:** Nenhuma rota `/api/households/:id` para editar; usuário não técnico não consegue mudar horário de silêncio
-  - **Solução:** Criar função SQL `update_household_settings()`; rota `PATCH /api/households/settings`; tela "Ajustes da casa" no painel
-  - **Esforço:** M (1 dia)
-  - **Arquivos:** `supabase/migrations/`, `apps/worker/src/api.ts`, `apps/web/src/pages/PreferencesPage.tsx`
 
 ---
 
