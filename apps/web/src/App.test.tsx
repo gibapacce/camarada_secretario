@@ -677,6 +677,20 @@ describe('App', () => {
     expect(toast.textContent).toContain('Confira na tela antes de tentar de novo');
     expect(toast.textContent).not.toContain('Nada foi');
     expect(window.location.pathname).toBe('/tarefas/nova');
+
+    // Reenviar usa exatamente a mesma Idempotency-Key para não duplicar a tarefa
+    const firstKey = api.createTask.mock.calls[0]?.[1];
+    expect(firstKey).toBeTruthy();
+    api.createTask.mockImplementationOnce(() =>
+      Promise.resolve({
+        ok: true as const,
+        event: 'task_created',
+        task: task({ title: 'Varrer' }),
+      }),
+    );
+    fireEvent.click(within(toast).getByRole('button', { name: 'Reenviar' }));
+    await waitFor(() => expect(api.createTask).toHaveBeenCalledTimes(2));
+    expect(api.createTask.mock.calls[1]?.[1]).toBe(firstKey);
   });
 
   it('recusa do servidor diz qual tarefa, o motivo e que nada foi alterado', async () => {
@@ -690,6 +704,7 @@ describe('App', () => {
         'Não consegui concluir a tarefa "Lavar a louça". A tarefa está cancelada. Nada foi alterado.',
       ),
     );
+    expect(within(toast).queryByRole('button', { name: 'Reenviar' })).toBeNull();
   });
 
   it('ao editar, o aviso mostra o novo prazo; sem mudança não oferece desfazer', async () => {
@@ -876,9 +891,9 @@ describe('App', () => {
     expect(screen.getByRole('button', { name: '↩️ Desfazer' })).toBeDefined();
   });
 
-  it('conversa sem resposta: não afirma que nada foi registrado', async () => {
+  it('conversa sem resposta: não afirma que nada foi registrado e permite reenviar com a mesma chave', async () => {
     const api = fakeApi('full');
-    api.assistant.mockImplementation(() => Promise.reject(new ApiError(0, 'network_error')));
+    api.assistant.mockImplementationOnce(() => Promise.reject(new ApiError(0, 'network_error')));
     renderApp({ auth: fakeAuth(true), api }, '/conversar');
     fireEvent.change(await screen.findByLabelText('Mensagem'), {
       target: { value: 'feito 1' },
@@ -887,6 +902,16 @@ describe('App', () => {
     expect(
       await screen.findByText(/Não sei se sua mensagem foi processada: a resposta não chegou\./),
     ).toBeDefined();
+
+    const firstKey = api.assistant.mock.calls[0]?.[1];
+    expect(firstKey).toBeTruthy();
+    api.assistant.mockImplementationOnce(() =>
+      Promise.resolve({ ok: true as const, reply: 'Pronto, concluída!', changed: true }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Reenviar' }));
+    expect(await screen.findByText('Pronto, concluída!')).toBeDefined();
+    expect(api.assistant).toHaveBeenCalledTimes(2);
+    expect(api.assistant.mock.calls[1]?.[1]).toBe(firstKey);
   });
 
   it('Primeiros passos: copia um exemplo e rotula neutro no modo sério', async () => {

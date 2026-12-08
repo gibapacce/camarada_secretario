@@ -9,6 +9,8 @@ interface Message {
   from: 'me' | 'bot';
   text: string;
   actions?: AssistantQuickAction[][];
+  /** Reenvio com a mesma Idempotency-Key quando a resposta se perdeu. */
+  retry?: { text: string; key: string };
 }
 
 /** Conversa de teste com o assistente. As mensagens ficam só nesta tela (não são gravadas). */
@@ -26,24 +28,36 @@ export function ChatPage() {
     endRef.current?.scrollIntoView?.({ block: 'nearest' });
   }, [messages]);
 
-  async function sendText(msg: string) {
-    const add = (from: Message['from'], body: string, actions?: AssistantQuickAction[][]) =>
+  async function sendText(msg: string, reuseKey?: string) {
+    const key = reuseKey ?? crypto.randomUUID();
+    const add = (
+      from: Message['from'],
+      body: string,
+      extra?: { actions?: AssistantQuickAction[][]; retry?: { text: string; key: string } },
+    ) =>
       setMessages((list) => [
         // Botões valem só na última mensagem: ao responder, os anteriores saem.
-        ...list.map(({ actions: _old, ...rest }) => rest),
-        { id: nextId.current++, from, text: body, ...(actions && { actions }) },
+        ...list.map(({ actions: _old, retry: _oldRetry, ...rest }) => rest),
+        {
+          id: nextId.current++,
+          from,
+          text: body,
+          ...(extra?.actions && { actions: extra.actions }),
+          ...(extra?.retry && { retry: extra.retry }),
+        },
       ]);
-    add('me', msg);
+    if (!reuseKey) add('me', msg);
     setBusy(true);
     try {
-      const r = await api.assistant(msg, crypto.randomUUID());
-      add('bot', r.reply, r.actions);
+      const r = await api.assistant(msg, key);
+      add('bot', r.reply, { ...(r.actions && { actions: r.actions }) });
       if (r.changed) refresh();
     } catch (err) {
       if (outcomeUnknown(err)) {
         add(
           'bot',
-          'Não sei se sua mensagem foi processada: a resposta não chegou. Confira as tarefas antes de enviar de novo, para não repetir a ação.',
+          'Não sei se sua mensagem foi processada: a resposta não chegou. Você pode reenviar com segurança sem duplicar a ação.',
+          { retry: { text: msg, key } },
         );
         refresh();
       } else {
@@ -109,6 +123,22 @@ export function ChatPage() {
                       ))}
                     </div>
                   ))}
+                </div>
+              )}
+              {m.retry && (
+                <div className="chat-actions">
+                  <div className="chat-actions-row">
+                    <button
+                      type="button"
+                      className="btn btn-ghost chat-action-btn"
+                      disabled={busy}
+                      onClick={() => {
+                        if (m.retry) void sendText(m.retry.text, m.retry.key);
+                      }}
+                    >
+                      Reenviar
+                    </button>
+                  </div>
                 </div>
               )}
             </div>

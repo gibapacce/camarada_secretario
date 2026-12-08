@@ -39,14 +39,6 @@ _(Nenhum item crítico pendente no momento.)_
   - **Esforço:** P (medição) + M (otimizações se necessário)
   - **Arquivos:** `packages/assistant/src/rules.ts`, `apps/worker/src/api.ts`
 
-### Confiabilidade
-
-- [ ] 🟠 **[BACKEND] Repetir ações do painel sem duplicar alterações**
-  - **Problema:** Formulários geram outra chave a cada tentativa
-  - **Solução:** Ao perder resposta, oferecer reenvio com mesma chave sem duplicar
-  - **Esforço:** M
-  - **Arquivos:** `apps/web/src/App.tsx`, `apps/web/src/lib/api.ts`
-
 ---
 
 ## 🟡 MÉDIA PRIORIDADE (Melhorias Importantes)
