@@ -1,12 +1,13 @@
 # BACKLOG — Camarada Ho Chi Miau
 
-**Última atualização:** 7 de dezembro de 2026
+**Última atualização:** 8 de dezembro de 2026
 
 ## 📋 Como Usar Este Backlog
 
 **Categorias:** `[BUG]` · `[BACKEND]` · `[IA]` · `[FEAT]` · `[UX]` · `[SEC]` · `[OBS]` · `[TEST]` · `[DOC]`
 
 **Prioridades:**
+
 - 🔴 **CRÍTICO** — Bloqueia funcionalidade essencial ou representa risco alto
 - 🟠 **ALTO** — Impacto significativo na experiência ou confiabilidade
 - 🟡 **MÉDIO** — Melhoria importante mas não urgente
@@ -24,27 +25,7 @@
 
 ## 🔥 CRÍTICO (Fazer Primeiro)
 
-### Segurança & Privacidade
-
-- [ ] 🔴 **[SEC] Minimizar dados pessoais enviados ao Gemini Free** (SEC-01)
-  - **Problema:** Google pode usar conteúdo enviado ao Gemini Free; compromissos da Agenda vão para servidores do Google
-  - **Solução:** Adicionar campo `privacy_level` em tarefas; substituir títulos sensíveis por `[compromisso]` nos prompts; configurar para nunca enviar items `personal` ao Gemini (usar só Groq/Workers AI com ZDR)
-  - **Esforço:** M (1 dia)
-  - **Arquivos:** `packages/assistant/src/model.ts`, `packages/db/src/tasks.ts`
-
-- [ ] 🔴 **[SEC] Corrigir vazamento de contadores de items pessoais** (SEC-02)
-  - **Problema:** `task_counts()` não filtra `module = 'personal'`; usuário pode deduzir existência de compromisso alheio pela contagem
-  - **Solução:** `task_counts()` deve agregar **somente `module = 'home'`**; adicionar `and t.module = 'home'` nas CTEs
-  - **Esforço:** P (<2h)
-  - **Arquivos:** `supabase/migrations/20261130150000_task_counts.sql`
-
 ### Confiabilidade
-
-- [ ] 🔴 **[BUG] Implementar `task_events.seq` corretamente** (REL-04)
-  - **Problema:** Campo `seq` existe mas não é usado; undo usa `max(id)` em vez de `max(seq)`; ordem ambígua em eventos com mesmo timestamp
-  - **Solução:** Criar migration com `seq BIGSERIAL NOT NULL UNIQUE PER TASK`; alterar `undo_last_action` para usar `max(seq)`
-  - **Esforço:** M (1 dia)
-  - **Arquivos:** `supabase/migrations/`, `supabase/migrations/20261207100000_task_batches.sql`
 
 - [ ] 🔴 **[BUG] Tornar o backup restaurável e detectar cópias incompletas**
   - **Problema:** Roteiro atual não trata `task_events.seq` (`GENERATED ALWAYS AS IDENTITY`); script termina com sucesso mesmo se fotos falharem
@@ -296,11 +277,12 @@
 1. ✅ **Ausência de observabilidade ativa** → Ver itens `[OBS]` acima
 2. ✅ **Isolamento da Agenda não testado** → Ver item `TEST-01`
 3. ✅ **Backup manual sem teste de restauração** → Ver item crítico de backup
-4. ✅ **Dados pessoais enviados ao Gemini Free** → Ver item `SEC-01`
+4. ✅ **Dados pessoais enviados ao Gemini Free** → Decisão aceita (`SEC-01` descartado pelo dono; ver D4)
 5. ✅ **CPU de 10 ms não medido** → Ver item `PERF-01`
 
 ### Decisões Aceitas (Riscos Baixos)
 
+- **SEC-01:** Uso do Gemini Free como reserva (sem camada extra de `privacy_level`) aceito pelo dono (decisão D4)
 - **SEC-03:** Código Telegram de 12 hex é aceitável para 2 pessoas (rate limit do Cloudflare mitiga)
 - **SEC-04:** Validação de chat_id já existe via `get_member_context_by_telegram` (correto)
 - **SEC-05:** Rate limiting explícito não necessário para 2 pessoas (Cloudflare já protege)
