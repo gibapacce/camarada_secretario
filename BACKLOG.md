@@ -39,14 +39,6 @@ _(Nenhum item crítico pendente no momento.)_
   - **Esforço:** P (medição) + M (otimizações se necessário)
   - **Arquivos:** `packages/assistant/src/rules.ts`, `apps/worker/src/api.ts`
 
-### Testes
-
-- [ ] 🟠 **[TEST] Isolamento da Agenda não testado end-to-end na API** (TEST-01)
-  - **Problema:** Sem testes de que Alice não vê items pessoais de Bob via API
-  - **Solução:** Adicionar `api-modules.test.ts` com cenários de vazamento
-  - **Esforço:** M (1 dia)
-  - **Arquivos:** `apps/worker/src/api.test.ts`
-
 ### Confiabilidade
 
 - [ ] 🟠 **[BACKEND] Repetir ações do painel sem duplicar alterações**
@@ -235,7 +227,7 @@ _(Nenhum item crítico pendente no momento.)_
 ### Top 5 Riscos Identificados
 
 1. ✅ **Ausência de observabilidade ativa** → Resolvido (ver [docs/concluidos.md](docs/concluidos.md))
-2. ✅ **Isolamento da Agenda não testado** → Ver item `TEST-01`
+2. ✅ **Isolamento da Agenda não testado** → Resolvido (ver [docs/concluidos.md](docs/concluidos.md))
 3. ✅ **Backup manual sem teste de restauração** → Ver item crítico de backup
 4. ✅ **Dados pessoais enviados ao Gemini Free** → Decisão aceita (`SEC-01` descartado pelo dono; ver D4)
 5. ✅ **CPU de 10 ms não medido** → Ver item `PERF-01`
