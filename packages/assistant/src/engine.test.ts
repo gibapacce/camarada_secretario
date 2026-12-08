@@ -1267,6 +1267,45 @@ describe('botões de ação rápida', () => {
     expect(stale).toMatchObject({ stale: true, changed: false });
     expect((await openTitles()).sort()).toEqual(['Lavar a louça', 'Varrer a sala']);
   });
+
+  it('botão Desfazer reverte a tarefa original mesmo após outra tarefa ser alterada fora do chat', async () => {
+    const createdA = await addTask('lavar a louça');
+    const undoA = createdA.actions?.flat().find((a) => a.code === 'u');
+    expect(undoA).toBeDefined();
+
+    // Outra tarefa é criada pelo painel (fora do chat): o botão do chat continua apontando para A.
+    await deps.tasks.createTask({
+      householdId: f.householdId,
+      actorMemberId: f.ownerId,
+      title: 'Tarefa B no painel',
+    });
+
+    const undone = await tap('u', undoA?.token ?? '');
+    expect(undone.stale).toBeUndefined();
+    expect(undone.changed).toBe(true);
+    expect(await openTitles()).toEqual(['Tarefa B no painel']);
+  });
+
+  it('botão Desfazer explica conflito se a própria tarefa foi alterada depois fora do chat', async () => {
+    const createdA = await addTask('lavar a louça');
+    const undoA = createdA.actions?.flat().find((a) => a.code === 'u');
+    expect(undoA).toBeDefined();
+
+    const list = await deps.tasks.listTasks({ householdId: f.householdId, view: 'open' });
+    const taskA = list.tasks.find((t) => t.title === 'Lavar a louça');
+    if (!taskA) throw new Error('tarefa A ausente');
+    await deps.tasks.updateTask({
+      householdId: f.householdId,
+      actorMemberId: f.ownerId,
+      taskId: taskA.id,
+      changes: { title: 'Lavar a louça e secar' },
+    });
+
+    const res = await tap('u', undoA?.token ?? '');
+    expect(res.changed).toBe(false);
+    expect(res.reply.toLowerCase()).toContain('não dá para desfazer');
+    expect(await openTitles()).toEqual(['Lavar a louça e secar']);
+  });
 });
 
 describe('comandos "feito", "ver" e "cancelar" sem número', () => {

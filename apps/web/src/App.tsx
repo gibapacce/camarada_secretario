@@ -8,7 +8,14 @@ import {
 } from '@camarada/persona';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Mascot } from './components/Mascot.tsx';
-import { ApiError, errorText, outcomeUnknown, type Api, type TaskResult } from './lib/api.ts';
+import {
+  ApiError,
+  errorText,
+  outcomeUnknown,
+  type Api,
+  type TaskResult,
+  type UndoTarget,
+} from './lib/api.ts';
 import {
   AppContext,
   useApp,
@@ -111,6 +118,7 @@ interface Toast {
   message: string;
   kind: 'ok' | 'error';
   undoable: boolean;
+  undoTarget?: UndoTarget;
 }
 
 function Shell({ services }: { services: Services }) {
@@ -161,12 +169,19 @@ function Shell({ services }: { services: Services }) {
         const result = await fn(crypto.randomUUID());
         if (result.ok && format) {
           const before = options.title ? { title: options.title } : undefined;
+          const canUndo = options.undoable === true && !isNoop(result.event);
           setToast({
             id: Date.now(),
             kind: 'ok',
             message: resultMessage(event, result, intensity, format, before),
             // Sem mudança, "Desfazer" reverteria outra ação.
-            undoable: options.undoable === true && !isNoop(result.event),
+            undoable: canUndo,
+            ...(canUndo && {
+              undoTarget: {
+                taskId: result.task.id,
+                expectedUpdatedAt: result.task.updated_at,
+              },
+            }),
           });
         }
         options.onDone?.(result);
@@ -269,8 +284,9 @@ function Shell({ services }: { services: Services }) {
                   className="btn btn-ghost"
                   disabled={pending}
                   onClick={() => {
+                    const target = toast.undoTarget;
                     setToast(null);
-                    void runAction((key) => api.undo(key), 'undone');
+                    void runAction((key) => api.undo(key, target), 'undone');
                   }}
                 >
                   Desfazer

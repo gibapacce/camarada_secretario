@@ -398,13 +398,20 @@ const routes: Route[] = [
   {
     pattern: /^\/api\/undo$/,
     methods: {
-      POST: async ({ request, deps, member }) =>
-        result(
+      POST: async ({ request, deps, member }) => {
+        const body = request.headers.get('content-type') ? await readJson(request) : {};
+        return result(
           await deps.tasks.undoLastAction({
             ...scopeOf(member),
             idempotencyKey: idempotencyKey(request),
+            ...(typeof body.taskId === 'string' && { taskId: body.taskId }),
+            ...(typeof body.batchId === 'string' && { batchId: body.batchId }),
+            ...(typeof body.expectedUpdatedAt === 'string' && {
+              expectedUpdatedAt: body.expectedUpdatedAt,
+            }),
           }),
-        ),
+        );
+      },
     },
   },
 ];

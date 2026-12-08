@@ -47,12 +47,6 @@
   - **Esforço:** M (1 dia)
   - **Arquivos:** `supabase/migrations/`, `supabase/migrations/20261207100000_task_batches.sql`
 
-- [ ] 🔴 **[BUG] Fazer os botões "Desfazer" reverterem a ação a que se referem**
-  - **Problema:** Botões chamam `undo_last_action` que desfaz a última ação, não a ação do botão
-  - **Solução:** Se botão se refere à tarefa A e pessoa altera B depois, clicar em "Desfazer" nunca altera B; reverter ação original se válida ou explicar conflito
-  - **Esforço:** M (1 dia)
-  - **Arquivos:** `apps/web/src/App.tsx`, `packages/assistant/src/engine.ts`, `supabase/migrations/20261207100000_task_batches.sql`
-
 ### Funcionalidades Essenciais
 
 - [ ] 🔴 **[UX] Ajustes da casa (quiet_start, quiet_end) só por SQL** (UX-01)

@@ -101,6 +101,12 @@ const ACTION_TEXT: Record<Action, { verb: string; notDone: string; pool: string 
 };
 
 const tokenSchema = z.string().regex(/^[0-9a-f]{8}$/);
+const undoTargetSchema = z.object({
+  taskId: z.uuid().optional(),
+  batchId: z.uuid().optional(),
+  expectedUpdatedAt: z.string().optional(),
+});
+type UndoTarget = z.infer<typeof undoTargetSchema>;
 
 const stateSchema = z.object({
   list: z.array(z.uuid()).max(MAX_LIST).optional(),
@@ -108,6 +114,8 @@ const stateSchema = z.object({
   token: tokenSchema.optional(),
   /** Identifica a última alteração desfazível: botão "Desfazer" antigo não desfaz outra ação. */
   undoToken: tokenSchema.optional(),
+  /** Alvo exato do botão "Desfazer" (tarefa/estado ou lote), para nunca alterar outra tarefa. */
+  undoTarget: undoTargetSchema.optional(),
   pending: z
     .discriminatedUnion('kind', [
       z.object({
@@ -295,6 +303,10 @@ interface Turn {
   changed: boolean;
   /** Verdadeiro quando a mensagem gerou uma alteração de tarefa que pode ser desfeita. */
   undoable: boolean;
+  /** Alvo exato da ação desfazível gerada neste turno. */
+  undoTarget?: UndoTarget;
+  /** Alvo pedido pelo botão "Desfazer" quando acionado via handleAction. */
+  requestedUndoTarget?: UndoTarget;
   /** "active" com o treino em curso, "paused" se pausado, ausente sem treino. */
   training: 'active' | 'paused' | undefined;
   /** O que aconteceu nesta mensagem, para avançar o treino e escolher a dica. */
@@ -454,10 +466,18 @@ export function createAssistant(deps: AssistantDeps) {
     }
     if (turn.undoable) {
       const undoToken = newToken();
-      turn.next = { ...turn.next, undoToken };
+      turn.next = {
+        ...turn.next,
+        undoToken,
+        ...(turn.undoTarget && { undoTarget: turn.undoTarget }),
+      };
       actions.push([{ label: '↩️ Desfazer', text: 'desfazer', code: 'u', token: undoToken }]);
     } else if (intent !== 'undo' && !turn.changed && turn.state.undoToken) {
-      turn.next = { ...turn.next, undoToken: turn.state.undoToken };
+      turn.next = {
+        ...turn.next,
+        undoToken: turn.state.undoToken,
+        ...(turn.state.undoTarget && { undoTarget: turn.state.undoTarget }),
+      };
     }
     await saveState(turn);
     return {
@@ -477,14 +497,24 @@ export function createAssistant(deps: AssistantDeps) {
     if (!expected || expected !== input.token) {
       return { reply: '', intent: 'stale', usedAi: false, changed: false, stale: true };
     }
-    return handle({
-      member: input.member,
-      text: actionText(input.code),
-      key: input.key,
-    });
+    return handleWithTarget(
+      {
+        member: input.member,
+        text: actionText(input.code),
+        key: input.key,
+      },
+      input.code === 'u' ? state.undoTarget : undefined,
+    );
   }
 
   async function handle(input: AssistantInput): Promise<AssistantReply> {
+    return handleWithTarget(input, undefined);
+  }
+
+  async function handleWithTarget(
+    input: AssistantInput,
+    requestedUndoTarget: UndoTarget | undefined,
+  ): Promise<AssistantReply> {
     const { member } = input;
     const tz = member.household.timezone;
     const turn: Turn = {
@@ -500,6 +530,7 @@ export function createAssistant(deps: AssistantDeps) {
       next: {},
       changed: false,
       undoable: false,
+      ...(requestedUndoTarget && { requestedUndoTarget }),
       training: trainingOf(member.member),
     };
     const text = input.text.trim().slice(0, MAX_TEXT);
@@ -831,8 +862,15 @@ export function createAssistant(deps: AssistantDeps) {
       case 'weekly_summary':
         return summary(turn);
       case 'undo': {
+        const target = turn.requestedUndoTarget;
         const r = await write(turn, 'undone', undefined, () =>
-          deps.tasks.undoLastAction({ ...scopeOf(turn), idempotencyKey: turn.key }),
+          deps.tasks.undoLastAction({
+            ...scopeOf(turn),
+            ...(target?.taskId && { taskId: target.taskId }),
+            ...(target?.batchId && { batchId: target.batchId }),
+            ...(target?.expectedUpdatedAt && { expectedUpdatedAt: target.expectedUpdatedAt }),
+            idempotencyKey: turn.key,
+          }),
         );
         return result(turn, r, 'undone');
       }
@@ -1254,6 +1292,7 @@ export function createAssistant(deps: AssistantDeps) {
     }
     turn.changed = true;
     turn.undoable = true;
+    turn.undoTarget = { batchId: r.batch_id };
     turn.event = 'create';
     return batchCreatedCard(turn.rc, r.tasks);
   }
@@ -1317,6 +1356,9 @@ export function createAssistant(deps: AssistantDeps) {
     }
     turn.changed = !r.task.is_tutorial;
     turn.undoable = !r.task.is_tutorial;
+    if (!r.task.is_tutorial) {
+      turn.undoTarget = { taskId: r.task.id, expectedUpdatedAt: r.task.updated_at };
+    }
     turn.event = 'create';
     turn.tutorialTask = r.task.is_tutorial;
     if (!due && !personal) turn.tip = 'due_date';
@@ -1677,7 +1719,10 @@ export function createAssistant(deps: AssistantDeps) {
     }
     if (isNoop(r.event)) return resultMessage(event, r, turn.rc.intensity, formatOf(turn.rc));
     turn.changed ||= !r.task.is_tutorial;
-    if (event !== 'undone' && !r.task.is_tutorial) turn.undoable = true;
+    if (event !== 'undone' && !r.task.is_tutorial) {
+      turn.undoable = true;
+      turn.undoTarget = { taskId: r.task.id, expectedUpdatedAt: r.task.updated_at };
+    }
     if (event === 'completed') {
       turn.event = 'complete';
       turn.tutorialTask = r.task.is_tutorial;
