@@ -31,13 +31,7 @@ _(Nenhum item crítico pendente no momento.)_
 
 ## 🟠 ALTA PRIORIDADE (Próximos Importantes)
 
-### Performance
-
-- [ ] 🟠 **[BACKEND] Medir CPU de 10 ms em produção** (PERF-01)
-  - **Problema:** Limite de 10 ms não medido; parser pt-BR, Zod e JWKS podem estourar limite
-  - **Solução:** Medição local com `wrangler dev`; métricas do Cloudflare dashboard; alertas se p95 > 7ms
-  - **Esforço:** P (medição) + M (otimizações se necessário)
-  - **Arquivos:** `packages/assistant/src/rules.ts`, `apps/worker/src/api.ts`
+_(Nenhum item de alta prioridade pendente no momento.)_
 
 ---
 
@@ -216,7 +210,7 @@ _(Nenhum item crítico pendente no momento.)_
 2. ✅ **Isolamento da Agenda não testado** → Resolvido (ver [docs/concluidos.md](docs/concluidos.md))
 3. ✅ **Backup manual sem teste de restauração** → Ver item crítico de backup
 4. ✅ **Dados pessoais enviados ao Gemini Free** → Decisão aceita (`SEC-01` descartado pelo dono; ver D4)
-5. ✅ **CPU de 10 ms não medido** → Ver item `PERF-01`
+5. ✅ **CPU de 10 ms não medido** → Resolvido (ver [docs/concluidos.md](docs/concluidos.md))
 
 ### Decisões Aceitas (Riscos Baixos)
 

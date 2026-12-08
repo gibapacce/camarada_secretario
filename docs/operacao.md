@@ -150,6 +150,16 @@ rode `npm run backup` ao menos uma vez por semana.
 Consumo esperado para duas pessoas fica muito abaixo desses limites. Se a IA esgotar a cota, o
 assistente cai nas regras (sem erro para a pessoa).
 
+### Orçamento de CPU (limite Free: 10 ms)
+
+- **Medição automatizada local:** `apps/worker/src/cpu-budget.test.ts` (executado em `npm run check`)
+  mede 100 iterações (após warmup) de `parseRules` (incluindo entradas de ~1000 caracteres), schemas
+  Zod (`createTask`, `createTasks`, `updateTask`, `listTasks`) e ciclo completo `handleApi` com
+  verificação JWT ES256 (`jose` + JWKS em cache), exigindo **p95 < 7 ms** (medição atual < 1 ms).
+- **Em produção:** Cloudflare → Workers & Pages → `camarada-ho-chi-miau` → **Metrics → CPU Time**
+  (acompanhar p50 / p99; investigar otimizações se o p95 passar de 7 ms). Para depuração local com
+  runtime real do Worker: `cd apps/worker; npx wrangler dev`.
+
 ## Checklist de segurança (conferido na publicação)
 
 - API sem login responde 401; webhook sem o segredo é recusado.
