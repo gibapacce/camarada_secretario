@@ -7,6 +7,16 @@ Registro do que já foi entregue, do mais novo para o mais antigo. O que ainda f
 branch (ou PR) e uma ou duas linhas do que mudou, mais links. O detalhe longo mora em
 [architecture.md](architecture.md), [persona.md](persona.md) e [telegram.md](telegram.md), não aqui.
 
+## 08/12/2026 — Testes end-to-end de isolamento da Agenda na API (`TEST-01`)
+
+Adicionada a suíte `apps/worker/src/api-modules.test.ts` validando de ponta a ponta (HTTP + JWT + Worker
+
+- PGlite + Storage + Assistente) que compromissos pessoais (`module = 'personal'`) de um membro não vazam
+  nem podem ser alterados por outro membro da mesma casa ou vizinho em `GET/POST /api/tasks`, `GET/PATCH
+/api/tasks/:id`, `complete/reopen/cancel`, upload/remoção de fotos (sem deixar arquivo órfão),
+  `GET /api/summary`, `POST /api/assistant` e `POST /api/undo`. Branch `test/isolamento-agenda-api`.
+  ([testes](../apps/worker/src/api-modules.test.ts), [API](../apps/worker/src/api.ts))
+
 ## 08/12/2026 — Monitor de saúde em `/api/health` e alertas operacionais ao dono via Telegram
 
 Expandida a rota `/api/health` para consultar `system_health` no banco (retornando métricas agregadas dos

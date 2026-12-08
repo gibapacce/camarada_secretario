@@ -633,12 +633,12 @@ describe('botões da conversa', () => {
     expect(hourData).toMatch(/^a:o:[0-9a-f]{8}$/);
     expect(dataOf(sent[0]?.keyboard, '15 min')).toMatch(/^a:q:/);
     expect(dataOf(sent[0]?.keyboard, '30 min')).toMatch(/^a:r:/);
-    const allDayData = dataOf(sent[0]?.keyboard, '🌞 Dia todo (8h, 12h e 16h)');
+    const allDayData = dataOf(sent[0]?.keyboard, '🌞 Dia todo (meia-noite e 8h)');
     expect(allDayData).toMatch(/^a:a:[0-9a-f]{8}$/);
 
     await post(tap(allDayData, 301));
     expect(sent[1]?.text).toContain('📅 COMPROMISSO · revisar');
-    expect(sent[1]?.text).toContain('Avisos: às 8h, às 12h, às 16h');
+    expect(sent[1]?.text).toContain('Avisos: à meia-noite, às 8h');
   });
 
   it('botões Sem prazo → Criar → Desfazer funcionam ponta a ponta e removem o teclado anterior', async () => {
