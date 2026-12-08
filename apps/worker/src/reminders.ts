@@ -1,9 +1,10 @@
-import type { ReminderJob, ReminderOutcome, ReminderService } from '@camarada/db';
-import { healthAlertMessage, reminderMessage } from '@camarada/persona';
+import type { ReminderJob, ReminderOutcome, ReminderService, SummaryJob } from '@camarada/db';
+import { healthAlertMessage, reminderMessage, summaryMessage } from '@camarada/persona';
 import {
   TelegramSendError,
   reminderActionRow,
   taskLinkRow,
+  type InlineKeyboard,
   type TelegramPort,
 } from './telegram.ts';
 
@@ -102,9 +103,63 @@ export async function runHealthAlerts(
   return result;
 }
 
+function summaryTextOf(job: SummaryJob): string {
+  return summaryMessage({
+    type: job.type,
+    intensity: job.intensity,
+    timezone: job.timezone,
+    stats: {
+      open: job.stats.open,
+      overdue: job.stats.overdue,
+      dueToday: job.stats.due_today,
+      dueWeek: job.stats.due_week,
+      completedWeek: job.stats.completed_week,
+      todayItems: job.stats.today_items.map((item) => ({
+        title: item.title,
+        dueAt: item.due_at,
+        assigneeName: item.assignee_name,
+      })),
+      completedBy: job.stats.completed_by,
+    },
+  });
+}
+
+/** Envia os resumos automáticos (diário e semanal) devidos no horário configurado por pessoa. */
+export async function runSummaries(deps: ReminderDeps, now?: Date): Promise<ReminderRunResult> {
+  const result: ReminderRunResult = { sent: 0, retry: 0, failed: 0 };
+  const jobs = await deps.reminders.claimSummaries({ limit: BATCH, ...(now && { now }) });
+  for (const job of jobs) {
+    let outcome: ReminderOutcome = 'sent';
+    let error: string | undefined;
+    let retryAfterSeconds: number | undefined;
+    try {
+      const keyboard: InlineKeyboard | undefined = deps.panelUrl
+        ? [[{ text: 'Abrir painel', url: deps.panelUrl }]]
+        : undefined;
+      await deps.telegram.sendMessage(job.chat_id, summaryTextOf(job), keyboard);
+    } catch (e) {
+      outcome = outcomeOf(e);
+      error = e instanceof TelegramSendError ? `telegram_${e.status}` : 'send_error';
+      if (e instanceof TelegramSendError && e.retryAfterSeconds !== undefined) {
+        retryAfterSeconds = e.retryAfterSeconds;
+      }
+    }
+    result[outcome] += 1;
+    try {
+      await deps.reminders.finishSummary(job.id, outcome, error, now, {
+        attempt: job.attempt,
+        ...(retryAfterSeconds !== undefined && { retryAfterSeconds }),
+      });
+    } catch {
+      console.error('summary_finish_failed');
+    }
+  }
+  return result;
+}
+
 export async function runDailyCleanup(
   reminders: ReminderService,
   now?: Date,
-): Promise<{ reminders: number; tutorialTasks: number; healthAlerts: number }> {
+): Promise<{ reminders: number; tutorialTasks: number; healthAlerts: number; summaries: number }> {
   return reminders.cleanup(now);
 }

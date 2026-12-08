@@ -87,6 +87,16 @@ export const intentSchema = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('set_persona'), intensity: z.enum(['off', 'light', 'full']) }),
   z.object({ type: z.literal('set_guidance'), mode: z.enum(['guided', 'normal']) }),
+  z.object({
+    type: z.literal('set_summary'),
+    kind: z.enum(['daily', 'weekly']),
+    enabled: z.boolean(),
+    time: z
+      .string()
+      .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+      .optional(),
+    day: z.number().int().min(0).max(6).optional(),
+  }),
   z.object({ type: z.literal('choose'), index: z.number().int().min(1).max(50) }),
   z.object({ type: z.literal('confirm'), yes: z.boolean() }),
   z.object({ type: z.literal('out_of_scope') }),

@@ -154,6 +154,13 @@ describe('orçamento de CPU do Worker (limite Free: 10 ms, meta p95 < 7 ms)', ()
               tips_seen: [],
               telegram_linked: true,
               reminders: { before_24h: false, due: true, overdue: true },
+              summaries: {
+                daily_enabled: false,
+                daily_time: '08:00',
+                weekly_enabled: false,
+                weekly_day: 0,
+                weekly_time: '19:00',
+              },
             },
             household: {
               id: '00000000-0000-4000-8000-000000000001',

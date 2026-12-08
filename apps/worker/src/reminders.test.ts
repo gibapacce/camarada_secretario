@@ -2,7 +2,7 @@ import type { PGlite } from '@electric-sql/pglite';
 import { createReminderService, type ReminderService } from '@camarada/db';
 import { PgliteDbClient, createFixture, createTestDb, type Fixture } from '@camarada/db/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { runHealthAlerts, runReminders } from './reminders.ts';
+import { runHealthAlerts, runReminders, runSummaries } from './reminders.ts';
 import { TelegramSendError, type InlineKeyboard, type TelegramPort } from './telegram.ts';
 
 const PANEL = 'https://camarada.example.dev';
@@ -172,5 +172,46 @@ describe('runHealthAlerts', () => {
 
     const res = await runHealthAlerts({ reminders, telegram }, at('2026-11-20 10:00'));
     expect(res).toEqual({ sent: 0, failed: 1 });
+  });
+});
+
+describe('runSummaries', () => {
+  it('envia resumo diário pelo Telegram com botão do painel e não repete no mesmo dia', async () => {
+    await pg.query('delete from summary_deliveries');
+    await pg.query(
+      `update household_members
+       set daily_summary_enabled = true, daily_summary_time = '09:00', weekly_summary_enabled = false
+       where id = $1`,
+      [f.ownerId],
+    );
+
+    const res = await runSummaries(
+      { reminders, telegram, panelUrl: PANEL },
+      at('2026-11-20 09:05'),
+    );
+    expect(res).toEqual({ sent: 1, retry: 0, failed: 0 });
+    expect(sent).toHaveLength(1);
+    const msg = must(sent[0]);
+    expect(msg.chatId).toBe(55);
+    expect(msg.text).toContain('Resumo do dia');
+    expect(msg.keyboard).toEqual([[{ text: 'Abrir painel', url: PANEL }]]);
+
+    expect(
+      await runSummaries({ reminders, telegram, panelUrl: PANEL }, at('2026-11-20 09:20')),
+    ).toEqual({ sent: 0, retry: 0, failed: 0 });
+  });
+
+  it('marca falha definitiva em 403 no envio do resumo', async () => {
+    await pg.query('delete from summary_deliveries');
+    await pg.query(
+      `update household_members
+       set daily_summary_enabled = true, daily_summary_time = '09:00', weekly_summary_enabled = false
+       where id = $1`,
+      [f.ownerId],
+    );
+    failWith = 403;
+
+    const res = await runSummaries({ reminders, telegram }, at('2026-11-21 09:05'));
+    expect(res).toEqual({ sent: 0, retry: 0, failed: 1 });
   });
 });

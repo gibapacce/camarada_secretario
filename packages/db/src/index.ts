@@ -63,5 +63,9 @@ export {
   type ReminderOutcome,
   type ReminderService,
   type ReminderType,
+  type SummaryJob,
+  type SummaryMemberCount,
+  type SummaryTodayItem,
+  type SummaryType,
   type SystemHealth,
 } from './reminders.ts';

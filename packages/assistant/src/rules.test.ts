@@ -28,6 +28,21 @@ describe('parseRules', () => {
     ['desfazer', { type: 'undo' }],
     ['Errei!', { type: 'undo' }],
     ['resumo da semana', { type: 'weekly_summary' }],
+    ['ativar resumo diário', { type: 'set_summary', kind: 'daily', enabled: true }],
+    [
+      'ativar resumo diário às 8h30',
+      { type: 'set_summary', kind: 'daily', enabled: true, time: '08:30' },
+    ],
+    ['desativar resumo diário', { type: 'set_summary', kind: 'daily', enabled: false }],
+    [
+      'resumo semanal domingo às 19h',
+      { type: 'set_summary', kind: 'weekly', enabled: true, day: 0, time: '19:00' },
+    ],
+    [
+      'ligar resumo semanal na sexta 18h',
+      { type: 'set_summary', kind: 'weekly', enabled: true, day: 5, time: '18:00' },
+    ],
+    ['sem resumo semanal', { type: 'set_summary', kind: 'weekly', enabled: false }],
     ['O que falta fazer?', { type: 'list_tasks', view: 'open' }],
     ['pendentes', { type: 'list_tasks', view: 'open' }],
     ['O que está atrasado?', { type: 'list_tasks', view: 'overdue' }],

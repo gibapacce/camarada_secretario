@@ -44,11 +44,6 @@ _(Nenhum item de alta prioridade pendente no momento.)_
   - **Esforço:** M
   - **Arquivos:** `apps/web/src/pages/TaskDetailsPage.tsx`, `apps/web/src/components/TaskForm.tsx`
 
-- [ ] 🟡 **[FEAT] Envio automático dos resumos diário e semanal pelo Telegram**
-  - **Solução:** Permitir adesão e horário por pessoa; respeitar fuso e silêncio
-  - **Esforço:** M
-  - **Arquivos:** `packages/assistant/src/rules.ts`, `apps/worker/src/reminders.ts`
-
 - [ ] 🟡 **[FEAT] Agenda do dia enviada de manhã cedo pelo Telegram**
   - **Solução:** Todo dia, enviar items pendentes da Agenda pessoal do dia; horário configurável por pessoa
   - **Esforço:** M

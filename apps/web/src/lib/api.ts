@@ -104,6 +104,13 @@ export interface PreferencesInput {
   personaIntensity?: PersonaIntensity;
   guidanceMode?: GuidanceMode;
   reminders?: { before24h?: boolean; due?: boolean; overdue?: boolean };
+  summaries?: {
+    dailyEnabled?: boolean;
+    dailyTime?: string;
+    weeklyEnabled?: boolean;
+    weeklyDay?: number;
+    weeklyTime?: string;
+  };
 }
 
 export interface HouseholdSettingsInput {

@@ -60,8 +60,8 @@ Navegador ─/api/*──> Worker api.ts ─> verifyToken (JWKS) ─> members.ge
                       ─> serviço packages/db (zod) ─> PostgrestDbClient.call('fn', {p_*}) ─> RPC SQL
 Telegram ─/telegram/webhook─> telegram.ts (secret header) ─> member por telegram_user_id
                       ─> assistant.handle({member,text,key}) ─> rules → (IA) → engine → serviços db
-Cron */5 ─> runReminders (claim_reminders lote 20 → Telegram → finish_reminder) + runHealthAlerts (claim_health_alerts → Telegram ao dono)
-Cron 0 6 * * * ─> runDailyCleanup (cleanup_reminders + cleanup_tutorial_tasks + cleanup_health_alerts)
+Cron */5 ─> runReminders (claim_reminders lote 20 → Telegram → finish_reminder) + runSummaries (claim_summaries → Telegram → finish_summary) + runHealthAlerts (claim_health_alerts → Telegram ao dono)
+Cron 0 6 * * * ─> runDailyCleanup (cleanup_reminders + cleanup_tutorial_tasks + cleanup_health_alerts + cleanup_summaries)
 Resto ─> env.ASSETS (SPA, not_found → index.html)
 ```
 
@@ -76,19 +76,20 @@ Resto ─> env.ASSETS (SPA, not_found → index.html)
 
 Migrations: `supabase/migrations/*.sql`. Tabelas (todas com RLS ligado e **sem políticas**):
 
-| Tabela                  | Papel / campos-chave                                                                                                                                                                                          |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `households`            | casa; `timezone`, `quiet_start/end`, `overdue_reminder_time/days`                                                                                                                                             |
-| `household_members`     | pessoa; `auth_user_id`, `telegram_user_id`, `telegram_chat_id`, `role`, `is_active`, `persona_intensity`, `guidance_mode`, `tutorial_step/paused`, `tips_seen`, `remind_due/overdue/before_24h`               |
-| `tasks`                 | `module` (`home`/`personal`), `owner_member_id`, `assigned_to_member_id` (null = coletiva), `due_at`, `status`, `is_tutorial`, `remind_before_minutes int[]`, `location`, `preparation`, `recurrence_rule_id` |
-| `task_recurrence_rules` | frequency/interval/by_weekday/day_of_month/local_time; cada ocorrência é uma task                                                                                                                             |
-| `task_events`           | histórico imutável; `seq` (identity) ordena; `undone` + `undoes_event_id`                                                                                                                                     |
-| `task_photos`           | `storage_path` `<casa>/<tarefa>/<foto>.<ext>`; soft delete `deleted_at/by`                                                                                                                                    |
-| `processed_messages`    | idempotência (`provider`, `provider_message_id`) + resultado salvo                                                                                                                                            |
-| `assistant_state`       | estado da conversa por membro                                                                                                                                                                                 |
-| `telegram_link_codes`   | código de vínculo (hash SHA-256, 15 min, uso único)                                                                                                                                                           |
-| `reminder_deliveries`   | fila/histórico de lembretes; `deduplication_key` única, `offset_minutes`, `task_due_at`                                                                                                                       |
-| `system_alerts`         | alertas operacionais deduplicados por casa/tipo/dia (`repeated_failures`, `no_reminders_24h`, `household_inactive`)                                                                                           |
+| Tabela                  | Papel / campos-chave                                                                                                                                                                                                      |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `households`            | casa; `timezone`, `quiet_start/end`, `overdue_reminder_time/days`                                                                                                                                                         |
+| `household_members`     | pessoa; `auth_user_id`, `telegram_user_id`, `telegram_chat_id`, `role`, `is_active`, `persona_intensity`, `guidance_mode`, `tutorial_step/paused`, `tips_seen`, `remind_due/overdue/before_24h`, `daily/weekly_summary_*` |
+| `tasks`                 | `module` (`home`/`personal`), `owner_member_id`, `assigned_to_member_id` (null = coletiva), `due_at`, `status`, `is_tutorial`, `remind_before_minutes int[]`, `location`, `preparation`, `recurrence_rule_id`             |
+| `task_recurrence_rules` | frequency/interval/by_weekday/day_of_month/local_time; cada ocorrência é uma task                                                                                                                                         |
+| `task_events`           | histórico imutável; `seq` (identity) ordena; `undone` + `undoes_event_id`                                                                                                                                                 |
+| `task_photos`           | `storage_path` `<casa>/<tarefa>/<foto>.<ext>`; soft delete `deleted_at/by`                                                                                                                                                |
+| `processed_messages`    | idempotência (`provider`, `provider_message_id`) + resultado salvo                                                                                                                                                        |
+| `assistant_state`       | estado da conversa por membro                                                                                                                                                                                             |
+| `telegram_link_codes`   | código de vínculo (hash SHA-256, 15 min, uso único)                                                                                                                                                                       |
+| `reminder_deliveries`   | fila/histórico de lembretes; `deduplication_key` única, `offset_minutes`, `task_due_at`                                                                                                                                   |
+| `summary_deliveries`    | fila/histórico de resumos automáticos (`daily`/`weekly`); `deduplication_key` única por pessoa/tipo/dia                                                                                                                   |
+| `system_alerts`         | alertas operacionais deduplicados por casa/tipo/dia (`repeated_failures`, `no_reminders_24h`, `household_inactive`)                                                                                                       |
 
 - FKs compostas `(household_id, id)` impedem misturar casas.
 - `is_overdue` é **calculado**, nunca gravado. Datas em UTC (`timestamptz`); exibição no fuso da casa.
