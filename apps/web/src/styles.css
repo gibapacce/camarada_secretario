@@ -1534,6 +1534,84 @@ fieldset legend {
   padding-right: 2.5rem;
 }
 
+/* Tutorial de primeiros passos */
+.tutorial-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.tutorial-head {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding-right: 2rem;
+}
+
+.tutorial-head h2 {
+  margin: 0.15rem 0 0;
+  padding-right: 0;
+}
+
+.tutorial-kicker {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--red-700);
+}
+
+.tutorial-dots {
+  display: flex;
+  gap: 0.45rem;
+}
+
+.tutorial-dot {
+  flex: 1;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--line);
+}
+
+.tutorial-dot.is-active {
+  background: var(--red-700);
+}
+
+.tutorial-dot.is-done {
+  background: var(--gold-600);
+}
+
+.tutorial-body h3 {
+  margin: 0 0 0.4rem;
+}
+
+.tutorial-body p {
+  margin: 0 0 0.65rem;
+}
+
+.tutorial-body ul {
+  margin: 0 0 0.85rem;
+  padding-left: 1.2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.tutorial-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--line);
+}
+
+.tutorial-footer .actions {
+  margin-top: 0;
+}
+
 /* Avisos */
 .toast-region {
   position: fixed;

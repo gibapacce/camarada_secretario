@@ -7,6 +7,18 @@ Registro do que já foi entregue, do mais novo para o mais antigo. O que ainda f
 branch (ou PR) e uma ou duas linhas do que mudou, mais links. O detalhe longo mora em
 [architecture.md](architecture.md), [persona.md](persona.md) e [telegram.md](telegram.md), não aqui.
 
+## 08/12/2026 — Tela de "Primeiros passos" com tutorial integrado (`UX-02`)
+
+Adicionada a rota `POST /api/me/training` no Worker (`apps/worker/src/api.ts`) reutilizando
+`update_member_training`, e o modal `OnboardingTutorialModal` em
+[GetStartedPage.tsx](../apps/web/src/pages/GetStartedPage.tsx) conectado ao shell
+([App.tsx](../apps/web/src/App.tsx)). Quando `tutorial_step === 0`, o modal abre automaticamente
+guiando em 3 passos (criar, consultar, concluir/desfazer) com botão **Pular tutorial**; na tela de
+Primeiros passos também pode ser reaberto sob demanda via **Ver tutorial guiado**. Branch
+`feat/onboarding-tutorial-modal`.
+([API](../apps/worker/src/api.ts), [GetStartedPage](../apps/web/src/pages/GetStartedPage.tsx),
+[App](../apps/web/src/App.tsx))
+
 ## 08/12/2026 — Configurar e editar séries recorrentes no painel
 
 `get_task` passou a devolver a regra de recorrência (`recurrence`) e `update_task` passou a aceitar

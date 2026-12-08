@@ -131,6 +131,11 @@ export interface HouseholdSettingsInput {
   overdueReminderDays?: number;
 }
 
+export type TrainingInput =
+  | { action: 'start' | 'pause' | 'resume' | 'finish' }
+  | { action: 'step'; step: number }
+  | { action: 'tip'; tip: string };
+
 export interface UndoTarget {
   taskId?: string;
   batchId?: string;
@@ -140,6 +145,7 @@ export interface UndoTarget {
 export interface Api {
   me(): Promise<MemberContext>;
   updatePreferences(p: PreferencesInput): Promise<unknown>;
+  updateTraining(input: TrainingInput): Promise<unknown>;
   updateHouseholdSettings(s: HouseholdSettingsInput): Promise<unknown>;
   listTasks(params: ListParams): Promise<TaskListResult>;
   taskCounts(): Promise<TaskCounts>;
@@ -225,6 +231,7 @@ export function createApi(
   return {
     me: () => request('GET', '/api/me'),
     updatePreferences: (p) => request('PATCH', '/api/me/preferences', p),
+    updateTraining: (input) => request('POST', '/api/me/training', input),
     updateHouseholdSettings: (s) => request('PATCH', '/api/households/settings', s),
     listTasks: (p) => {
       const q = new URLSearchParams({ view: p.view });

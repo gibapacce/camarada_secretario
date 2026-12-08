@@ -811,4 +811,26 @@ describe('busca, filtros, ordenação e paginação em GET /api/tasks', () => {
     expect((await call('GET', '/api/tasks?sort=invalido', { as: users.ana })).status).toBe(400);
     expect((await call('GET', '/api/tasks?offset=-1', { as: users.ana })).status).toBe(400);
   });
+
+  it('POST /api/me/training atualiza e conclui o estado do tutorial', async () => {
+    const start = await call('POST', '/api/me/training', {
+      as: users.ana,
+      body: { action: 'start' },
+    });
+    expect(start.status).toBe(200);
+    expect(start.body.training).toMatchObject({ tutorial_step: 1, tutorial_paused: false });
+
+    const finish = await call('POST', '/api/me/training', {
+      as: users.ana,
+      body: { action: 'finish' },
+    });
+    expect(finish.status).toBe(200);
+    expect(finish.body.training).toMatchObject({ tutorial_step: null, tutorial_paused: false });
+
+    const invalid = await call('POST', '/api/me/training', {
+      as: users.ana,
+      body: { action: 'invalid' },
+    });
+    expect(invalid.status).toBe(400);
+  });
 });

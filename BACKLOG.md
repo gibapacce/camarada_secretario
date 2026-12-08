@@ -37,14 +37,6 @@ _(Nenhum item de alta prioridade pendente no momento.)_
 
 ## 🟡 MÉDIA PRIORIDADE (Melhorias Importantes)
 
-### UX & Funcionalidades
-
-- [ ] 🟡 **[UX] Tela de "Primeiros passos" com tutorial integrado** (UX-02)
-  - **Problema:** Curva de aprendizado íngreme para novos usuários
-  - **Solução:** Modal detecta `tutorial_step = 0`; ensina criar/consultar/concluir; botão "Pular tutorial"
-  - **Esforço:** M (1 dia)
-  - **Arquivos:** `apps/web/src/pages/GetStartedPage.tsx`, `apps/worker/src/api.ts`
-
 ### Backend & Arquitetura
 
 - [ ] 🟡 **[BACKEND] Limpar fotos órfãs e dados transitórios vencidos**
