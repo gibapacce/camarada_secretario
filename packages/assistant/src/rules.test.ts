@@ -43,6 +43,16 @@ describe('parseRules', () => {
       { type: 'set_summary', kind: 'weekly', enabled: true, day: 5, time: '18:00' },
     ],
     ['sem resumo semanal', { type: 'set_summary', kind: 'weekly', enabled: false }],
+    [
+      'ativar agenda diária às 7h',
+      { type: 'set_summary', kind: 'agenda', enabled: true, time: '07:00' },
+    ],
+    [
+      'agenda do dia às 6h30',
+      { type: 'set_summary', kind: 'agenda', enabled: true, time: '06:30' },
+    ],
+    ['desativar agenda diária', { type: 'set_summary', kind: 'agenda', enabled: false }],
+    ['sem agenda do dia', { type: 'set_summary', kind: 'agenda', enabled: false }],
     ['O que falta fazer?', { type: 'list_tasks', view: 'open' }],
     ['pendentes', { type: 'list_tasks', view: 'open' }],
     ['O que está atrasado?', { type: 'list_tasks', view: 'overdue' }],

@@ -24,13 +24,15 @@ export interface MemberContext {
     telegram_linked: boolean;
     /** Lembretes pelo Telegram que esta pessoa quer receber. */
     reminders: { before_24h: boolean; due: boolean; overdue: boolean };
-    /** Resumos automáticos pelo Telegram (adesão e horário por pessoa). */
+    /** Resumos automáticos e agenda diária pelo Telegram (adesão e horário por pessoa). */
     summaries: {
       daily_enabled: boolean;
       daily_time: string;
       weekly_enabled: boolean;
       weekly_day: number;
       weekly_time: string;
+      agenda_enabled: boolean;
+      agenda_time: string;
     };
   };
   household: {
@@ -68,6 +70,8 @@ export const preferencesSchema = z
         weeklyEnabled: z.boolean().optional(),
         weeklyDay: z.number().int().min(0).max(6).optional(),
         weeklyTime: hhmm.optional(),
+        agendaEnabled: z.boolean().optional(),
+        agendaTime: hhmm.optional(),
       })
       .strict()
       .optional(),
@@ -201,6 +205,8 @@ export function createMemberService(db: DbClient) {
         p_weekly_summary_enabled: parsed.data.summaries?.weeklyEnabled,
         p_weekly_summary_day: parsed.data.summaries?.weeklyDay,
         p_weekly_summary_time: parsed.data.summaries?.weeklyTime,
+        p_daily_agenda_enabled: parsed.data.summaries?.agendaEnabled,
+        p_daily_agenda_time: parsed.data.summaries?.agendaTime,
       });
     },
 

@@ -6,7 +6,7 @@ import type { Task, TaskModule } from './tasks.ts';
 export type ReminderType = 'before_24h' | 'before' | 'due' | 'overdue';
 export type ReminderOutcome = 'sent' | 'retry' | 'failed';
 export type HealthAlertType = 'repeated_failures' | 'no_reminders_24h' | 'household_inactive';
-export type SummaryType = 'daily' | 'weekly';
+export type SummaryType = 'daily' | 'weekly' | 'agenda';
 
 export interface SummaryTodayItem {
   title: string;
@@ -17,6 +17,14 @@ export interface SummaryTodayItem {
 export interface SummaryMemberCount {
   name: string;
   count: number;
+}
+
+export interface SummaryAgendaItem {
+  title: string;
+  due_at: string | null;
+  is_overdue: boolean;
+  location: string | null;
+  preparation: string | null;
 }
 
 export interface SummaryJob {
@@ -36,6 +44,7 @@ export interface SummaryJob {
     completed_week: number;
     today_items: SummaryTodayItem[];
     completed_by: SummaryMemberCount[];
+    agenda_items: SummaryAgendaItem[];
   };
 }
 

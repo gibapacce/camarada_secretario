@@ -277,7 +277,7 @@ const HELP_TOPICS: Record<string, string> = {
     '⏰ Lembretes pelo Telegram:',
     '• Vêm ligados: aviso no horário do prazo e resumo de atrasadas (1x por dia, de manhã).',
     '• Avisos antes: diga "me avisa 1 hora antes" (até 3 avisos) ou ajuste no cartão antes de confirmar.',
-    '• Resumos automáticos: "ativar resumo diário às 8h", "ativar resumo semanal domingo às 19h" ou configure no painel.',
+    '• Resumos automáticos: "ativar resumo diário às 8h", "ativar resumo semanal domingo às 19h", "ativar agenda diária às 7h" ou configure no painel.',
     '• Nos lembretes você pode tocar nos botões para Concluir, Adiar 1 h ou jogar para Amanhã.',
     '• Das 21h às 9h fico em silêncio. Ajuste suas preferências no painel ("/painel").',
   ].join('\n'),
@@ -577,22 +577,28 @@ const WEEKDAY_NAMES = [
 
 export function summaryPreferenceReply(
   intensity: PersonaIntensity,
-  input: { kind: 'daily' | 'weekly'; enabled: boolean; time: string; day?: number },
+  input: { kind: 'daily' | 'weekly' | 'agenda'; enabled: boolean; time: string; day?: number },
 ): string {
-  const label = input.kind === 'daily' ? 'Resumo diário' : 'Resumo semanal';
+  const label =
+    input.kind === 'daily'
+      ? 'Resumo diário'
+      : input.kind === 'weekly'
+        ? 'Resumo semanal'
+        : 'Agenda diária';
+  const feminine = input.kind === 'agenda';
   const timeText = input.time.endsWith(':00')
     ? `${Number(input.time.slice(0, 2))}h`
     : input.time.replace(':', 'h');
   if (!input.enabled) {
-    return intensity === 'off'
-      ? `${label} automático desativado.`
-      : `${label} automático desativado, camarada.`;
+    const state = feminine ? 'automática desativada' : 'automático desativado';
+    return intensity === 'off' ? `${label} ${state}.` : `${label} ${state}, camarada.`;
   }
+  const state = feminine ? 'automática ativada' : 'automático ativado';
   const when =
     input.kind === 'weekly' && input.day !== undefined
       ? `todo ${WEEKDAY_NAMES[input.day]} às ${timeText}`
       : `todo dia às ${timeText}`;
   return intensity === 'off'
-    ? `${label} automático ativado (${when}).`
-    : `${label} automático ativado (${when}), camarada.`;
+    ? `${label} ${state} (${when}).`
+    : `${label} ${state} (${when}), camarada.`;
 }

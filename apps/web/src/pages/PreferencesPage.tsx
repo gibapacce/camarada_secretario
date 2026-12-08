@@ -175,6 +175,8 @@ function SummariesSection() {
   const [weeklyEnabled, setWeeklyEnabled] = useState(s.weekly_enabled);
   const [weeklyDay, setWeeklyDay] = useState(String(s.weekly_day));
   const [weeklyTime, setWeeklyTime] = useState(s.weekly_time);
+  const [agendaEnabled, setAgendaEnabled] = useState(s.agenda_enabled);
+  const [agendaTime, setAgendaTime] = useState(s.agenda_time);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -192,6 +194,8 @@ function SummariesSection() {
           weeklyEnabled,
           weeklyDay: Number(weeklyDay),
           weeklyTime,
+          agendaEnabled,
+          agendaTime,
         },
       });
       setStatus('Resumos automáticos salvos.');
@@ -280,6 +284,34 @@ function SummariesSection() {
                 type="time"
                 value={weeklyTime}
                 onChange={(e) => setWeeklyTime(e.target.value)}
+                required
+              />
+            </div>
+          </div>
+        )}
+        <label className="radio">
+          <input
+            type="checkbox"
+            checked={agendaEnabled}
+            onChange={(e) => setAgendaEnabled(e.target.checked)}
+          />
+          <span>
+            <strong>Agenda pessoal do dia</strong>
+            <span className="muted">
+              {' '}
+              — seus compromissos pendentes do dia, enviados só para você.
+            </span>
+          </span>
+        </label>
+        {agendaEnabled && (
+          <div className="field-row">
+            <div className="field">
+              <label htmlFor="pref-daily-agenda-time">Horário da agenda do dia</label>
+              <input
+                id="pref-daily-agenda-time"
+                type="time"
+                value={agendaTime}
+                onChange={(e) => setAgendaTime(e.target.value)}
                 required
               />
             </div>

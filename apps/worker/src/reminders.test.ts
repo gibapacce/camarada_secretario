@@ -17,14 +17,19 @@ let pg: PGlite;
 let reminders: ReminderService;
 let f: Fixture;
 let taskId: string;
-let sent: { chatId: number; text: string; keyboard?: InlineKeyboard }[];
+let sent: { chatId: number; text: string; keyboard?: InlineKeyboard; parseMode?: 'HTML' }[];
 let failWith: number | null;
 let failRetryAfter: number | undefined;
 
 const telegram: TelegramPort = {
-  async sendMessage(chatId, text, keyboard) {
+  async sendMessage(chatId, text, keyboard, options) {
     if (failWith !== null) throw new TelegramSendError(failWith, failRetryAfter);
-    sent.push({ chatId, text, ...(keyboard && { keyboard }) });
+    sent.push({
+      chatId,
+      text,
+      ...(keyboard && { keyboard }),
+      ...(options?.parseMode && { parseMode: options.parseMode }),
+    });
   },
   async answerCallbackQuery() {},
   async setKeyboard() {},
@@ -213,5 +218,34 @@ describe('runSummaries', () => {
 
     const res = await runSummaries({ reminders, telegram }, at('2026-11-21 09:05'));
     expect(res).toEqual({ sent: 0, retry: 0, failed: 1 });
+  });
+
+  it('envia agenda pessoal do dia em HTML com botão Abrir agenda', async () => {
+    await pg.query('delete from summary_deliveries');
+    await pg.query(
+      `update household_members
+       set daily_summary_enabled = false, weekly_summary_enabled = false,
+           daily_agenda_enabled = true, daily_agenda_time = '09:00'
+       where id = $1`,
+      [f.ownerId],
+    );
+    await pg.query(
+      `insert into tasks (household_id, title, module, owner_member_id, created_by_member_id, due_at)
+       values ($1, 'ir ao dentista', 'personal', $2, $2, $3)`,
+      [f.householdId, f.ownerId, at('2026-11-22 14:00').toISOString()],
+    );
+
+    const res = await runSummaries(
+      { reminders, telegram, panelUrl: PANEL },
+      at('2026-11-22 09:05'),
+    );
+    expect(res).toEqual({ sent: 1, retry: 0, failed: 0 });
+    expect(sent).toHaveLength(1);
+    const msg = must(sent[0]);
+    expect(msg.chatId).toBe(55);
+    expect(msg.parseMode).toBe('HTML');
+    expect(msg.text).toContain('<b>AGENDA</b>');
+    expect(msg.text).toContain('Ir ao dentista');
+    expect(msg.keyboard).toEqual([[{ text: 'Abrir agenda', url: `${PANEL}/agenda` }]]);
   });
 });

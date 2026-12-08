@@ -63,6 +63,7 @@ export {
   type ReminderOutcome,
   type ReminderService,
   type ReminderType,
+  type SummaryAgendaItem,
   type SummaryJob,
   type SummaryMemberCount,
   type SummaryTodayItem,

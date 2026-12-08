@@ -266,3 +266,69 @@ export function dividir_mensagens(
   if (current) messages.push(current);
   return messages;
 }
+
+export interface AgendaDayInput {
+  today: string;
+  tz?: string;
+  items: readonly (Pick<Task, 'title' | 'due_at'> & { is_overdue?: boolean })[];
+}
+
+function agendaDayBlocks(input: AgendaDayInput, format: AgendaFormat): string[] {
+  const tz = input.tz ?? DEFAULT_TIMEZONE;
+  const overdueItems = input.items.filter(
+    (item) => item.is_overdue || (item.due_at !== null && dayKey(item.due_at, tz) < input.today),
+  );
+  const todayItems = input.items.filter((item) => !overdueItems.includes(item));
+  const total = overdueItems.length + todayItems.length;
+
+  const blocks: string[] = [formatar_cabecalho(input.today, format)];
+  if (total === 0) {
+    blocks.push('Hoje: livre ✨');
+    return blocks;
+  }
+
+  const numWidth = total >= 10 ? String(total).length : 1;
+  let num = 1;
+
+  if (overdueItems.length > 0) {
+    blocks.push(
+      formatar_atrasados(overdueItems, {
+        today: input.today,
+        startIndex: num,
+        numWidth,
+        tz,
+        format,
+      }),
+    );
+    num += overdueItems.length;
+  }
+
+  if (todayItems.length > 0) {
+    blocks.push(
+      formatar_dia(input.today, todayItems, {
+        today: input.today,
+        startIndex: num,
+        numWidth,
+        tz,
+        format,
+      }),
+    );
+  } else {
+    blocks.push('Hoje: livre ✨');
+  }
+
+  return blocks;
+}
+
+/** Agenda pessoal do dia em texto puro (para envio matinal ou testes). */
+export function agendaDayReply(input: AgendaDayInput): string {
+  return agendaDayBlocks(input, 'plain').join('\n\n');
+}
+
+/** Agenda pessoal do dia em HTML escapado para o Telegram (`parse_mode: 'HTML'`). */
+export function agendaDayHtmlMessages(
+  input: AgendaDayInput,
+  limit = TELEGRAM_MESSAGE_LIMIT,
+): string[] {
+  return dividir_mensagens(agendaDayBlocks(input, 'html'), limit);
+}

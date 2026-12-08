@@ -44,11 +44,6 @@ _(Nenhum item de alta prioridade pendente no momento.)_
   - **Esforço:** M
   - **Arquivos:** `apps/web/src/pages/TaskDetailsPage.tsx`, `apps/web/src/components/TaskForm.tsx`
 
-- [ ] 🟡 **[FEAT] Agenda do dia enviada de manhã cedo pelo Telegram**
-  - **Solução:** Todo dia, enviar items pendentes da Agenda pessoal do dia; horário configurável por pessoa
-  - **Esforço:** M
-  - **Arquivos:** `packages/assistant/src/agenda-card.ts`, `apps/worker/src/reminders.ts`
-
 - [ ] 🟡 **[UX] Tela de "Primeiros passos" com tutorial integrado** (UX-02)
   - **Problema:** Curva de aprendizado íngreme para novos usuários
   - **Solução:** Modal detecta `tutorial_step = 0`; ensina criar/consultar/concluir; botão "Pular tutorial"

@@ -160,6 +160,8 @@ describe('orçamento de CPU do Worker (limite Free: 10 ms, meta p95 < 7 ms)', ()
                 weekly_enabled: false,
                 weekly_day: 0,
                 weekly_time: '19:00',
+                agenda_enabled: false,
+                agenda_time: '07:00',
               },
             },
             household: {

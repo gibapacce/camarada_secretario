@@ -110,6 +110,8 @@ export interface PreferencesInput {
     weeklyEnabled?: boolean;
     weeklyDay?: number;
     weeklyTime?: string;
+    agendaEnabled?: boolean;
+    agendaTime?: string;
   };
 }
 

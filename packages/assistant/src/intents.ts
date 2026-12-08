@@ -89,7 +89,7 @@ export const intentSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('set_guidance'), mode: z.enum(['guided', 'normal']) }),
   z.object({
     type: z.literal('set_summary'),
-    kind: z.enum(['daily', 'weekly']),
+    kind: z.enum(['daily', 'weekly', 'agenda']),
     enabled: z.boolean(),
     time: z
       .string()

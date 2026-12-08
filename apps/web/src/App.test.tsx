@@ -73,6 +73,8 @@ function context(intensity: PersonaIntensity): MemberContext {
         weekly_enabled: false,
         weekly_day: 0,
         weekly_time: '19:00',
+        agenda_enabled: false,
+        agenda_time: '07:00',
       },
     },
     household: {
@@ -795,6 +797,10 @@ describe('App', () => {
     fireEvent.change(screen.getByLabelText('Horário do resumo semanal'), {
       target: { value: '18:00' },
     });
+    fireEvent.click(screen.getByLabelText(/Agenda pessoal do dia/));
+    fireEvent.change(screen.getByLabelText('Horário da agenda do dia'), {
+      target: { value: '06:45' },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Salvar resumos' }));
     await waitFor(() =>
       expect(api.updatePreferences).toHaveBeenCalledWith({
@@ -804,6 +810,8 @@ describe('App', () => {
           weeklyEnabled: true,
           weeklyDay: 5,
           weeklyTime: '18:00',
+          agendaEnabled: true,
+          agendaTime: '06:45',
         },
       }),
     );
