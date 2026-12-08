@@ -264,6 +264,37 @@ describe('entrega', () => {
       error: 'not_claimed',
     });
   });
+
+  it('tentativa expirada não sobrescreve uma reserva mais recente e 429 respeita retry_after', async () => {
+    await task({ due: '2026-11-20 15:00' });
+    const [first] = await claim('2026-11-20 15:00');
+    expect(must(first).attempt).toBe(1);
+
+    // Reserva vence após 10 min e outro Cron pega a tentativa 2
+    const [second] = await claim('2026-11-20 15:11');
+    expect(must(second).attempt).toBe(2);
+
+    // Tentativa 1 (atrasada) tenta finalizar -> recusada, sem sobrescrever a tentativa 2
+    expect(
+      await reminders.finish(must(first).id, 'failed', 'timeout', at('2026-11-20 15:11'), {
+        attempt: 1,
+      }),
+    ).toEqual({ ok: false, error: 'not_claimed' });
+
+    // Tentativa 2 devolve retry com retry_after de 15 min (maior que o backoff de 4 min)
+    const retryRes = await reminders.finish(
+      must(second).id,
+      'retry',
+      'telegram_429',
+      at('2026-11-20 15:11'),
+      { attempt: 2, retryAfterSeconds: 900 },
+    );
+    expect(retryRes).toMatchObject({ ok: true, status: 'pending' });
+    // Antes dos 15 min não volta para a fila; aos 15 min volta
+    expect(await claim('2026-11-20 15:25')).toEqual([]);
+    const [third] = await claim('2026-11-20 15:26');
+    expect(must(third).attempt).toBe(3);
+  });
 });
 
 describe('preferências de lembrete', () => {

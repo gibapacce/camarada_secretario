@@ -398,6 +398,34 @@ describe('parseUpdate e cliente', () => {
       ],
     ]);
   });
+
+  it('em 429 extrai retry_after do corpo JSON ou do cabeçalho Retry-After', async () => {
+    const fromBody = createTelegramClient({
+      token: 't',
+      fetch: (async () =>
+        new Response(JSON.stringify({ ok: false, parameters: { retry_after: 42 } }), {
+          status: 429,
+          headers: { 'content-type': 'application/json' },
+        })) as never,
+    });
+    await expect(fromBody.sendMessage(1, 'oi')).rejects.toMatchObject({
+      status: 429,
+      retryAfterSeconds: 42,
+    });
+
+    const fromHeader = createTelegramClient({
+      token: 't',
+      fetch: (async () =>
+        new Response('Too Many Requests', {
+          status: 429,
+          headers: { 'retry-after': '120' },
+        })) as never,
+    });
+    await expect(fromHeader.sendMessage(1, 'oi')).rejects.toMatchObject({
+      status: 429,
+      retryAfterSeconds: 120,
+    });
+  });
 });
 
 describe('botões do lembrete', () => {

@@ -172,7 +172,7 @@ Projeto Supabase de produção: `camarada_secretario_miau` (único; não há hom
 - Itens `personal`: sem responsável, sem `is_tutorial`; `location`/`preparation` só em `personal` (check no banco).
 - Desfazer: ordena por `task_events.seq`, não por timestamp. Evento compensatório `undone`; nada é apagado. Lote (`task_events.batch_id`) é desfeito inteiro; `undo_last_action` aceita alvo opcional (`p_task_id`, `p_batch_id`, `p_expected_updated_at`) em `20261208100000_targeted_undo.sql`, usado pelos botões "Desfazer" do painel e do assistente para nunca alterar outra tarefa.
 - Recorrência: próxima ocorrência nasce ao concluir/cancelar; índice único `(recurrence_rule_id, due_at)` evita duplicar. Dia 29–31 → último dia do mês.
-- Lembretes: silêncio efetivo começa 30 min antes de `quiet_start` (Cron de 5 min). Reserva com `for update skip locked` (10 min). Retry 2/4/8/16 min, 5 tentativas; 400/403 = definitivo. Variante de texto escolhida por hash da chave (retry repete a frase).
+- Lembretes: silêncio efetivo começa 30 min antes de `quiet_start` (Cron de 5 min). Reserva com `for update skip locked` (10 min). `finish_reminder` confere `p_attempt` (tentativa expirada não sobrescreve a atual), faz retry 2/4/8/16 min (máx. 5 tentativas) respeitando `retry_after` em 429; 400/403 = definitivo. Variante de texto escolhida por hash da chave (retry repete a frase).
 - Botões do lembrete exigem `callback_query` em `allowed_updates` → após deploy rodar `npm run telegram:webhook -- set <url>`.
 - Telegram: erro no processamento → 502 para o Telegram reenviar (seguro por idempotência).
 - Totais do resumo vêm de `task_counts()` (banco), não de contar listas limitadas.

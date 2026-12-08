@@ -19,10 +19,11 @@ let f: Fixture;
 let taskId: string;
 let sent: { chatId: number; text: string; keyboard?: InlineKeyboard }[];
 let failWith: number | null;
+let failRetryAfter: number | undefined;
 
 const telegram: TelegramPort = {
   async sendMessage(chatId, text, keyboard) {
-    if (failWith !== null) throw new TelegramSendError(failWith);
+    if (failWith !== null) throw new TelegramSendError(failWith, failRetryAfter);
     sent.push({ chatId, text, ...(keyboard && { keyboard }) });
   },
   async answerCallbackQuery() {},
@@ -42,6 +43,7 @@ beforeEach(async () => {
   f = await createFixture(pg);
   sent = [];
   failWith = null;
+  failRetryAfter = undefined;
   await pg.query(
     `update household_members set telegram_user_id = 55, telegram_chat_id = 55,
        persona_intensity = 'off' where id = $1`,
@@ -110,6 +112,17 @@ describe('runReminders', () => {
     expect((await run('2026-11-20 15:01')).sent).toBe(0);
     expect(await run('2026-11-20 15:02')).toEqual({ sent: 1, retry: 0, failed: 0 });
     expect(sent[0]?.text).toBe(CARD_TEXT);
+  });
+
+  it('429 com retry_after respeita o tempo pedido pelo Telegram', async () => {
+    failWith = 429;
+    failRetryAfter = 600; // 10 min (> backoff padrão de 2 min)
+    expect(await run('2026-11-20 15:00')).toEqual({ sent: 0, retry: 1, failed: 0 });
+    failWith = null;
+    failRetryAfter = undefined;
+    expect((await run('2026-11-20 15:05')).sent).toBe(0);
+    expect((await run('2026-11-20 15:09')).sent).toBe(0);
+    expect(await run('2026-11-20 15:10')).toEqual({ sent: 1, retry: 0, failed: 0 });
   });
 
   it('bot bloqueado (403) é falha definitiva', async () => {
