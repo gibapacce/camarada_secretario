@@ -362,7 +362,7 @@ export type DraftField = 'title' | 'when' | 'time' | 'remind';
 
 const REMIND_ASK = 'Quanto tempo antes devo avisar? 15 min, 30 min ou 1 h?';
 const REMIND_ALL_DAY =
-  'Se for coisa do dia todo, sem horário certo, diga "dia todo": aviso às 8h, 12h e 16h.';
+  'Se for coisa do dia todo, sem horário certo, diga "dia todo": aviso à meia-noite e às 8h.';
 
 interface DraftAsk {
   title?: string | undefined;
