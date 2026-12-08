@@ -1,4 +1,5 @@
 import { useCallback, type MouseEvent } from 'react';
+import { CalendarIcon, CheckIcon } from '../components/Icons.tsx';
 import { Modal } from '../components/Modal.tsx';
 import type { Task } from '../lib/api.ts';
 import { errorText } from '../lib/api.ts';
@@ -244,12 +245,12 @@ export function CalendarPage() {
                       >
                         {agenda && (
                           <>
-                            <span aria-hidden="true">📅 </span>
+                            <CalendarIcon size={12} className="cal-item-icon" />
                             <span className="sr-only">Agenda: </span>
                           </>
                         )}
-                        {done ? '✓ ' : ''}
-                        {task.title}
+                        {done && <CheckIcon size={12} className="cal-item-icon" />}
+                        <span className="cal-item-label">{task.title}</span>
                       </Link>
                     </li>
                   );

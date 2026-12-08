@@ -5,8 +5,13 @@ export function basePath(module: Task['module']): '/tarefas' | '/agenda' {
   return module === 'personal' ? '/agenda' : '/tarefas';
 }
 
-/** Antecedências oferecidas no formulário, em minutos (o banco aceita de 5 a 10080). */
+/** Antecedências oferecidas para tarefas da casa, em minutos (o banco aceita de 5 a 10080). */
 export const REMIND_PRESETS = [15, 60, 180, 1440, 2880];
+/** Antecedências oferecidas para compromissos/lembretes da Agenda (padrão: 1 h antes + na hora). */
+export const PERSONAL_REMIND_PRESETS = [15, 30, 45, 60];
+export const DEFAULT_PERSONAL_REMIND = [60];
+/** Evento "no dia" (dia todo, prazo 23:59): lembrete à meia-noite (1439 min) e às 8h (959 min). */
+export const ALL_DAY_OFFSETS = [959, 1439];
 export const MAX_REMINDERS = 3;
 export const MIN_REMINDER_MINUTES = 5;
 export const MAX_REMINDER_MINUTES = 10080;

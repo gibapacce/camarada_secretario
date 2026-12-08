@@ -190,8 +190,8 @@ const MODULE_RE =
 
 /** Aviso usado quando a antecedência não foi perguntada (ex.: pedido completo da IA). */
 const DEFAULT_REMIND_MINUTES = 60;
-/** "Dia todo" vence às 23:59: avisos às 8h, 12h e 16h (15h59, 11h59 e 7h59 antes). */
-const ALL_DAY_OFFSETS = [479, 719, 959];
+/** "Dia todo" vence às 23:59: avisos à meia-noite e às 8h (23h59 e 15h59 antes). */
+const ALL_DAY_OFFSETS = [959, 1439];
 
 /** Tempo para responder o número depois de "feito"/"ver"/"cancelar" sem número. */
 export const PICK_TTL_MS = 2 * 60_000;
@@ -389,7 +389,7 @@ export function createAssistant(deps: AssistantDeps) {
         if (field === 'remind') {
           return [
             [btn('15 min', 'q'), btn('30 min', 'r'), btn('1 h', 'o')],
-            [btn('🌞 Dia todo (8h, 12h e 16h)', 'a')],
+            [btn('🌞 Dia todo (meia-noite e 8h)', 'a')],
             [btn('❌ Cancelar', 'c')],
           ];
         }
@@ -415,7 +415,7 @@ export function createAssistant(deps: AssistantDeps) {
         if (field === 'remind') {
           return [
             [btn('15 min', 'q'), btn('30 min', 'r'), btn('1 h', 'o')],
-            [btn('🌞 Dia todo (8h, 12h e 16h)', 'a')],
+            [btn('🌞 Dia todo (meia-noite e 8h)', 'a')],
             controls,
           ];
         }
@@ -959,9 +959,14 @@ export function createAssistant(deps: AssistantDeps) {
       : dueAt(turn, d.task.date, d.task.time);
   }
 
-  /** "Dia todo" só avisa nos horários escolhidos: sem 24 h antes, sem aviso às 23:59 nem atraso. */
-  function allDayAlerts(d: DraftItem) {
-    return d.allDay ? { reminderMode: 'custom' as const, remindAtDue: false } : {};
+  /**
+   * "Dia todo" só avisa nos horários escolhidos (meia-noite e 8h), sem aviso às 23:59.
+   * Compromissos da Agenda também usam modo `custom` (sem 24 h antes nem atraso diário das tarefas).
+   */
+  function alertConfig(d: DraftItem) {
+    if (d.allDay) return { reminderMode: 'custom' as const, remindAtDue: false };
+    if (d.task.module === 'personal') return { reminderMode: 'custom' as const, remindAtDue: true };
+    return {};
   }
 
   function draftView(turn: Turn, d: DraftItem): DraftView {
@@ -1267,7 +1272,7 @@ export function createAssistant(deps: AssistantDeps) {
         ...(it.task.priority && { priority: it.task.priority }),
         ...(v.personal && { module: 'personal' as const }),
         ...(v.dueAt && v.remindBefore.length > 0 && { remindBeforeMinutes: v.remindBefore }),
-        ...allDayAlerts(it),
+        ...alertConfig(it),
       };
     });
     const r = await write(
@@ -1336,7 +1341,7 @@ export function createAssistant(deps: AssistantDeps) {
         ...(intent.priority && { priority: intent.priority }),
         ...(personal && { module: 'personal' as const }),
         ...(remind && { remindBeforeMinutes: remind }),
-        ...allDayAlerts({ task: intent, allDay }),
+        ...alertConfig({ task: intent, allDay }),
         ...(!personal &&
           turn.training === 'active' &&
           turn.member.member.tutorial_step === 1 && { isTutorial: true }),

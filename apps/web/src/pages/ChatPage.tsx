@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Mascot } from '../components/Mascot.tsx';
 import { errorText, outcomeUnknown, type AssistantQuickAction } from '../lib/api.ts';
 import { useApp } from '../lib/app-context.ts';
 import { navigate, useSearch } from '../lib/router.tsx';
@@ -12,7 +13,7 @@ interface Message {
 
 /** Conversa de teste com o assistente. As mensagens ficam só nesta tela (não são gravadas). */
 export function ChatPage() {
-  const { api, text, refresh } = useApp();
+  const { api, text, intensity, refresh } = useApp();
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
@@ -75,29 +76,42 @@ export function ChatPage() {
       <h1 id="chat-title">{text.chatTitle}</h1>
       <p className="muted">{text.chatIntro}</p>
       <ol className="chat-log" aria-live="polite">
+        {messages.length === 0 && (
+          <li className="chat-empty">
+            {intensity !== 'off' && <Mascot size={64} framed />}
+            <p className="muted">
+              Mande uma mensagem abaixo para testar comandos, criar lembretes ou consultar tarefas.
+            </p>
+          </li>
+        )}
         {messages.map((m) => (
-          <li key={m.id} className={`chat-msg chat-${m.from}`}>
-            <span className="sr-only">{m.from === 'me' ? 'Você: ' : 'Resposta: '}</span>
-            {m.text}
-            {m.actions && m.actions.length > 0 && (
-              <div className="chat-actions">
-                {m.actions.map((row, rIdx) => (
-                  <div key={rIdx} className="chat-actions-row">
-                    {row.map((a) => (
-                      <button
-                        key={`${a.label}:${a.text}`}
-                        type="button"
-                        className="btn"
-                        disabled={busy}
-                        onClick={() => void sendText(a.text)}
-                      >
-                        {a.label}
-                      </button>
-                    ))}
-                  </div>
-                ))}
-              </div>
+          <li key={m.id} className={`chat-row chat-row-${m.from}`}>
+            {m.from === 'bot' && intensity !== 'off' && (
+              <Mascot size={30} framed className="chat-avatar" />
             )}
+            <div className={`chat-msg chat-${m.from}`}>
+              <span className="sr-only">{m.from === 'me' ? 'Você: ' : 'Resposta: '}</span>
+              <div className="chat-text">{m.text}</div>
+              {m.actions && m.actions.length > 0 && (
+                <div className="chat-actions">
+                  {m.actions.map((row, rIdx) => (
+                    <div key={rIdx} className="chat-actions-row">
+                      {row.map((a) => (
+                        <button
+                          key={`${a.label}:${a.text}`}
+                          type="button"
+                          className="btn"
+                          disabled={busy}
+                          onClick={() => void sendText(a.text)}
+                        >
+                          {a.label}
+                        </button>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </li>
         ))}
         <li ref={endRef} aria-hidden="true" />

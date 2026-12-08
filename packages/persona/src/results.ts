@@ -76,11 +76,13 @@ export function alertLabels(
   const endOfDay = !!dueAt && utcToZonedInput(dueAt, tz).time === '23:59';
   return [...offsets]
     .sort((a, b) => (endOfDay ? b - a : a - b))
-    .map((m) =>
-      endOfDay && m < 1440 && (m + 1) % 60 === 0
-        ? `às ${24 - (m + 1) / 60}h`
-        : `${offsetLabel(m)} antes`,
-    );
+    .map((m) => {
+      if (endOfDay && m < 1440 && (m + 1) % 60 === 0) {
+        const hour = 24 - (m + 1) / 60;
+        return hour === 0 ? 'à meia-noite' : `às ${hour}h`;
+      }
+      return `${offsetLabel(m)} antes`;
+    });
 }
 
 export function factLines(task: ResultTask, fmt: MessageFormat): string[] {

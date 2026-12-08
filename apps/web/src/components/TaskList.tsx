@@ -3,6 +3,7 @@ import { useApp } from '../lib/app-context.ts';
 import { basePath } from '../lib/modules.ts';
 import { Link } from '../lib/router.tsx';
 import { formatDateTime } from '@camarada/shared';
+import { CalendarIcon, CameraIcon, RepeatIcon } from './Icons.tsx';
 
 const PRIORITY_LABEL: Record<Task['priority'], string> = {
   low: 'Baixa',
@@ -23,13 +24,24 @@ export function priorityLabel(p: Task['priority']) {
 export function TaskBadges({ task }: { task: Task }) {
   return (
     <>
-      {task.module === 'personal' && <span className="badge badge-agenda">📅 Agenda</span>}
+      {task.module === 'personal' && (
+        <span className="badge badge-agenda">
+          <CalendarIcon size={13} />
+          Agenda
+        </span>
+      )}
       {task.is_overdue && <span className="badge badge-overdue">Atrasada</span>}
       {task.priority === 'high' && <span className="badge badge-high">Prioridade alta</span>}
-      {task.recurrence_rule_id && <span className="badge">Recorrente</span>}
+      {task.recurrence_rule_id && (
+        <span className="badge">
+          <RepeatIcon size={13} />
+          Recorrente
+        </span>
+      )}
       {task.photo_count > 0 && (
         <span className="badge" aria-label={`${task.photo_count} foto(s)`}>
-          📸 {task.photo_count}
+          <CameraIcon size={13} />
+          {task.photo_count}
         </span>
       )}
       {(task.status === 'completed' || task.status === 'cancelled') && (

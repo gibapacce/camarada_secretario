@@ -313,13 +313,15 @@ describe('App', () => {
     expect(screen.getByRole('link', { name: 'Agenda' }).getAttribute('aria-current')).toBe('page');
   });
 
-  it('Agenda: o compromisso é criado como pessoal, sem campos da casa, com avisos antes do prazo', async () => {
+  it('Agenda: o compromisso vem com padrão 1 h antes e na hora, e aceita predefinições', async () => {
     const api = fakeApi('off');
     renderApp({ auth: fakeAuth(true), api }, '/agenda/nova');
     expect(await screen.findByRole('heading', { name: 'Novo compromisso' })).toBeDefined();
     for (const label of ['Responsável', 'Esforço', 'Categoria (opcional)', 'Cômodo (opcional)']) {
       expect(screen.queryByLabelText(label)).toBeNull();
     }
+    expect((screen.getByLabelText('1 h antes') as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText('Na hora do prazo') as HTMLInputElement).checked).toBe(true);
     fireEvent.change(screen.getByLabelText('Título'), { target: { value: 'Dentista' } });
     fireEvent.change(screen.getByLabelText('Observações (opcional)'), {
       target: { value: 'Chegar 10 min antes' },
@@ -332,8 +334,7 @@ describe('App', () => {
     });
     fireEvent.change(screen.getByLabelText('Data'), { target: { value: '2026-12-02' } });
     fireEvent.change(screen.getByLabelText('Hora'), { target: { value: '15:00' } });
-    fireEvent.click(screen.getByLabelText('1 h antes'));
-    fireEvent.click(screen.getByLabelText('1 dia antes'));
+    fireEvent.click(screen.getByLabelText('15 min antes'));
     fireEvent.click(screen.getByRole('button', { name: 'Criar' }));
     await waitFor(() => expect(api.createTask).toHaveBeenCalledTimes(1));
     expect(api.createTask.mock.calls[0]?.[0]).toEqual({
@@ -344,11 +345,32 @@ describe('App', () => {
       location: 'Clínica Sorriso',
       preparation: 'Carteirinha do convênio',
       dueAt: '2026-12-02T18:00:00.000Z',
-      remindBeforeMinutes: [60, 1440],
+      remindBeforeMinutes: [15, 60],
+      reminderMode: 'custom',
+      remindAtDue: true,
     });
     await waitFor(() =>
       expect(window.location.pathname).toBe('/agenda/00000000-0000-4000-8000-0000000000b1'),
     );
+  });
+
+  it('Agenda: opção "No dia (dia todo)" esconde hora e agenda avisos à meia-noite e às 8h', async () => {
+    const api = fakeApi('off');
+    renderApp({ auth: fakeAuth(true), api }, '/agenda/nova');
+    fireEvent.change(await screen.findByLabelText('Título'), { target: { value: 'Aniversário' } });
+    fireEvent.change(screen.getByLabelText('Data'), { target: { value: '2026-12-10' } });
+    fireEvent.click(screen.getByLabelText('No dia (dia todo)'));
+    expect(screen.queryByLabelText('Hora')).toBeNull();
+    expect(screen.getByText('Vai avisar: à meia-noite e às 8h.')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Criar' }));
+    await waitFor(() => expect(api.createTask).toHaveBeenCalledTimes(1));
+    expect(api.createTask.mock.calls[0]?.[0]).toMatchObject({
+      title: 'Aniversário',
+      module: 'personal',
+      remindBeforeMinutes: [959, 1439],
+      reminderMode: 'custom',
+      remindAtDue: false,
+    });
   });
 
   it('avisos antes do prazo exigem prazo, e no máximo 3 antecedências', async () => {
@@ -372,14 +394,15 @@ describe('App', () => {
     fireEvent.change(await screen.findByLabelText('Título'), { target: { value: 'Jantar' } });
     fireEvent.change(screen.getByLabelText('Data'), { target: { value: '2026-12-04' } });
     fireEvent.change(screen.getByLabelText('Hora'), { target: { value: '20:00' } });
-    fireEvent.click(screen.getByLabelText('Escolher para este item'));
+    fireEvent.click(screen.getByLabelText('1 h antes'));
     fireEvent.click(screen.getByLabelText('Na hora do prazo'));
-    fireEvent.change(screen.getByLabelText('Quanto tempo antes'), { target: { value: '45' } });
-    fireEvent.change(screen.getByLabelText('Unidade'), { target: { value: '1' } });
+    fireEvent.change(screen.getByLabelText('Quanto tempo antes'), { target: { value: '2' } });
+    fireEvent.change(screen.getByLabelText('Unidade'), { target: { value: '60' } });
     fireEvent.click(screen.getByRole('button', { name: 'Adicionar aviso' }));
-    expect((screen.getByLabelText('45 min antes') as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText('2 h antes') as HTMLInputElement).checked).toBe(true);
 
     fireEvent.change(screen.getByLabelText('Quanto tempo antes'), { target: { value: '3' } });
+    fireEvent.change(screen.getByLabelText('Unidade'), { target: { value: '1' } });
     fireEvent.click(screen.getByRole('button', { name: 'Adicionar aviso' }));
     fireEvent.change(screen.getByLabelText('Quanto tempo antes'), { target: { value: '8' } });
     fireEvent.change(screen.getByLabelText('Unidade'), { target: { value: '1440' } });
@@ -390,7 +413,7 @@ describe('App', () => {
     await waitFor(() => expect(api.createTask).toHaveBeenCalledTimes(1));
     expect(api.createTask.mock.calls[0]?.[0]).toMatchObject({
       module: 'personal',
-      remindBeforeMinutes: [45],
+      remindBeforeMinutes: [120],
       reminderMode: 'custom',
       remindAtDue: false,
     });

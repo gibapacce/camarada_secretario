@@ -508,7 +508,7 @@ describe('Agenda pessoal pelo bot', () => {
     expect(r.reply).toContain('📅 COMPROMISSO · criado');
     expect(r.reply).toContain('"Ir ao dentista"');
     expect(r.reply).toContain('só você vê');
-    expect(r.reply).toContain('Avisos: 1 h antes');
+    expect(r.reply).toContain('Avisos (só estes): 1 h antes, na hora');
     expect(r.reply).not.toContain('Responsável');
 
     const [t] = await personalOf(f.ownerId);
@@ -824,11 +824,11 @@ describe('rascunho antes de criar', () => {
     const remind = await say('15');
     expect(remind.reply).toBe(
       '"Consulta"\nQuanto tempo antes devo avisar? 15 min, 30 min ou 1 h?\n' +
-        'Se for coisa do dia todo, sem horário certo, diga "dia todo": aviso às 8h, 12h e 16h.',
+        'Se for coisa do dia todo, sem horário certo, diga "dia todo": aviso à meia-noite e às 8h.',
     );
     expect(remind.actions?.map((row) => row.map((a) => a.label))).toEqual([
       ['15 min', '30 min', '1 h'],
-      ['🌞 Dia todo (8h, 12h e 16h)'],
+      ['🌞 Dia todo (meia-noite e 8h)'],
       ['❌ Cancelar'],
     ]);
     const cardReply = await say('1 h');
@@ -893,12 +893,12 @@ describe('rascunho antes de criar', () => {
     expect(await personal()).toEqual([]);
   });
 
-  it('"dia todo" tira o horário e avisa às 8h, 12h e 16h; "15 min" vale como antecedência', async () => {
+  it('"dia todo" tira o horário e avisa à meia-noite e às 8h; "15 min" vale como antecedência', async () => {
     await say('me lembra de pagar o boleto amanhã às 10h');
     const card = (await say('dia todo')).reply;
     expect(card).toContain('📅 COMPROMISSO · revisar');
     expect(card).toMatch(/Quando: .+ \(dia todo\)/);
-    expect(card).toContain('Avisos: às 8h, às 12h, às 16h');
+    expect(card).toContain('Avisos: à meia-noite, às 8h');
     await say('sim');
     const [t] = await personal();
     expect(t).toMatchObject({
@@ -906,7 +906,7 @@ describe('rascunho antes de criar', () => {
       reminder_mode: 'custom',
       remind_at_due: false,
     });
-    expect([...(t?.remind_before_minutes ?? [])].sort((a, b) => a - b)).toEqual([479, 719, 959]);
+    expect([...(t?.remind_before_minutes ?? [])].sort((a, b) => a - b)).toEqual([959, 1439]);
     expect(t?.due_at && new Date(t.due_at).toISOString()).toBe(
       zonedToUtcIso(addDays(todayKey(TZ), 1), '23:59', TZ),
     );
@@ -916,7 +916,8 @@ describe('rascunho antes de criar', () => {
     await say('sim');
     expect((await personal()).find((p) => p.title === 'Dentista')).toMatchObject({
       remind_before_minutes: [15],
-      reminder_mode: 'default',
+      reminder_mode: 'custom',
+      remind_at_due: true,
     });
   });
 
@@ -924,7 +925,7 @@ describe('rascunho antes de criar', () => {
     await say('me lembra de pagar o IPVA amanhã');
     const card = (await say('o dia todo')).reply;
     expect(card).toContain('📅 COMPROMISSO · revisar');
-    expect(card).toContain('Avisos: às 8h, às 12h, às 16h');
+    expect(card).toContain('Avisos: à meia-noite, às 8h');
   });
 });
 
@@ -960,7 +961,7 @@ describe('vários itens numa mensagem', () => {
     expect(ask.reply).toMatch(/^Item 1 de 3 — "Tomar o remédio"\nQuanto tempo antes devo avisar\?/);
     expect(ask.actions?.map((row) => row.map((a) => a.label))).toEqual([
       ['15 min', '30 min', '1 h'],
-      ['🌞 Dia todo (8h, 12h e 16h)'],
+      ['🌞 Dia todo (meia-noite e 8h)'],
       ['⏭️ Pular item', '❌ Cancelar'],
     ]);
     expect((await say('1 h')).reply).toMatch(/^Item 2 de 3 — "Ligar pro banco"\nQuanto tempo/);
@@ -1069,7 +1070,7 @@ describe('vários itens numa mensagem', () => {
     );
   });
 
-  it('no lote, "dia todo" vale para o item perguntado e grava só os avisos das 8h, 12h e 16h', async () => {
+  it('no lote, "dia todo" vale para o item perguntado e grava só os avisos da meia-noite e 8h', async () => {
     const model = batch([
       { title: 'Pagar a luz', date: tomorrow() },
       { title: 'Ligar pro banco', date: tomorrow(), time: '14:00', remindBefore: [30] },
@@ -1077,7 +1078,7 @@ describe('vários itens numa mensagem', () => {
     await say('me lembra de pagar a luz amanhã e ligar pro banco amanhã às 14h', { model });
     const card = (await say('dia todo')).reply;
     expect(card).toContain('📅 2 ITENS · Agenda · revisar');
-    expect(card).toMatch(/1\) "Pagar a luz"\n {3}.+ \(dia todo\) · aviso às 8h, às 12h, às 16h/);
+    expect(card).toMatch(/1\) "Pagar a luz"\n {3}.+ \(dia todo\) · aviso à meia-noite, às 8h/);
     await say('sim');
     const items = await personalItems();
     expect(items.find((t) => t.title === 'Pagar a luz')).toMatchObject({
@@ -1085,7 +1086,7 @@ describe('vários itens numa mensagem', () => {
       remind_at_due: false,
     });
     expect(items.find((t) => t.title === 'Ligar pro banco')).toMatchObject({
-      reminder_mode: 'default',
+      reminder_mode: 'custom',
       remind_at_due: true,
       remind_before_minutes: [30],
     });

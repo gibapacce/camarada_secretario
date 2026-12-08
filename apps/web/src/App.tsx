@@ -57,7 +57,7 @@ export function App({ services }: { services: Services | null }) {
   if (signedIn === null) {
     return (
       <main className="center" aria-busy="true">
-        <Mascot size={72} />
+        <Mascot size={80} framed className="mascot-loading" />
       </main>
     );
   }
@@ -84,8 +84,11 @@ function Login({ auth }: { auth: AuthPort }) {
   return (
     <main className="center">
       <form className="card login" onSubmit={submit}>
-        <Mascot size={80} />
-        <h1>Camarada Ho Chi Miau</h1>
+        <Mascot size={92} framed />
+        <div className="login-head">
+          <h1>Camarada Ho Chi Miau</h1>
+          <p className="muted login-subtitle">Organização da casa e agenda pessoal</p>
+        </div>
         <div className="field">
           <label htmlFor="email">E-mail</label>
           <input id="email" name="email" type="email" autoComplete="username" required />
@@ -246,7 +249,7 @@ function Shell({ services }: { services: Services }) {
           </div>
         ) : (
           <div aria-busy="true">
-            <Mascot size={72} />
+            <Mascot size={80} framed className="mascot-loading" />
           </div>
         )}
       </main>
@@ -261,7 +264,7 @@ function Shell({ services }: { services: Services }) {
         </a>
         <header className="topbar">
           <Link to="/" className="brand">
-            {ctx.intensity !== 'off' && <Mascot size={40} />}
+            {ctx.intensity !== 'off' && <Mascot size={40} framed />}
             <span>
               <span className="brand-name">
                 {ctx.intensity === 'off' ? 'Tarefas da casa' : 'Camarada Ho Chi Miau'}

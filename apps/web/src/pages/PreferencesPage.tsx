@@ -48,7 +48,7 @@ export function PreferencesPage() {
       key: 'before24h',
       checked: reminders.before_24h,
       label: '24 h antes',
-      hint: 'um dia antes do prazo.',
+      hint: 'um dia antes do prazo, para todos os itens no modo padrão.',
     },
   ];
 
@@ -116,8 +116,12 @@ export function PreferencesPage() {
 
       <fieldset className="card" disabled={busy}>
         <legend>Lembretes no Telegram</legend>
+        <p className="muted">
+          Estes são seus avisos padrão: valem para qualquer item com prazo, exceto quando você
+          escolher avisos específicos no próprio item.
+        </p>
         {!me.member.telegram_linked && (
-          <p className="muted">Vincule o Telegram acima para receber os lembretes.</p>
+          <p className="alert-hint muted">Vincule o Telegram acima para receber os lembretes.</p>
         )}
         {REMINDERS.map((r) => (
           <label key={r.key} className="radio">
@@ -211,40 +215,44 @@ function HouseholdSettingsSection() {
           </span>
         </label>
         {quietEnabled && (
-          <div className="form-row">
-            <label>
-              Início do silêncio
+          <div className="field-row">
+            <div className="field">
+              <label htmlFor="pref-quiet-start">Início do silêncio</label>
               <input
+                id="pref-quiet-start"
                 type="time"
                 value={quietStart}
                 onChange={(e) => setQuietStart(e.target.value)}
                 required
               />
-            </label>
-            <label>
-              Fim do silêncio
+            </div>
+            <div className="field">
+              <label htmlFor="pref-quiet-end">Fim do silêncio</label>
               <input
+                id="pref-quiet-end"
                 type="time"
                 value={quietEnd}
                 onChange={(e) => setQuietEnd(e.target.value)}
                 required
               />
-            </label>
+            </div>
           </div>
         )}
-        <div className="form-row">
-          <label>
-            Lembrete diário de atrasadas
+        <div className="field-row">
+          <div className="field">
+            <label htmlFor="pref-overdue-time">Lembrete diário de atrasadas</label>
             <input
+              id="pref-overdue-time"
               type="time"
               value={overdueTime}
               onChange={(e) => setOverdueTime(e.target.value)}
               required
             />
-          </label>
-          <label>
-            Dias de atraso (0 = sem limite)
+          </div>
+          <div className="field">
+            <label htmlFor="pref-overdue-days">Dias de atraso (0 = sem limite)</label>
             <input
+              id="pref-overdue-days"
               type="number"
               min={0}
               max={365}
@@ -252,7 +260,7 @@ function HouseholdSettingsSection() {
               onChange={(e) => setOverdueDays(e.target.value)}
               required
             />
-          </label>
+          </div>
         </div>
         <div className="actions">
           <button type="submit" className="btn btn-primary">
