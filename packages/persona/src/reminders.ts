@@ -112,3 +112,37 @@ export function reminderActionReply(input: ReminderActionInput): { text: string;
       return { text: 'Esse lembrete não vale mais.', alert: true };
   }
 }
+
+export type HealthAlertType = 'repeated_failures' | 'no_reminders_24h' | 'household_inactive';
+
+export interface HealthAlertInput {
+  type: HealthAlertType;
+  intensity: PersonaIntensity;
+  failedCount?: number;
+}
+
+/** Alerta operacional enviado ao dono da casa via Telegram. */
+export function healthAlertMessage(input: HealthAlertInput): string {
+  const neutral = input.intensity === 'off';
+  const greeting = neutral ? '⚠️ Aviso do sistema:' : '⚠️ Alerta do camarada secretário:';
+  switch (input.type) {
+    case 'repeated_failures': {
+      const count = input.failedCount ?? 3;
+      return (
+        `${greeting}\n` +
+        `${count} envios de lembretes falharam nas últimas 24 h. ` +
+        'Vale conferir /api/health e os logs do Worker.'
+      );
+    }
+    case 'no_reminders_24h':
+      return (
+        `${greeting}\n` +
+        'Nenhum lembrete foi entregue nas últimas 24 h, mesmo havendo tarefas vencidas com aviso ativo. ' +
+        'Confira /api/health e o Cron do Worker.'
+      );
+    case 'household_inactive':
+      return neutral
+        ? `${greeting}\nA casa está sem atividade registrada há mais de 24 h (sem tarefas, interações ou lembretes).`
+        : `${greeting}\nA casa está sem movimento há mais de 24 h — nenhuma tarefa, interação ou lembrete saiu desde ontem. Tudo em ordem por aí?`;
+  }
+}

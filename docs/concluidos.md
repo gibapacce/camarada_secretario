@@ -7,6 +7,18 @@ Registro do que já foi entregue, do mais novo para o mais antigo. O que ainda f
 branch (ou PR) e uma ou duas linhas do que mudou, mais links. O detalhe longo mora em
 [architecture.md](architecture.md), [persona.md](persona.md) e [telegram.md](telegram.md), não aqui.
 
+## 08/12/2026 — Monitor de saúde em `/api/health` e alertas operacionais ao dono via Telegram
+
+Expandida a rota `/api/health` para consultar `system_health` no banco (retornando métricas agregadas dos
+lembretes sem dados pessoais, status `ok`/`degraded` e `503` se o banco falhar) e adicionada a tabela
+`system_alerts` com `claim_health_alerts` e `cleanup_health_alerts` (`20261208120000_health_monitoring.sql`).
+O Cron `*/5` passa a avisar o dono da casa pelo Telegram (respeitando silêncio e deduplicado por dia) em
+caso de falhas repetidas de lembretes, 24 h sem lembretes com tarefas vencidas, ou casa sem atividade por
+mais de 24 h. Branch `feat/monitor-saude-e-alertas`.
+([migration](../supabase/migrations/20261208120000_health_monitoring.sql),
+[lembretes db](../packages/db/src/reminders.ts), [persona](../packages/persona/src/reminders.ts),
+[API](../apps/worker/src/api.ts), [Cron](../apps/worker/src/reminders.ts))
+
 ## 08/12/2026 — Ajustes da casa no painel (horário de silêncio e lembrete de atrasadas)
 
 Criada a função SQL `update_household_settings` (`20261208110000_household_settings.sql`), o serviço

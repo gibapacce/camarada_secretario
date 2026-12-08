@@ -2,7 +2,7 @@ import type { PGlite } from '@electric-sql/pglite';
 import { createReminderService, type ReminderService } from '@camarada/db';
 import { PgliteDbClient, createFixture, createTestDb, type Fixture } from '@camarada/db/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { runReminders } from './reminders.ts';
+import { runHealthAlerts, runReminders } from './reminders.ts';
 import { TelegramSendError, type InlineKeyboard, type TelegramPort } from './telegram.ts';
 
 const PANEL = 'https://camarada.example.dev';
@@ -117,5 +117,47 @@ describe('runReminders', () => {
     expect(await run('2026-11-20 15:00')).toEqual({ sent: 0, retry: 0, failed: 1 });
     failWith = null;
     expect(await run('2026-11-20 15:30')).toEqual({ sent: 0, retry: 0, failed: 0 });
+  });
+});
+
+describe('runHealthAlerts', () => {
+  it('envia alerta de inatividade ao dono e não repete no mesmo dia', async () => {
+    await pg.query('delete from system_alerts');
+    await pg.query('delete from tasks');
+    await pg.query('delete from task_events');
+    await pg.query('delete from reminder_deliveries');
+    await pg.query('delete from assistant_state');
+    await pg.query(`update households set created_at = $1 where id = $2`, [
+      at('2026-11-18 10:00').toISOString(),
+      f.householdId,
+    ]);
+
+    const res = await runHealthAlerts({ reminders, telegram }, at('2026-11-20 10:00'));
+    expect(res).toEqual({ sent: 1, failed: 0 });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.chatId).toBe(55);
+    expect(sent[0]?.text).toContain('sem atividade registrada há mais de 24 h');
+
+    // Segunda execução no mesmo dia não reenvia
+    expect(await runHealthAlerts({ reminders, telegram }, at('2026-11-20 12:00'))).toEqual({
+      sent: 0,
+      failed: 0,
+    });
+  });
+
+  it('contabiliza falha de envio sem derrubar a execução do Cron', async () => {
+    await pg.query('delete from system_alerts');
+    await pg.query('delete from tasks');
+    await pg.query('delete from task_events');
+    await pg.query('delete from reminder_deliveries');
+    await pg.query('delete from assistant_state');
+    await pg.query(`update households set created_at = $1 where id = $2`, [
+      at('2026-11-18 10:00').toISOString(),
+      f.householdId,
+    ]);
+    failWith = 500;
+
+    const res = await runHealthAlerts({ reminders, telegram }, at('2026-11-20 10:00'));
+    expect(res).toEqual({ sent: 0, failed: 1 });
   });
 });

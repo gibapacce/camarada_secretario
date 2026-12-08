@@ -5,6 +5,7 @@ import {
   createAssistantStateStore,
   createMemberService,
   createPhotoService,
+  createReminderService,
   createTaskService,
 } from '@camarada/db';
 import { PgliteDbClient, createFixture, createTestDb, type Fixture } from '@camarada/db/testing';
@@ -55,6 +56,7 @@ beforeAll(async () => {
     tasks,
     members,
     photos: createPhotoService(db),
+    reminders: createReminderService(db),
     storage,
     assistant: createAssistant({ tasks, members, state: createAssistantStateStore(db) }),
     maxPhotoBytes: 1024,
@@ -129,6 +131,46 @@ async function call(method: string, path: string, o: CallOptions = {}) {
   );
   return { status: res.status, body: (await res.json()) as Record<string, any> }; // eslint-disable-line @typescript-eslint/no-explicit-any
 }
+
+describe('saúde (/api/health)', () => {
+  it('retorna estado dos lembretes sem exigir autenticação', async () => {
+    const res = await call('GET', '/api/health');
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      ok: true,
+      service: 'camarada-ho-chi-miau',
+      configured: true,
+      db: 'ok',
+      status: 'ok',
+      reminders: {
+        failed_last_24h: 0,
+        retrying_count: 0,
+        pending_overdue: 0,
+        stuck_sending: 0,
+      },
+    });
+  });
+
+  it('retorna 503 quando o banco falha na checagem de saúde', async () => {
+    const res = await handleApi(new Request('http://localhost/api/health'), {
+      ...deps,
+      reminders: {
+        ...deps.reminders,
+        health: async () => {
+          throw new DomainError('db_unavailable');
+        },
+      },
+    });
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({
+      ok: false,
+      service: 'camarada-ho-chi-miau',
+      configured: true,
+      db: 'error',
+      status: 'error',
+    });
+  });
+});
 
 describe('autenticação', () => {
   it('recusa requisição sem token ou com token malformado', async () => {

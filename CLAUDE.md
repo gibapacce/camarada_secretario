@@ -60,8 +60,8 @@ Navegador ─/api/*──> Worker api.ts ─> verifyToken (JWKS) ─> members.ge
                       ─> serviço packages/db (zod) ─> PostgrestDbClient.call('fn', {p_*}) ─> RPC SQL
 Telegram ─/telegram/webhook─> telegram.ts (secret header) ─> member por telegram_user_id
                       ─> assistant.handle({member,text,key}) ─> rules → (IA) → engine → serviços db
-Cron */5 ─> runReminders: claim_reminders (lote 20) → persona.reminderMessage → Telegram → finish_reminder
-Cron 0 6 * * * ─> runDailyCleanup (cleanup_reminders + cleanup_tutorial_tasks)
+Cron */5 ─> runReminders (claim_reminders lote 20 → Telegram → finish_reminder) + runHealthAlerts (claim_health_alerts → Telegram ao dono)
+Cron 0 6 * * * ─> runDailyCleanup (cleanup_reminders + cleanup_tutorial_tasks + cleanup_health_alerts)
 Resto ─> env.ASSETS (SPA, not_found → index.html)
 ```
 
@@ -88,6 +88,7 @@ Migrations: `supabase/migrations/*.sql`. Tabelas (todas com RLS ligado e **sem p
 | `assistant_state`       | estado da conversa por membro                                                                                                                                                                                 |
 | `telegram_link_codes`   | código de vínculo (hash SHA-256, 15 min, uso único)                                                                                                                                                           |
 | `reminder_deliveries`   | fila/histórico de lembretes; `deduplication_key` única, `offset_minutes`, `task_due_at`                                                                                                                       |
+| `system_alerts`         | alertas operacionais deduplicados por casa/tipo/dia (`repeated_failures`, `no_reminders_24h`, `household_inactive`)                                                                                           |
 
 - FKs compostas `(household_id, id)` impedem misturar casas.
 - `is_overdue` é **calculado**, nunca gravado. Datas em UTC (`timestamptz`); exibição no fuso da casa.

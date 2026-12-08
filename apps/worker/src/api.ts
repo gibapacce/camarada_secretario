@@ -7,6 +7,7 @@ import {
   type MemberService,
   type PhotoResult,
   type PhotoService,
+  type ReminderService,
   type TaskPhoto,
   type TaskService,
 } from '@camarada/db';
@@ -17,6 +18,7 @@ export interface ApiDeps {
   tasks: TaskService;
   members: MemberService;
   photos: PhotoService;
+  reminders: ReminderService;
   storage: PhotoStorage;
   assistant: Assistant;
   verifyToken: TokenVerifier;
@@ -429,9 +431,35 @@ export async function handleApi(request: Request, deps: ApiDeps | null): Promise
   const url = new URL(request.url);
 
   if (url.pathname === '/api/health') {
-    return request.method === 'GET'
-      ? json({ ok: true, service: 'camarada-ho-chi-miau', configured: deps !== null })
-      : fail('method_not_allowed');
+    if (request.method !== 'GET') {
+      return fail('method_not_allowed');
+    }
+    if (!deps) {
+      return json({ ok: true, service: 'camarada-ho-chi-miau', configured: false });
+    }
+    try {
+      const health = await deps.reminders.health();
+      return json({
+        ok: true,
+        service: 'camarada-ho-chi-miau',
+        configured: true,
+        db: 'ok',
+        status: health.status,
+        reminders: health.reminders,
+      });
+    } catch {
+      console.error('health_check_failed');
+      return json(
+        {
+          ok: false,
+          service: 'camarada-ho-chi-miau',
+          configured: true,
+          db: 'error',
+          status: 'error',
+        },
+        503,
+      );
+    }
   }
 
   let route: Route | undefined;

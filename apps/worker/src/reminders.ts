@@ -1,5 +1,5 @@
 import type { ReminderJob, ReminderOutcome, ReminderService } from '@camarada/db';
-import { reminderMessage } from '@camarada/persona';
+import { healthAlertMessage, reminderMessage } from '@camarada/persona';
 import {
   TelegramSendError,
   reminderActionRow,
@@ -66,8 +66,38 @@ export async function runReminders(deps: ReminderDeps, now?: Date): Promise<Remi
   return result;
 }
 
+export interface HealthAlertRunResult {
+  sent: number;
+  failed: number;
+}
+
+/** Verifica alertas operacionais (falhas repetidas, 24 h sem lembretes, casa inativa) e avisa o dono. */
+export async function runHealthAlerts(
+  deps: ReminderDeps,
+  now?: Date,
+): Promise<HealthAlertRunResult> {
+  const result: HealthAlertRunResult = { sent: 0, failed: 0 };
+  const alerts = await deps.reminders.claimHealthAlerts(now);
+  for (const alert of alerts) {
+    try {
+      const text = healthAlertMessage({
+        type: alert.alert_type,
+        intensity: alert.intensity,
+        failedCount: alert.failed_count,
+      });
+      await deps.telegram.sendMessage(alert.chat_id, text);
+      result.sent += 1;
+    } catch {
+      result.failed += 1;
+      console.error('health_alert_send_failed');
+    }
+  }
+  return result;
+}
+
 export async function runDailyCleanup(
   reminders: ReminderService,
-): Promise<{ reminders: number; tutorialTasks: number }> {
-  return reminders.cleanup();
+  now?: Date,
+): Promise<{ reminders: number; tutorialTasks: number; healthAlerts: number }> {
+  return reminders.cleanup(now);
 }

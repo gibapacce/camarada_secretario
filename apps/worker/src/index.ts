@@ -20,7 +20,7 @@ import {
 } from '@camarada/db';
 import { handleApi, type ApiDeps } from './api.ts';
 import { getTokenVerifier } from './auth.ts';
-import { runDailyCleanup, runReminders } from './reminders.ts';
+import { runDailyCleanup, runHealthAlerts, runReminders } from './reminders.ts';
 import { SupabaseStorage } from './storage.ts';
 import { createTelegramClient, handleTelegramWebhook, type TelegramDeps } from './telegram.ts';
 
@@ -81,6 +81,7 @@ export function buildDeps(env: Env): ApiDeps | null {
     tasks,
     members,
     photos: createPhotoService(db),
+    reminders: createReminderService(db),
     storage: new SupabaseStorage({
       url: env.SUPABASE_URL,
       serviceKey: env.SUPABASE_SECRET_KEY,
@@ -140,22 +141,24 @@ export async function runScheduled(cron: string, env: Env, now?: Date): Promise<
     new PostgrestDbClient({ url: env.SUPABASE_URL, serviceKey: env.SUPABASE_SECRET_KEY }),
   );
   if (cron === CLEANUP_CRON) {
-    console.warn('cleanup', await runDailyCleanup(reminders));
+    console.warn('cleanup', await runDailyCleanup(reminders, now));
     return;
   }
   if (!env.TELEGRAM_BOT_TOKEN) {
     return;
   }
-  const result = await runReminders(
-    {
-      reminders,
-      telegram: createTelegramClient({ token: env.TELEGRAM_BOT_TOKEN }),
-      ...(env.PANEL_URL?.startsWith('https://') && { panelUrl: env.PANEL_URL }),
-    },
-    now,
-  );
+  const reminderDeps = {
+    reminders,
+    telegram: createTelegramClient({ token: env.TELEGRAM_BOT_TOKEN }),
+    ...(env.PANEL_URL?.startsWith('https://') && { panelUrl: env.PANEL_URL }),
+  };
+  const result = await runReminders(reminderDeps, now);
   if (result.sent + result.retry + result.failed > 0) {
     console.warn('reminders', result);
+  }
+  const alerts = await runHealthAlerts(reminderDeps, now);
+  if (alerts.sent + alerts.failed > 0) {
+    console.warn('health_alerts', alerts);
   }
 }
 

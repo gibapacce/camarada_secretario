@@ -36,8 +36,11 @@ export {
   type ResultTask,
 } from './results.ts';
 export {
+  healthAlertMessage,
   reminderActionReply,
   reminderMessage,
+  type HealthAlertInput,
+  type HealthAlertType,
   type ReminderActionInput,
   type ReminderActionView,
   type ReminderInput,

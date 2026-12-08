@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  healthAlertMessage,
   reminderActionReply,
   reminderMessage,
   type ReminderActionInput,
@@ -104,5 +105,25 @@ describe('reminderActionReply', () => {
     expect(reply({ result: 'stale', reason: 'cancelled' }).text).toBe('Essa tarefa foi cancelada.');
     expect(reply({ result: 'stale', reason: 'changed' }).text).toContain('mudou');
     expect(reply({ result: 'not_found' }).alert).toBe(true);
+  });
+});
+
+describe('healthAlertMessage', () => {
+  it('gera mensagens operacionais claras para cada tipo e respeita o modo neutro', () => {
+    expect(
+      healthAlertMessage({ type: 'repeated_failures', intensity: 'off', failedCount: 4 }),
+    ).toContain('4 envios de lembretes falharam');
+    expect(healthAlertMessage({ type: 'repeated_failures', intensity: 'off' })).toContain(
+      'Aviso do sistema:',
+    );
+    expect(healthAlertMessage({ type: 'no_reminders_24h', intensity: 'full' })).toContain(
+      'Nenhum lembrete foi entregue nas últimas 24 h',
+    );
+    expect(healthAlertMessage({ type: 'household_inactive', intensity: 'off' })).toContain(
+      'sem atividade registrada há mais de 24 h',
+    );
+    expect(healthAlertMessage({ type: 'household_inactive', intensity: 'full' })).toContain(
+      'camarada secretário',
+    );
   });
 });

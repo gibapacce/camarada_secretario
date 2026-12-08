@@ -53,10 +53,13 @@ export { createAssistantStateStore, type AssistantStateStore } from './assistant
 export {
   REMINDER_ACTIONS,
   createReminderService,
+  type HealthAlert,
+  type HealthAlertType,
   type ReminderAction,
   type ReminderActionResult,
   type ReminderJob,
   type ReminderOutcome,
   type ReminderService,
   type ReminderType,
+  type SystemHealth,
 } from './reminders.ts';
