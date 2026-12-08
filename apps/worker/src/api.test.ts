@@ -702,7 +702,7 @@ describe('assistente', () => {
       as: users.pedro,
       body: { text: 'comigo' },
     });
-    expect(list.body.reply).toContain('1) Regar plantas — Pedro');
+    expect(list.body.reply).toContain('1  --:--  📌 Regar plantas · Pedro');
 
     const outsider = await call('POST', '/api/assistant', {
       as: users.outsider,

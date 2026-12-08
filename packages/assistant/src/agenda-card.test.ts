@@ -16,6 +16,8 @@ import {
 import {
   agendaWeekHtmlMessages,
   agendaWeekReply,
+  taskListHtmlMessages,
+  taskListReply,
   type AgendaWeekInput,
   type ReplyContext,
 } from './replies.ts';
@@ -355,5 +357,57 @@ describe('agendaWeekReply e agendaWeekHtmlMessages', () => {
     expect(html).toContain('Pagar &lt;boleto&gt;');
     expect(html).toContain('▸ <b>HOJE</b> · ter., 08/12');
     expect(html).toContain('<code>2  15:00</code> 📌 Dentista');
+  });
+
+  it('taskListHtmlMessages e taskListReply seguem o mesmo padrão visual da Agenda com responsável e seções', () => {
+    const ctxWithMembers: ReplyContext = {
+      ...CTX,
+      names: new Map([['m1', 'Ana']]),
+    };
+    const tasks: Task[] = [
+      {
+        ...makeTask('pagar <conta>', '2026-12-07', '09:00', { is_overdue: true }),
+        module: 'home',
+        assigned_to_member_id: 'm1',
+      },
+      {
+        ...makeTask('ir no mercado', '2026-12-08', '18:00', { is_overdue: false }),
+        module: 'home',
+        assigned_to_member_id: null,
+      },
+      {
+        ...makeTask('organizar gaveta', '2026-12-08', '18:00', { is_overdue: false }),
+        module: 'home',
+        due_at: null,
+        assigned_to_member_id: 'm1',
+      },
+    ];
+
+    const [html] = taskListHtmlMessages(ctxWithMembers, {
+      icon: '📋',
+      title: 'TAREFAS',
+      today: '2026-12-08',
+      tasks,
+      more: false,
+    });
+    expect(html).toContain('📋 <b>TAREFAS</b> · ter., 08/12');
+    expect(html).toContain('⚠️ <b>ATRASADAS</b>');
+    expect(html).toContain('<code>1  07/12</code> 📌 Pagar &lt;conta&gt; · <i>Ana</i>');
+    expect(html).toContain('▸ <b>HOJE</b> · ter., 08/12');
+    expect(html).toContain('<code>2  18:00</code> 🛒 Ir no mercado · <i>Compartilhada</i>');
+    expect(html).toContain('▸ <b>SEM PRAZO</b>');
+    expect(html).toContain('<code>3  --:--</code> 📌 Organizar gaveta · <i>Ana</i>');
+    expect(html).toContain('✓ <code>feito</code>   👁 <code>ver</code>   ✕ <code>cancelar</code>');
+
+    const plain = taskListReply(ctxWithMembers, {
+      icon: '📋',
+      title: 'TAREFAS',
+      today: '2026-12-08',
+      tasks,
+      more: false,
+    });
+    expect(plain).toContain('📋 TAREFAS · ter., 08/12');
+    expect(plain).toContain('2  18:00  🛒 Ir no mercado · Compartilhada');
+    expect(plain).toContain('✓ feito   👁 ver   ✕ cancelar');
   });
 });

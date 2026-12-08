@@ -53,13 +53,14 @@ import {
   escapeHtml,
   formatOf,
   helpReply,
-  listReply,
   modeReply,
   moduleQuestion,
-  nextCard,
+  orderTasksForList,
   outOfScopeReply,
   summaryPreferenceReply,
   taskLine,
+  taskListHtmlMessages,
+  taskListReply,
   unknownReply,
   type BatchField,
   type DraftField,
@@ -1477,19 +1478,24 @@ export function createAssistant(deps: AssistantDeps) {
       limit: 200,
       ...(training && { includeTutorial: true }),
     } as const;
-    let header: string;
+    let icon: string;
+    let title: string;
+    let grouped = true;
     let tasks: Task[];
     switch (intent.view) {
       case 'open':
-        header = `📋 ${text.tasksTitle}:`;
+        icon = '📋';
+        title = text.tasksTitle.toLocaleUpperCase('pt-BR');
         tasks = (await deps.tasks.listTasks({ ...base, view: 'open' })).tasks;
         break;
       case 'overdue':
-        header = `⚠️ ${text.counters.overdue}:`;
+        icon = '⚠️';
+        title = text.counters.overdue.toLocaleUpperCase('pt-BR');
         tasks = (await deps.tasks.listTasks({ ...base, view: 'overdue' })).tasks;
         break;
       case 'due_week':
-        header = `⏰ ${text.counters.dueWeek}:`;
+        icon = '⏰';
+        title = text.counters.dueWeek.toLocaleUpperCase('pt-BR');
         tasks = (
           await deps.tasks.listTasks({
             ...base,
@@ -1500,19 +1506,24 @@ export function createAssistant(deps: AssistantDeps) {
         ).tasks;
         break;
       case 'completed_week':
-        header = `✅ ${text.counters.completedWeek}:`;
+        icon = '✅';
+        title = text.counters.completedWeek.toLocaleUpperCase('pt-BR');
+        grouped = false;
         tasks = (await deps.tasks.listTasks({ ...base, view: 'completed', from: weekStart })).tasks;
         break;
       case 'completed_by': {
         const name = turn.rc.names.get(intent.memberId ?? '') ?? '?';
-        header = `✅ Concluídas por ${name} nesta semana:`;
+        icon = '✅';
+        title = `CONCLUÍDAS POR ${name.toLocaleUpperCase('pt-BR')}`;
+        grouped = false;
         tasks = (
           await deps.tasks.listTasks({ ...base, view: 'completed', from: weekStart })
         ).tasks.filter((t) => t.completed_by_member_id === intent.memberId);
         break;
       }
       case 'mine':
-        header = '👤 Com você:';
+        icon = '👤';
+        title = 'COM VOCÊ';
         tasks = (
           await deps.tasks.listTasks({
             ...base,
@@ -1522,7 +1533,9 @@ export function createAssistant(deps: AssistantDeps) {
         ).tasks;
         break;
       case 'member': {
-        header = `👤 Com ${turn.rc.names.get(intent.memberId ?? '') ?? '?'}:`;
+        const name = turn.rc.names.get(intent.memberId ?? '') ?? '?';
+        icon = '👤';
+        title = `COM ${name.toLocaleUpperCase('pt-BR')}`;
         tasks = intent.memberId
           ? (
               await deps.tasks.listTasks({
@@ -1535,17 +1548,21 @@ export function createAssistant(deps: AssistantDeps) {
         break;
       }
       case 'shared':
-        header = `👥 ${text.shared}s:`;
+        icon = '👥';
+        title = `${text.shared}s`.toLocaleUpperCase('pt-BR');
         tasks = (await deps.tasks.listTasks({ ...base, view: 'open', onlyShared: true })).tasks;
         break;
       case 'with_photos':
-        header = `📸 Com fotos:`;
+        icon = '📸';
+        title = 'COM FOTOS';
+        grouped = false;
         tasks = (await deps.tasks.listTasks({ ...base, view: 'all' })).tasks.filter(
           (t) => t.photo_count > 0 && t.status !== 'cancelled',
         );
         break;
       case 'today':
-        header = '📌 Hoje e atrasadas (casa):';
+        icon = '📌';
+        title = 'HOJE E ATRASADAS';
         tasks = (
           await deps.tasks.listTasks({
             ...base,
@@ -1557,14 +1574,21 @@ export function createAssistant(deps: AssistantDeps) {
     }
     // Tarefas de treino só aparecem para quem as criou, e só durante o treino.
     tasks = tasks.filter((t) => !t.is_tutorial || t.created_by_member_id === turn.member.member.id);
-    const shown = tasks.slice(0, MAX_LIST);
+    const ordered = orderTasksForList(tasks, turn.today, turn.rc.tz, grouped);
+    const shown = ordered.slice(0, MAX_LIST);
     turn.next = { list: shown.map((t) => t.id) };
     turn.event = 'list';
     if (shown.length > 0) turn.tip = 'done_number';
-    const list = listReply(turn.rc, header, shown, tasks.length > shown.length);
-    // "tarefas" abre com a próxima pendência em cartão; a lista vem ordenada por prazo.
-    const next = intent.view === 'open' ? shown[0] : undefined;
-    return next ? `${nextCard(turn.rc, next)}\n\n${list}` : list;
+    const payload = {
+      icon,
+      title,
+      today: turn.today,
+      tasks: shown,
+      more: ordered.length > shown.length,
+      grouped,
+    };
+    turn.telegramMessages = taskListHtmlMessages(turn.rc, payload);
+    return taskListReply(turn.rc, payload);
   }
 
   async function summary(turn: Turn): Promise<string> {

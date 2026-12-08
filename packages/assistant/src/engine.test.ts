@@ -173,7 +173,7 @@ describe('assistente sem IA', () => {
     await addTask('A');
     await addTask('B');
     const list = await say('pendentes');
-    expect(list.reply).toMatch(/1\) A — Compartilhada\n2\) B — Compartilhada/);
+    expect(list.reply).toContain('1  --:--  📌 A · Compartilhada\n2  --:--  📌 B · Compartilhada');
     const done = await say('feito 2');
     expect(done.reply).toContain('"B"');
     expect(await openTitles()).toEqual(['A']);
@@ -373,7 +373,7 @@ describe('Modo Aprendiz', () => {
     );
 
     const list = await say('pendentes');
-    expect(list.reply).toContain('1) Regar as plantas');
+    expect(list.reply).toContain('1  --:--  📌 Regar as plantas');
     expect(list.reply).toContain('passo 3 de 5');
 
     expect((await say('próximo')).reply).toContain('passo 4 de 5');
@@ -577,16 +577,24 @@ describe('Agenda pessoal pelo bot', () => {
       remindBeforeMinutes: [60],
     });
 
-    const home = (await say('tarefas')).reply;
-    const [homeCard] = home.split('\n\n');
-    const homeLines = homeCard?.split('\n') ?? [];
-    expect(homeLines[0]).toBe(CARD_RULE);
-    expect(homeLines[1]).toBe('📋 TAREFA · próxima');
-    expect(homeLines[2]).toBe(CARD_RULE);
-    expect(homeLines[3]).toBe('"Lavar a louça"');
-    expect(homeCard).not.toContain('dentista');
-    expect(home).toContain('1) Lavar a louça');
-    expect(home).toContain('2) Varrer a sala');
+    const homeRes = await say('tarefas', monday);
+    const home = homeRes.reply;
+    expect(home).toContain('📋 TAREFAS · seg., 07/01');
+    expect(home).not.toContain(CARD_RULE);
+    expect(home).not.toContain('dentista');
+    expect(home).toContain('1  --:--  📌 Lavar a louça · Compartilhada');
+    expect(home).toContain('2  --:--  📌 Varrer a sala · Compartilhada');
+    expect(homeRes.telegramMessages?.[0]).toContain('📋 <b>TAREFAS</b> · seg., 07/01');
+    expect(homeRes.telegramMessages?.[0]).toContain(
+      '<code>1  --:--</code> 📌 Lavar a louça · <i>Compartilhada</i>',
+    );
+    expect(homeRes.telegramMessages?.[0]).toContain('▸ <b>SEM PRAZO</b>');
+    expect(homeRes.telegramMessages?.[0]).toContain(
+      '<code>2  --:--</code> 📌 Varrer a sala · <i>Compartilhada</i>',
+    );
+    expect(homeRes.telegramMessages?.[0]).toContain(
+      '✓ <code>feito</code>   👁 <code>ver</code>   ✕ <code>cancelar</code>',
+    );
 
     const agendaRes = await say('agenda', monday);
     const agenda = agendaRes.reply;
@@ -686,7 +694,9 @@ describe('Agenda pessoal pelo bot', () => {
     });
     await create('me lembra de reunião hoje às 23h', '1 h');
     const r = await say('/hoje');
-    expect(r.reply).toMatch(/^📌 Hoje e atrasadas \(casa\):\n\n1\) Vence hoje/);
+    expect(r.reply).toMatch(
+      /^📌 HOJE E ATRASADAS · .*\n\n▸ HOJE · .*\n1 {2}--:-- {2}📌 Vence hoje/,
+    );
     expect(r.reply).not.toMatch(/depois|Sem prazo|reunião/i);
   });
 
@@ -1318,7 +1328,8 @@ describe('comandos "feito", "ver" e "cancelar" sem número', () => {
   async function listed(): Promise<(n: number) => string> {
     for (const t of TITLES) await addTask(t);
     const list = (await say('pendentes', at(0))).reply;
-    return (n) => TITLES.find((t) => list.includes(`${n}) ${t}`)) ?? '';
+    return (n) =>
+      TITLES.find((t) => new RegExp(`^\\s*${n}  \\S+  \\S+ ${t}`, 'm').test(list)) ?? '';
   }
 
   const pendingOf = async () =>
