@@ -122,6 +122,8 @@ interface Toast {
   kind: 'ok' | 'error';
   undoable: boolean;
   undoTarget?: UndoTarget;
+  /** Reenvio com a mesma Idempotency-Key após perda de resposta, sem duplicar a ação. */
+  retry?: () => void;
 }
 
 function Shell({ services }: { services: Services }) {
@@ -144,7 +146,7 @@ function Shell({ services }: { services: Services }) {
   }, [meError, auth]);
 
   useEffect(() => {
-    if (!toast) return;
+    if (!toast || toast.retry) return;
     const timer = window.setTimeout(() => setToast((t) => (t?.id === toast.id ? null : t)), 10_000);
     return () => window.clearTimeout(timer);
   }, [toast]);
@@ -167,47 +169,51 @@ function Shell({ services }: { services: Services }) {
       event: PanelEvent,
       options: ActionOptions = {},
     ) => {
-      setPending(true);
-      try {
-        const result = await fn(crypto.randomUUID());
-        if (result.ok && format) {
-          const before = options.title ? { title: options.title } : undefined;
-          const canUndo = options.undoable === true && !isNoop(result.event);
+      const execute = async (key: string): Promise<void> => {
+        setPending(true);
+        try {
+          const result = await fn(key);
+          if (result.ok && format) {
+            const before = options.title ? { title: options.title } : undefined;
+            const canUndo = options.undoable === true && !isNoop(result.event);
+            setToast({
+              id: Date.now(),
+              kind: 'ok',
+              message: resultMessage(event, result, intensity, format, before),
+              // Sem mudança, "Desfazer" reverteria outra ação.
+              undoable: canUndo,
+              ...(canUndo && {
+                undoTarget: {
+                  taskId: result.task.id,
+                  expectedUpdatedAt: result.task.updated_at,
+                },
+              }),
+            });
+          }
+          options.onDone?.(result);
+          refresh();
+        } catch (e) {
+          const uncertain = outcomeUnknown(e);
           setToast({
             id: Date.now(),
-            kind: 'ok',
-            message: resultMessage(event, result, intensity, format, before),
-            // Sem mudança, "Desfazer" reverteria outra ação.
-            undoable: canUndo,
-            ...(canUndo && {
-              undoTarget: {
-                taskId: result.task.id,
-                expectedUpdatedAt: result.task.updated_at,
-              },
+            kind: 'error',
+            message: failureMessage(intensity, {
+              event,
+              ...(options.title && { title: options.title }),
+              code: e instanceof ApiError ? e.code : 'unexpected_error',
+              uncertain,
             }),
+            undoable: false,
+            ...(uncertain && { retry: () => void execute(key) }),
           });
+          // Mostrar o estado real para a pessoa conferir antes de repetir.
+          if (uncertain) refresh();
+          if (e instanceof ApiError && e.status === 401) void auth.signOut();
+        } finally {
+          setPending(false);
         }
-        options.onDone?.(result);
-        refresh();
-      } catch (e) {
-        const uncertain = outcomeUnknown(e);
-        setToast({
-          id: Date.now(),
-          kind: 'error',
-          message: failureMessage(intensity, {
-            event,
-            ...(options.title && { title: options.title }),
-            code: e instanceof ApiError ? e.code : 'unexpected_error',
-            uncertain,
-          }),
-          undoable: false,
-        });
-        // Mostrar o estado real para a pessoa conferir antes de repetir.
-        if (uncertain) refresh();
-        if (e instanceof ApiError && e.status === 401) void auth.signOut();
-      } finally {
-        setPending(false);
-      }
+      };
+      await execute(crypto.randomUUID());
     },
     [intensity, format, refresh, auth],
   );
@@ -293,6 +299,20 @@ function Shell({ services }: { services: Services }) {
                   }}
                 >
                   Desfazer
+                </button>
+              )}
+              {toast.retry && (
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  disabled={pending}
+                  onClick={() => {
+                    const retry = toast.retry;
+                    setToast(null);
+                    retry?.();
+                  }}
+                >
+                  Reenviar
                 </button>
               )}
               <button

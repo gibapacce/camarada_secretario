@@ -7,6 +7,15 @@ Registro do que já foi entregue, do mais novo para o mais antigo. O que ainda f
 branch (ou PR) e uma ou duas linhas do que mudou, mais links. O detalhe longo mora em
 [architecture.md](architecture.md), [persona.md](persona.md) e [telegram.md](telegram.md), não aqui.
 
+## 08/12/2026 — Reenvio idempotente no painel ao perder resposta
+
+Quando uma ação em `runAction` (`App.tsx`) ou uma mensagem no chat (`ChatPage.tsx`) falha sem resposta
+conclusiva (`outcomeUnknown`), o painel agora mantém o aviso visível com o botão **Reenviar**, que repete
+a requisição com a mesma `Idempotency-Key` original — evitando duplicação se o servidor já tiver gravado
+a alteração. Branch `feat/reenvio-idempotente-painel`.
+([App](../apps/web/src/App.tsx), [Chat](../apps/web/src/pages/ChatPage.tsx),
+[testes](../apps/web/src/App.test.tsx))
+
 ## 08/12/2026 — Fila de lembretes respeita tentativa atual e `retry_after` do Telegram
 
 `finish_reminder` (`20261208130000_reminder_attempt_and_retry_after.sql`) passa a validar `p_attempt`
