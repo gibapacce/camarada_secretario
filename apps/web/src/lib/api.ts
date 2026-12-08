@@ -101,6 +101,12 @@ export interface PreferencesInput {
   reminders?: { before24h?: boolean; due?: boolean; overdue?: boolean };
 }
 
+export interface UndoTarget {
+  taskId?: string;
+  batchId?: string;
+  expectedUpdatedAt?: string;
+}
+
 export interface Api {
   me(): Promise<MemberContext>;
   updatePreferences(p: PreferencesInput): Promise<unknown>;
@@ -115,7 +121,7 @@ export interface Api {
     key: string,
     stopRecurrence?: boolean,
   ): Promise<TaskResult>;
-  undo(key: string): Promise<TaskResult>;
+  undo(key: string, target?: UndoTarget): Promise<TaskResult>;
   uploadPhoto(taskId: string, file: Blob, caption: string, key: string): Promise<PhotoResult>;
   deletePhoto(photoId: string, key: string): Promise<PhotoResult>;
   assistant(
@@ -204,7 +210,7 @@ export function createApi(
         action === 'cancel' ? { stopRecurrence: stopRecurrence === true } : undefined,
         key,
       ),
-    undo: (key) => request('POST', '/api/undo', undefined, key),
+    undo: (key, target) => request('POST', '/api/undo', target, key),
     uploadPhoto: (taskId, file, caption, key) => {
       const form = new FormData();
       form.set('file', file, 'foto');

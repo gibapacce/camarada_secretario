@@ -7,6 +7,7 @@
 **Categorias:** `[BUG]` · `[BACKEND]` · `[IA]` · `[FEAT]` · `[UX]` · `[SEC]` · `[OBS]` · `[TEST]` · `[DOC]`
 
 **Prioridades:**
+
 - 🔴 **CRÍTICO** — Bloqueia funcionalidade essencial ou representa risco alto
 - 🟠 **ALTO** — Impacto significativo na experiência ou confiabilidade
 - 🟡 **MÉDIO** — Melhoria importante mas não urgente
@@ -51,12 +52,6 @@
   - **Solução:** Aceite restauração com tarefas recorrentes, histórico e fotos em ambiente descartável; preservar ordem dos eventos; sinalizar cópia parcial; documentar exclusões intencionais
   - **Esforço:** M (1 dia)
   - **Arquivos:** `scripts/backup.mjs`, `docs/operacao.md`
-
-- [ ] 🔴 **[BUG] Fazer os botões "Desfazer" reverterem a ação a que se referem**
-  - **Problema:** Botões chamam `undo_last_action` que desfaz a última ação, não a ação do botão
-  - **Solução:** Se botão se refere à tarefa A e pessoa altera B depois, clicar em "Desfazer" nunca altera B; reverter ação original se válida ou explicar conflito
-  - **Esforço:** M (1 dia)
-  - **Arquivos:** `apps/web/src/App.tsx`, `packages/assistant/src/engine.ts`, `supabase/migrations/20261207100000_task_batches.sql`
 
 ### Funcionalidades Essenciais
 

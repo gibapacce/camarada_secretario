@@ -354,4 +354,54 @@ describe('desfazer', () => {
     expect(replay).toEqual({ ...first, replayed: true });
     expect(await eventTypes(task.id)).toEqual(['created', 'updated', 'undone']);
   });
+
+  it('desfazer direcionado reverte a tarefa A sem alterar a tarefa B criada depois', async () => {
+    const taskA = okTask(await svc.createTask({ ...scope(), title: 'Tarefa A' }));
+    const taskB = okTask(await svc.createTask({ ...scope(), title: 'Tarefa B' }));
+
+    const undoA = await svc.undoLastAction({
+      ...scope(),
+      taskId: taskA.id,
+      expectedUpdatedAt: taskA.updated_at,
+    });
+    expect(undoA).toMatchObject({ ok: true, event: 'action_undone' });
+    expect(okTask(undoA)).toMatchObject({ id: taskA.id, status: 'cancelled' });
+
+    const fetchedB = await svc.getTask({ householdId: f.householdId, taskId: taskB.id });
+    expect(fetchedB.task).toMatchObject({ id: taskB.id, status: 'pending', title: 'Tarefa B' });
+  });
+
+  it('desfazer direcionado devolve undo_conflict se a própria tarefa foi alterada depois', async () => {
+    const taskA = okTask(await svc.createTask({ ...scope(), title: 'Original' }));
+    await svc.updateTask({
+      ...scope(),
+      taskId: taskA.id,
+      changes: { title: 'Alterada depois' },
+    });
+
+    const conflict = await svc.undoLastAction({
+      ...scope(),
+      taskId: taskA.id,
+      expectedUpdatedAt: taskA.updated_at,
+    });
+    expect(conflict).toMatchObject({ ok: false, error: 'undo_conflict' });
+
+    const fetchedA = await svc.getTask({ householdId: f.householdId, taskId: taskA.id });
+    expect(fetchedA.task).toMatchObject({ status: 'pending', title: 'Alterada depois' });
+  });
+
+  it('desfazer direcionado por batchId reverte só o lote e preserva outra tarefa alterada depois', async () => {
+    const batch = await svc.createTasks({
+      ...scope(),
+      items: [{ title: 'Item lote 1' }, { title: 'Item lote 2' }],
+    });
+    if (!batch.ok) throw new Error(batch.error);
+    const taskB = okTask(await svc.createTask({ ...scope(), title: 'Tarefa B fora do lote' }));
+
+    const undoBatch = await svc.undoLastAction({ ...scope(), batchId: batch.batch_id });
+    expect(undoBatch).toMatchObject({ ok: true, event: 'action_undone', batch_id: batch.batch_id });
+
+    const fetchedB = await svc.getTask({ householdId: f.householdId, taskId: taskB.id });
+    expect(fetchedB.task).toMatchObject({ id: taskB.id, status: 'pending' });
+  });
 });
