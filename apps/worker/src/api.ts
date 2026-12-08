@@ -227,6 +227,18 @@ const routes: Route[] = [
     },
   },
   {
+    pattern: /^\/api\/me\/training$/,
+    methods: {
+      POST: async ({ request, deps, member }) =>
+        result(
+          await deps.members.updateTraining(
+            scopeOf(member),
+            (await readJson(request)) as Parameters<MemberService['updateTraining']>[1],
+          ),
+        ),
+    },
+  },
+  {
     pattern: /^\/api\/households\/settings$/,
     methods: {
       PATCH: async ({ request, deps, member }) =>

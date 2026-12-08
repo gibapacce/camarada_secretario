@@ -112,6 +112,7 @@ function fakeApi(intensity: PersonaIntensity = 'full') {
   return {
     me: vi.fn(() => Promise.resolve(context(intensity))),
     updatePreferences: vi.fn((_p: unknown) => Promise.resolve({ ok: true })),
+    updateTraining: vi.fn((_t: unknown) => Promise.resolve({ ok: true })),
     updateHouseholdSettings: vi.fn((_s: unknown) => Promise.resolve({ ok: true })),
     listTasks: vi.fn((p: ListParams): Promise<TaskListResult> =>
       ok({
@@ -1025,5 +1026,55 @@ describe('App', () => {
         expect.objectContaining({ q: 'louça', room: 'Cozinha', sort: 'priority' }),
       ),
     );
+  });
+
+  it('modal de tutorial abre automaticamente quando tutorial_step === 0 e permite avançar ou pular', async () => {
+    const api = fakeApi('full');
+    const ctx0 = context('full');
+    ctx0.member.tutorial_step = 0;
+    api.me.mockResolvedValue(ctx0);
+
+    renderApp({ auth: fakeAuth(true), api }, '/');
+    const dialog = await screen.findByRole('dialog', { name: 'Tutorial de primeiros passos' });
+    expect(within(dialog).getByText(/1\. Criar tarefas e compromissos/)).toBeDefined();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Próximo' }));
+    expect(within(dialog).getByText(/2\. Consultar o que falta/)).toBeDefined();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Próximo' }));
+    expect(within(dialog).getByText(/3\. Concluir e desfazer sem medo/)).toBeDefined();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Concluir tutorial' }));
+    await waitFor(() => expect(api.updateTraining).toHaveBeenCalledWith({ action: 'finish' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Tutorial de primeiros passos' })).toBeNull(),
+    );
+  });
+
+  it('botão "Pular tutorial" no modal encerra tutorial_step === 0 imediatamente', async () => {
+    const api = fakeApi('off');
+    const ctx0 = context('off');
+    ctx0.member.tutorial_step = 0;
+    api.me.mockResolvedValue(ctx0);
+
+    renderApp({ auth: fakeAuth(true), api }, '/');
+    const dialog = await screen.findByRole('dialog', { name: 'Tutorial de primeiros passos' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Pular tutorial' }));
+
+    await waitFor(() => expect(api.updateTraining).toHaveBeenCalledWith({ action: 'finish' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Tutorial de primeiros passos' })).toBeNull(),
+    );
+  });
+
+  it('na tela de Primeiros passos dá para abrir o tutorial guiado sob demanda', async () => {
+    const api = fakeApi('full');
+    renderApp({ auth: fakeAuth(true), api }, '/primeiros-passos');
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver tutorial guiado' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Tutorial de primeiros passos' });
+    expect(within(dialog).getByText(/1\. Criar tarefas e compromissos/)).toBeDefined();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Pular tutorial' }));
+    expect(api.updateTraining).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog', { name: 'Tutorial de primeiros passos' })).toBeNull();
   });
 });

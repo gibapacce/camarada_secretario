@@ -28,7 +28,7 @@ import { Link, usePath } from './lib/router.tsx';
 import { CalendarPage } from './pages/CalendarPage.tsx';
 import { AgendaPage } from './pages/AgendaPage.tsx';
 import { ChatPage } from './pages/ChatPage.tsx';
-import { GetStartedPage } from './pages/GetStartedPage.tsx';
+import { GetStartedPage, OnboardingTutorialModal } from './pages/GetStartedPage.tsx';
 import { NewTaskPage } from './pages/NewTaskPage.tsx';
 import { PreferencesPage } from './pages/PreferencesPage.tsx';
 import { SummaryPage } from './pages/SummaryPage.tsx';
@@ -131,6 +131,7 @@ function Shell({ services }: { services: Services }) {
   const [version, setVersion] = useState(0);
   const [toast, setToast] = useState<Toast | null>(null);
   const [pending, setPending] = useState(false);
+  const [tutorialDismissed, setTutorialDismissed] = useState(false);
   const refresh = useCallback(() => setVersion((v) => v + 1), []);
 
   const loadMe = useCallback(() => {
@@ -283,6 +284,11 @@ function Shell({ services }: { services: Services }) {
         <main id="conteudo" tabIndex={-1}>
           <Routes />
         </main>
+        <OnboardingTutorialModal
+          open={ctx.me.member.tutorial_step === 0 && !tutorialDismissed}
+          auto
+          onClose={() => setTutorialDismissed(true)}
+        />
         <div className="toast-region" role="status" aria-live="polite">
           {toast && (
             <div className={`toast toast-${toast.kind}`}>
