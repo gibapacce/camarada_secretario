@@ -39,11 +39,6 @@ _(Nenhum item de alta prioridade pendente no momento.)_
 
 ### UX & Funcionalidades
 
-- [ ] 🟡 **[FEAT] Configurar e editar séries recorrentes no painel**
-  - **Solução:** Exibir regra nos detalhes; distinguir "só esta ocorrência" de "esta e as próximas"
-  - **Esforço:** M
-  - **Arquivos:** `apps/web/src/pages/TaskDetailsPage.tsx`, `apps/web/src/components/TaskForm.tsx`
-
 - [ ] 🟡 **[UX] Tela de "Primeiros passos" com tutorial integrado** (UX-02)
   - **Problema:** Curva de aprendizado íngreme para novos usuários
   - **Solução:** Modal detecta `tutorial_step = 0`; ensina criar/consultar/concluir; botão "Pular tutorial"

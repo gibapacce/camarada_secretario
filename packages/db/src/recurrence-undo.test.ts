@@ -405,3 +405,155 @@ describe('desfazer', () => {
     expect(fetchedB.task).toMatchObject({ id: taskB.id, status: 'pending' });
   });
 });
+
+describe('edição de séries recorrentes', () => {
+  const scope = () => ({ householdId: f.householdId, actorMemberId: f.ownerId });
+
+  it('getTask devolve a regra de recorrência para tarefa recorrente e null para comum', async () => {
+    const plain = okTask(await svc.createTask({ ...scope(), title: 'Comum' }));
+    const plainDetails = await svc.getTask({ householdId: f.householdId, taskId: plain.id });
+    expect(plainDetails.recurrence).toBeNull();
+
+    const rec = okTask(
+      await svc.createTask({
+        ...scope(),
+        title: 'Lavar roupa',
+        recurrence: { frequency: 'weekly', interval: 2, byWeekday: [1, 4], localTime: '09:30' },
+      }),
+    );
+    const recDetails = await svc.getTask({ householdId: f.householdId, taskId: rec.id });
+    expect(recDetails.recurrence).toMatchObject({
+      id: rec.recurrence_rule_id,
+      frequency: 'weekly',
+      interval_count: 2,
+      by_weekday: [1, 4],
+      day_of_month: null,
+      local_time: '09:30',
+      is_active: true,
+    });
+  });
+
+  it('permite configurar recorrência numa tarefa comum e desfazer remove a regra', async () => {
+    const task = okTask(await svc.createTask({ ...scope(), title: 'Regar plantas' }));
+    const updated = await svc.updateTask({
+      ...scope(),
+      taskId: task.id,
+      changes: {},
+      recurrence: { frequency: 'daily', interval: 2, localTime: '08:00' },
+    });
+    expect(updated.ok).toBe(true);
+    if (!updated.ok) return;
+    expect(updated.task.recurrence_rule_id).not.toBeNull();
+    expect(updated.task.due_at).not.toBeNull();
+    expect(updated.recurrence).toMatchObject({
+      frequency: 'daily',
+      interval_count: 2,
+      local_time: '08:00',
+      is_active: true,
+    });
+
+    const undone = await svc.undoLastAction({ ...scope(), taskId: task.id });
+    expect(undone.ok).toBe(true);
+    const afterUndo = await svc.getTask({ householdId: f.householdId, taskId: task.id });
+    expect(afterUndo.task?.recurrence_rule_id).toBeNull();
+    expect(afterUndo.recurrence).toBeNull();
+  });
+
+  it('escopo "this" altera só esta ocorrência e recusa alterar a regra', async () => {
+    const rec = okTask(
+      await svc.createTask({
+        ...scope(),
+        title: 'Tirar lixo',
+        recurrence: { frequency: 'daily', localTime: '20:00' },
+      }),
+    );
+
+    await expect(
+      svc.updateTask({
+        ...scope(),
+        taskId: rec.id,
+        changes: {},
+        recurrenceScope: 'this',
+        recurrence: { frequency: 'weekly', byWeekday: [1], localTime: '10:00' },
+      }),
+    ).rejects.toMatchObject({ code: 'invalid_input' });
+
+    const edited = await svc.updateTask({
+      ...scope(),
+      taskId: rec.id,
+      changes: { title: 'Tirar lixo reciclável' },
+      recurrenceScope: 'this',
+    });
+    expect(edited.ok).toBe(true);
+    const details = await svc.getTask({ householdId: f.householdId, taskId: rec.id });
+    expect(details.task?.title).toBe('Tirar lixo reciclável');
+    expect(details.recurrence).toMatchObject({
+      frequency: 'daily',
+      local_time: '20:00',
+      is_active: true,
+    });
+  });
+
+  it('escopo "following" altera a regra, recalcula prazo e desfazer restaura a regra anterior', async () => {
+    const rec = okTask(
+      await svc.createTask({
+        ...scope(),
+        title: 'Limpar cozinha',
+        recurrence: { frequency: 'daily', localTime: '08:00' },
+      }),
+    );
+
+    const updated = await svc.updateTask({
+      ...scope(),
+      taskId: rec.id,
+      changes: { title: 'Faxina cozinha' },
+      recurrenceScope: 'following',
+      recurrence: { frequency: 'monthly', dayOfMonth: 15, localTime: '14:30' },
+    });
+    expect(updated.ok).toBe(true);
+    if (!updated.ok) return;
+    expect(updated.recurrence).toMatchObject({
+      frequency: 'monthly',
+      day_of_month: 15,
+      local_time: '14:30',
+      is_active: true,
+    });
+
+    const undone = await svc.undoLastAction({ ...scope(), taskId: rec.id });
+    expect(undone.ok).toBe(true);
+    const details = await svc.getTask({ householdId: f.householdId, taskId: rec.id });
+    expect(details.task?.title).toBe('Limpar cozinha');
+    expect(details.recurrence).toMatchObject({
+      frequency: 'daily',
+      day_of_month: null,
+      local_time: '08:00',
+      is_active: true,
+    });
+  });
+
+  it('escopo "following" com stopRecurrence encerra a série e desfazer reativa', async () => {
+    const rec = okTask(
+      await svc.createTask({
+        ...scope(),
+        title: 'Pagar conta',
+        recurrence: { frequency: 'monthly', dayOfMonth: 10, localTime: '09:00' },
+      }),
+    );
+
+    const stopped = await svc.updateTask({
+      ...scope(),
+      taskId: rec.id,
+      changes: {},
+      recurrenceScope: 'following',
+      stopRecurrence: true,
+    });
+    expect(stopped.ok).toBe(true);
+    const afterStop = await svc.getTask({ householdId: f.householdId, taskId: rec.id });
+    expect(afterStop.recurrence?.is_active).toBe(false);
+
+    const undone = await svc.undoLastAction({ ...scope(), taskId: rec.id });
+    expect(undone.ok).toBe(true);
+    const afterUndo = await svc.getTask({ householdId: f.householdId, taskId: rec.id });
+    expect(afterUndo.recurrence?.is_active).toBe(true);
+  });
+});

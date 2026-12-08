@@ -342,11 +342,21 @@ const routes: Route[] = [
       PATCH: async ({ request, params, deps, member }) => {
         const key = idempotencyKey(request);
         const body = await readJson(request);
+        type UpdateInput = Parameters<TaskService['updateTask']>[0];
         return result(
           await deps.tasks.updateTask({
             ...scopeOf(member),
             taskId: params[0] ?? '',
-            changes: body.changes as Parameters<TaskService['updateTask']>[0]['changes'],
+            changes: (body.changes ?? {}) as UpdateInput['changes'],
+            ...(body.recurrence !== undefined && {
+              recurrence: body.recurrence as UpdateInput['recurrence'],
+            }),
+            ...(body.recurrenceScope !== undefined && {
+              recurrenceScope: body.recurrenceScope as UpdateInput['recurrenceScope'],
+            }),
+            ...(body.stopRecurrence !== undefined && {
+              stopRecurrence: body.stopRecurrence as UpdateInput['stopRecurrence'],
+            }),
             idempotencyKey: key,
           }),
         );
