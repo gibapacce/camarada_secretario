@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import type { CreateTaskInput, Task, TaskChanges } from '../lib/api.ts';
 import { useApp } from '../lib/app-context.ts';
+import { BellIcon } from './Icons.tsx';
 import {
   MAX_REMINDERS,
   OFFSET_UNITS,
@@ -88,6 +89,40 @@ export function TaskForm({
   const personal = module === 'personal';
   const remindOptions = [...new Set([...REMIND_PRESETS, ...form.remind])].sort((a, b) => a - b);
   const custom = form.alertMode === 'custom';
+  const hasSchedule = Boolean(form.dueDate) || form.repeat !== 'none';
+  const { reminders } = me.member;
+
+  const prefParts = [
+    ...(reminders.before_24h ? ['24 h antes'] : []),
+    ...(reminders.due ? ['no prazo'] : []),
+    ...(reminders.overdue ? ['diariamente se atrasar'] : []),
+  ];
+  const joinPt = (items: string[]) =>
+    items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} e ${items.at(-1)}`;
+  const prefDescription =
+    prefParts.length > 0
+      ? `Usa o que está ativo nas Preferências (${joinPt(prefParts)}) + os extras abaixo.`
+      : 'Nenhum lembrete padrão ligado nas Preferências; valem só os extras abaixo.';
+
+  const activeAlerts = (() => {
+    const offsets = [...form.remind].sort((a, b) => b - a).map((m) => `${formatOffset(m)} antes`);
+    if (custom) {
+      return [...offsets, ...(form.alertAtDue ? ['na hora do prazo'] : [])];
+    }
+    const items = [...offsets];
+    if (reminders.before_24h && !form.remind.includes(1440)) items.push('24 h antes');
+    if (reminders.due) items.push('no prazo');
+    if (reminders.overdue) items.push('diariamente se atrasar');
+    return items;
+  })();
+
+  const alertSummary = !hasSchedule
+    ? 'Sem data ou repetição definida: nenhum aviso será enviado.'
+    : activeAlerts.length > 0
+      ? `Vai avisar: ${joinPt(activeAlerts)}.`
+      : custom
+        ? 'Nenhum aviso marcado: este item ficará em silêncio.'
+        : 'Nenhum aviso ativo: os lembretes padrão estão desligados nas Preferências.';
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) =>
     setForm((f) => ({ ...f, [key]: value }));
@@ -413,104 +448,143 @@ export function TaskForm({
         </fieldset>
       )}
 
-      <fieldset>
+      <fieldset className="alerts-fieldset">
         <legend>Avisos no Telegram</legend>
-        <div className="weekday-picker" role="radiogroup" aria-label="Quando avisar">
-          <label className="chip-check">
+        {!hasSchedule && (
+          <p className="alert-hint muted">
+            Informe uma data em <strong>Prazo</strong> (ou escolha uma <strong>Repetição</strong>)
+            para ativar os avisos.
+          </p>
+        )}
+        <div className="alert-mode-grid" role="radiogroup" aria-label="Quando avisar">
+          <div className="alert-mode-card" onClick={() => set('alertMode', 'default')}>
             <input
+              id="tf-alert-default"
               type="radio"
               name="tf-alert-mode"
               checked={!custom}
+              aria-describedby="tf-alert-default-hint"
               onChange={() => set('alertMode', 'default')}
             />
-            Padrão das minhas Preferências
-          </label>
-          <label className="chip-check">
+            <span className="alert-mode-body">
+              <label htmlFor="tf-alert-default">Padrão das minhas Preferências</label>
+              <span id="tf-alert-default-hint" className="muted">
+                {prefDescription}
+              </span>
+            </span>
+          </div>
+          <div className="alert-mode-card" onClick={() => set('alertMode', 'custom')}>
             <input
+              id="tf-alert-custom"
               type="radio"
               name="tf-alert-mode"
               checked={custom}
+              aria-describedby="tf-alert-custom-hint"
               onChange={() => set('alertMode', 'custom')}
             />
-            Escolher para este item
-          </label>
+            <span className="alert-mode-body">
+              <label htmlFor="tf-alert-custom">Escolher para este item</label>
+              <span id="tf-alert-custom-hint" className="muted">
+                Ignora as Preferências (sem 24 h antes nem atraso diário) e dispara só o que você
+                marcar abaixo.
+              </span>
+            </span>
+          </div>
         </div>
-        <p className="muted">
-          {custom
-            ? 'Só saem os avisos marcados aqui: nada de 24 h antes nem de atraso diário.'
-            : 'Além dos avisos marcados, valem 24 h antes, no prazo e atrasadas das Preferências.'}
-        </p>
+
         {custom && (
-          <label className="chip-check">
-            <input
-              type="checkbox"
-              checked={form.alertAtDue}
-              onChange={(e) => set('alertAtDue', e.target.checked)}
-            />
-            Na hora do prazo
-          </label>
+          <div className="alert-section">
+            <span className="alert-section-label">No momento do prazo</span>
+            <div className="weekday-picker">
+              <label className="chip-check">
+                <input
+                  type="checkbox"
+                  checked={form.alertAtDue}
+                  onChange={(e) => set('alertAtDue', e.target.checked)}
+                />
+                Na hora do prazo
+              </label>
+            </div>
+          </div>
         )}
-        <div className="weekday-picker" role="group" aria-label="Avisar antes do prazo">
-          {remindOptions.map((minutes) => (
-            <label key={minutes} className="chip-check">
+
+        <div className="alert-section">
+          <span className="alert-section-label">
+            {custom
+              ? `Avisar antes do prazo (até ${MAX_REMINDERS})`
+              : `Avisos extras antes do prazo (opcional, até ${MAX_REMINDERS})`}
+          </span>
+          <div className="weekday-picker" role="group" aria-label="Avisar antes do prazo">
+            {remindOptions.map((minutes) => (
+              <label key={minutes} className="chip-check">
+                <input
+                  type="checkbox"
+                  checked={form.remind.includes(minutes)}
+                  disabled={!form.remind.includes(minutes) && form.remind.length >= MAX_REMINDERS}
+                  onChange={(e) =>
+                    set(
+                      'remind',
+                      e.target.checked
+                        ? [...form.remind, minutes]
+                        : form.remind.filter((m) => m !== minutes),
+                    )
+                  }
+                />
+                {formatOffset(minutes)} antes
+              </label>
+            ))}
+          </div>
+        </div>
+
+        <div className="alert-section">
+          <span className="alert-section-label">Adicionar outro horário antes do prazo</span>
+          <div className="field-row field-row-end">
+            <div className="field">
+              <label htmlFor="tf-extra-amount">Quanto tempo antes</label>
               <input
-                type="checkbox"
-                checked={form.remind.includes(minutes)}
-                disabled={!form.remind.includes(minutes) && form.remind.length >= MAX_REMINDERS}
-                onChange={(e) =>
-                  set(
-                    'remind',
-                    e.target.checked
-                      ? [...form.remind, minutes]
-                      : form.remind.filter((m) => m !== minutes),
-                  )
-                }
+                id="tf-extra-amount"
+                type="number"
+                min={1}
+                placeholder="Ex.: 45"
+                value={extra.amount}
+                onChange={(e) => setExtra((x) => ({ ...x, amount: e.target.value }))}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    addExtraOffset();
+                  }
+                }}
               />
-              {formatOffset(minutes)} antes
-            </label>
-          ))}
-        </div>
-        <p className="muted">Até {MAX_REMINDERS} avisos antes do prazo. Outro horário:</p>
-        <div className="field-row field-row-end">
-          <div className="field">
-            <label htmlFor="tf-extra-amount">Quanto tempo antes</label>
-            <input
-              id="tf-extra-amount"
-              type="number"
-              min={1}
-              value={extra.amount}
-              onChange={(e) => setExtra((x) => ({ ...x, amount: e.target.value }))}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  addExtraOffset();
-                }
-              }}
-            />
+            </div>
+            <div className="field">
+              <label htmlFor="tf-extra-unit">Unidade</label>
+              <select
+                id="tf-extra-unit"
+                value={extra.unit}
+                onChange={(e) => setExtra((x) => ({ ...x, unit: Number(e.target.value) }))}
+              >
+                {OFFSET_UNITS.map((u) => (
+                  <option key={u.value} value={u.value}>
+                    {u.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <button type="button" className="btn" onClick={addExtraOffset}>
+              Adicionar aviso
+            </button>
           </div>
-          <div className="field">
-            <label htmlFor="tf-extra-unit">Unidade</label>
-            <select
-              id="tf-extra-unit"
-              value={extra.unit}
-              onChange={(e) => setExtra((x) => ({ ...x, unit: Number(e.target.value) }))}
-            >
-              {OFFSET_UNITS.map((u) => (
-                <option key={u.value} value={u.value}>
-                  {u.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <button type="button" className="btn" onClick={addExtraOffset}>
-            Adicionar aviso
-          </button>
+          {extraError && (
+            <p className="form-error" role="alert">
+              {extraError}
+            </p>
+          )}
         </div>
-        {extraError && (
-          <p className="form-error" role="alert">
-            {extraError}
-          </p>
-        )}
+
+        <p className="alert-summary" aria-live="polite">
+          <BellIcon size={16} />
+          <span>{alertSummary}</span>
+        </p>
       </fieldset>
 
       {!personal && (

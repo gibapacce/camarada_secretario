@@ -48,7 +48,7 @@ export function PreferencesPage() {
       key: 'before24h',
       checked: reminders.before_24h,
       label: '24 h antes',
-      hint: 'um dia antes do prazo.',
+      hint: 'um dia antes do prazo, para todos os itens no modo padrão.',
     },
   ];
 
@@ -116,8 +116,12 @@ export function PreferencesPage() {
 
       <fieldset className="card" disabled={busy}>
         <legend>Lembretes no Telegram</legend>
+        <p className="muted">
+          Estes são seus avisos padrão: valem para qualquer item com prazo, exceto quando você
+          escolher avisos específicos no próprio item.
+        </p>
         {!me.member.telegram_linked && (
-          <p className="muted">Vincule o Telegram acima para receber os lembretes.</p>
+          <p className="alert-hint muted">Vincule o Telegram acima para receber os lembretes.</p>
         )}
         {REMINDERS.map((r) => (
           <label key={r.key} className="radio">

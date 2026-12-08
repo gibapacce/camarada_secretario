@@ -693,6 +693,110 @@ fieldset legend {
   accent-color: var(--red-700);
 }
 
+/* Avisos no Telegram (formulário e preferências) */
+.alerts-fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.alert-hint {
+  margin: 0;
+  padding: 0.55rem 0.75rem;
+  font-size: 0.86rem;
+  background: var(--cream);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-sm);
+}
+
+.alert-mode-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 0.65rem;
+}
+
+.alert-mode-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  cursor: pointer;
+  transition:
+    background var(--dur) var(--ease),
+    border-color var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease);
+}
+
+.alert-mode-card:hover {
+  border-color: var(--red-700);
+}
+
+.alert-mode-card:has(input:checked) {
+  background: var(--gold-100);
+  border-color: var(--gold-600);
+  box-shadow: var(--shadow-xs);
+}
+
+.alert-mode-card input {
+  min-height: auto;
+  margin-top: 0.2rem;
+  accent-color: var(--red-700);
+  flex-shrink: 0;
+}
+
+.alert-mode-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  font-size: 0.86rem;
+  line-height: 1.4;
+}
+
+.alert-mode-body label {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.alert-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.alert-section .weekday-picker {
+  margin-bottom: 0;
+}
+
+.alert-section-label {
+  font-size: 0.84rem;
+  font-weight: 650;
+  color: var(--muted);
+}
+
+.alert-summary {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin: 0;
+  padding: 0.65rem 0.85rem;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--gold-600);
+  font-size: 0.88rem;
+  font-weight: 550;
+  color: var(--ink);
+}
+
+.alert-summary .icon {
+  color: var(--red-700);
+}
+
 .agenda-day {
   margin: 1.5rem 0 0.6rem;
   font-size: 1rem;
