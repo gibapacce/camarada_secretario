@@ -58,6 +58,7 @@ import {
   moduleQuestion,
   nextCard,
   outOfScopeReply,
+  summaryPreferenceReply,
   taskLine,
   unknownReply,
   type BatchField,
@@ -847,6 +848,36 @@ export function createAssistant(deps: AssistantDeps) {
         return intent.mode === 'guided'
           ? 'Modo Aprendiz ligado: vou confirmar antes de concluir ou cancelar e dar dicas.'
           : 'Modo Aprendiz desligado. A ajuda continua disponível: diga "ajuda".';
+      }
+      case 'set_summary': {
+        const current = turn.member.member.summaries;
+        const summaries =
+          intent.kind === 'daily'
+            ? {
+                dailyEnabled: intent.enabled,
+                ...(intent.time && { dailyTime: intent.time }),
+              }
+            : {
+                weeklyEnabled: intent.enabled,
+                ...(intent.time && { weeklyTime: intent.time }),
+                ...(intent.day !== undefined && { weeklyDay: intent.day }),
+              };
+        await write(turn, null, undefined, () =>
+          deps.members.updatePreferences(
+            { householdId: turn.member.member.household_id, actorMemberId: turn.member.member.id },
+            { summaries },
+          ),
+        );
+        turn.changed = true;
+        const time =
+          intent.time ?? (intent.kind === 'daily' ? current.daily_time : current.weekly_time);
+        const day = intent.kind === 'weekly' ? (intent.day ?? current.weekly_day) : undefined;
+        return summaryPreferenceReply(turn.rc.intensity, {
+          kind: intent.kind,
+          enabled: intent.enabled,
+          time,
+          ...(day !== undefined && { day }),
+        });
       }
       case 'create_task':
         return createTask(turn, intent);

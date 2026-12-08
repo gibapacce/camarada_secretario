@@ -24,6 +24,14 @@ export interface MemberContext {
     telegram_linked: boolean;
     /** Lembretes pelo Telegram que esta pessoa quer receber. */
     reminders: { before_24h: boolean; due: boolean; overdue: boolean };
+    /** Resumos automáticos pelo Telegram (adesão e horário por pessoa). */
+    summaries: {
+      daily_enabled: boolean;
+      daily_time: string;
+      weekly_enabled: boolean;
+      weekly_day: number;
+      weekly_time: string;
+    };
   };
   household: {
     id: string;
@@ -39,6 +47,8 @@ export interface MemberContext {
   members: { id: string; display_name: string; role: 'owner' | 'member' }[];
 }
 
+const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+
 export const preferencesSchema = z
   .object({
     personaIntensity: z.enum(['off', 'light', 'full']).optional(),
@@ -51,17 +61,26 @@ export const preferencesSchema = z
       })
       .strict()
       .optional(),
+    summaries: z
+      .object({
+        dailyEnabled: z.boolean().optional(),
+        dailyTime: hhmm.optional(),
+        weeklyEnabled: z.boolean().optional(),
+        weeklyDay: z.number().int().min(0).max(6).optional(),
+        weeklyTime: hhmm.optional(),
+      })
+      .strict()
+      .optional(),
   })
   .strict()
   .refine(
     (p) =>
       p.personaIntensity ||
       p.guidanceMode ||
-      (p.reminders && Object.values(p.reminders).some((v) => v !== undefined)),
+      (p.reminders && Object.values(p.reminders).some((v) => v !== undefined)) ||
+      (p.summaries && Object.values(p.summaries).some((v) => v !== undefined)),
     'nenhuma preferência informada',
   );
-
-const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 
 export const householdSettingsSchema = z
   .object({
@@ -177,6 +196,11 @@ export function createMemberService(db: DbClient) {
         p_remind_before_24h: parsed.data.reminders?.before24h,
         p_remind_due: parsed.data.reminders?.due,
         p_remind_overdue: parsed.data.reminders?.overdue,
+        p_daily_summary_enabled: parsed.data.summaries?.dailyEnabled,
+        p_daily_summary_time: parsed.data.summaries?.dailyTime,
+        p_weekly_summary_enabled: parsed.data.summaries?.weeklyEnabled,
+        p_weekly_summary_day: parsed.data.summaries?.weeklyDay,
+        p_weekly_summary_time: parsed.data.summaries?.weeklyTime,
       });
     },
 

@@ -6,6 +6,38 @@ import type { Task, TaskModule } from './tasks.ts';
 export type ReminderType = 'before_24h' | 'before' | 'due' | 'overdue';
 export type ReminderOutcome = 'sent' | 'retry' | 'failed';
 export type HealthAlertType = 'repeated_failures' | 'no_reminders_24h' | 'household_inactive';
+export type SummaryType = 'daily' | 'weekly';
+
+export interface SummaryTodayItem {
+  title: string;
+  due_at: string;
+  assignee_name: string | null;
+}
+
+export interface SummaryMemberCount {
+  name: string;
+  count: number;
+}
+
+export interface SummaryJob {
+  id: string;
+  type: SummaryType;
+  attempt: number;
+  chat_id: number;
+  intensity: PersonaIntensity;
+  timezone: string;
+  household_name: string;
+  local_day: string;
+  stats: {
+    open: number;
+    overdue: number;
+    due_today: number;
+    due_week: number;
+    completed_week: number;
+    today_items: SummaryTodayItem[];
+    completed_by: SummaryMemberCount[];
+  };
+}
 
 export interface SystemHealth {
   status: 'ok' | 'degraded';
@@ -144,18 +176,54 @@ export function createReminderService(db: DbClient) {
       return (result ?? []) as HealthAlert[];
     },
 
-    /** Limpeza diária: histórico de lembretes, tarefas de treino e alertas antigos. */
+    /** Gera e reserva os resumos automáticos (diário e semanal) devidos agora. */
+    async claimSummaries(options: z.input<typeof claimSchema> = {}): Promise<SummaryJob[]> {
+      const parsed = claimSchema.safeParse(options);
+      if (!parsed.success) {
+        throw new DomainError('invalid_input', z.prettifyError(parsed.error));
+      }
+      const result = await db.call('claim_summaries', {
+        p_now: parsed.data.now?.toISOString(),
+        p_limit: parsed.data.limit,
+      });
+      return (result ?? []) as SummaryJob[];
+    },
+
+    async finishSummary(
+      id: string,
+      outcome: ReminderOutcome,
+      error?: string,
+      now?: Date,
+      options?: { attempt?: number; retryAfterSeconds?: number },
+    ): Promise<{ ok: boolean; status?: string; next_attempt_at?: string; error?: string }> {
+      return (await db.call('finish_summary', {
+        p_id: id,
+        p_outcome: outcome,
+        p_error: error?.slice(0, 100),
+        p_now: now?.toISOString(),
+        ...(options?.attempt !== undefined && { p_attempt: options.attempt }),
+        ...(options?.retryAfterSeconds !== undefined && {
+          p_retry_after_seconds: options.retryAfterSeconds,
+        }),
+      })) as { ok: boolean; status?: string; next_attempt_at?: string; error?: string };
+    },
+
+    /** Limpeza diária: histórico de lembretes, tarefas de treino, alertas e resumos antigos. */
     async cleanup(now?: Date): Promise<{
       reminders: number;
       tutorialTasks: number;
       healthAlerts: number;
+      summaries: number;
     }> {
       const reminders = (await db.call('cleanup_reminders', {})) as number;
       const tutorialTasks = (await db.call('cleanup_tutorial_tasks', {})) as number;
       const healthAlerts = (await db.call('cleanup_health_alerts', {
         ...(now && { p_now: now.toISOString() }),
       })) as number;
-      return { reminders, tutorialTasks, healthAlerts };
+      const summaries = (await db.call('cleanup_summaries', {
+        ...(now && { p_now: now.toISOString() }),
+      })) as number;
+      return { reminders, tutorialTasks, healthAlerts, summaries };
     },
   };
 }

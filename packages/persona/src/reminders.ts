@@ -146,3 +146,89 @@ export function healthAlertMessage(input: HealthAlertInput): string {
         : `${greeting}\nA casa está sem movimento há mais de 24 h — nenhuma tarefa, interação ou lembrete saiu desde ontem. Tudo em ordem por aí?`;
   }
 }
+
+export type SummaryType = 'daily' | 'weekly';
+
+export interface SummaryTodayItem {
+  title: string;
+  dueAt: string;
+  assigneeName: string | null;
+}
+
+export interface SummaryMemberCount {
+  name: string;
+  count: number;
+}
+
+export interface SummaryMessageInput {
+  type: SummaryType;
+  intensity: PersonaIntensity;
+  timezone: string;
+  stats: {
+    open: number;
+    overdue: number;
+    dueToday: number;
+    dueWeek: number;
+    completedWeek: number;
+    todayItems: SummaryTodayItem[];
+    completedBy: SummaryMemberCount[];
+  };
+}
+
+/** Resumo automático (diário ou semanal) das tarefas da casa enviado pelo Telegram. */
+export function summaryMessage(input: SummaryMessageInput): string {
+  const { type, intensity, timezone, stats } = input;
+  const sharedLabel = intensity === 'off' ? 'Os dois' : 'Coletiva';
+
+  if (type === 'daily') {
+    const head =
+      intensity === 'off'
+        ? '📊 Resumo do dia'
+        : intensity === 'light'
+          ? '📊 Resumo do dia, camarada'
+          : '📊 Resumo do dia, camarada 🐱🚩';
+    const lines = [
+      head,
+      '',
+      `Hoje: ${stats.dueToday} · Atrasadas: ${stats.overdue} · Pendentes: ${stats.open}`,
+    ];
+    if (stats.todayItems.length > 0) {
+      lines.push('');
+      for (const item of stats.todayItems) {
+        const { time } = utcToZonedInput(item.dueAt, timezone);
+        const when = time === '23:59' ? 'dia todo' : time.replace(':', 'h');
+        const who = item.assigneeName ?? sharedLabel;
+        lines.push(`• ${iconFor(item.title)} ${capitalizeFirst(item.title)} — ${when} (${who})`);
+      }
+      if (stats.dueToday > stats.todayItems.length) {
+        lines.push(`…e mais ${stats.dueToday - stats.todayItems.length} para hoje.`);
+      }
+    } else if (stats.overdue === 0) {
+      lines.push(
+        '',
+        intensity === 'off'
+          ? 'Nenhuma tarefa vencendo hoje.'
+          : 'Nenhuma tarefa vencendo hoje — dia tranquilo!',
+      );
+    }
+    return lines.join('\n');
+  }
+
+  const head =
+    intensity === 'off'
+      ? '📊 Resumo da semana'
+      : intensity === 'light'
+        ? '📊 Balanço da semana, camarada'
+        : '📊 Balanço da semana, camarada 🐱🚩';
+  const lines = [
+    head,
+    '',
+    `Concluídas (7 dias): ${stats.completedWeek} · Pendentes: ${stats.open} · Atrasadas: ${stats.overdue}`,
+    `Próximos 7 dias: ${stats.dueWeek}`,
+  ];
+  if (stats.completedBy.length > 0) {
+    const byMember = stats.completedBy.map((m) => `${m.name} ${m.count}`).join(', ');
+    lines.push(`Por pessoa: ${byMember}.`);
+  }
+  return lines.join('\n');
+}

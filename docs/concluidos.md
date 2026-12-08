@@ -7,6 +7,20 @@ Registro do que já foi entregue, do mais novo para o mais antigo. O que ainda f
 branch (ou PR) e uma ou duas linhas do que mudou, mais links. O detalhe longo mora em
 [architecture.md](architecture.md), [persona.md](persona.md) e [telegram.md](telegram.md), não aqui.
 
+## 08/12/2026 — Envio automático dos resumos diário e semanal pelo Telegram
+
+Adicionadas preferências individuais de resumo diário e semanal (`daily_summary_enabled/time`,
+`weekly_summary_enabled/day/time`) e fila deduplicada `summary_deliveries`
+(`20261208150000_scheduled_summaries.sql`) respeitando fuso horário e silêncio da casa. O Cron `*/5`
+passou a rodar `runSummaries` (e o diário limpa entregas antigas via `cleanup_summaries`), o bot
+aceita comandos de adesão/horário (`set_summary`) e o painel ganhou a seção **Resumos automáticos
+no Telegram** em [PreferencesPage.tsx](../apps/web/src/pages/PreferencesPage.tsx). Branch
+`feat/resumos-automaticos-telegram`.
+([migration](../supabase/migrations/20261208150000_scheduled_summaries.sql),
+[db](../packages/db/src/reminders.ts), [persona](../packages/persona/src/reminders.ts),
+[assistente](../packages/assistant/src/rules.ts), [Worker](../apps/worker/src/reminders.ts),
+[Preferências](../apps/web/src/pages/PreferencesPage.tsx))
+
 ## 08/12/2026 — Busca sem acentos, filtros, ordenação e paginação em `/api/tasks` e na lista de tarefas (`PERF-02`)
 
 Atualizada a função SQL `list_tasks` (`20261208140000_list_tasks_search_pagination.sql`) com helper

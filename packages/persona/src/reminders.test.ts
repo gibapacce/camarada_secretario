@@ -3,6 +3,7 @@ import {
   healthAlertMessage,
   reminderActionReply,
   reminderMessage,
+  summaryMessage,
   type ReminderActionInput,
   type ReminderActionView,
   type ReminderInput,
@@ -125,5 +126,56 @@ describe('healthAlertMessage', () => {
     expect(healthAlertMessage({ type: 'household_inactive', intensity: 'full' })).toContain(
       'camarada secretário',
     );
+  });
+});
+
+describe('summaryMessage', () => {
+  it('formata resumo diário com itens de hoje e versão neutra', () => {
+    const text = summaryMessage({
+      type: 'daily',
+      intensity: 'off',
+      timezone: tz,
+      stats: {
+        open: 4,
+        overdue: 1,
+        dueToday: 2,
+        dueWeek: 3,
+        completedWeek: 5,
+        todayItems: [
+          { title: 'lavar a louça', dueAt: '2026-12-08T23:00:00.000Z', assigneeName: 'Ana' },
+          { title: 'tirar o lixo', dueAt: '2026-12-09T02:59:00.000Z', assigneeName: null },
+        ],
+        completedBy: [],
+      },
+    });
+    expect(text).toContain('📊 Resumo do dia');
+    expect(text).not.toContain('camarada');
+    expect(text).toContain('Hoje: 2 · Atrasadas: 1 · Pendentes: 4');
+    expect(text).toContain('Lavar a louça — 20h00 (Ana)');
+    expect(text).toContain('Tirar o lixo — dia todo (Os dois)');
+  });
+
+  it('formata resumo semanal com balanço por pessoa e persona completa', () => {
+    const text = summaryMessage({
+      type: 'weekly',
+      intensity: 'full',
+      timezone: tz,
+      stats: {
+        open: 3,
+        overdue: 0,
+        dueToday: 0,
+        dueWeek: 2,
+        completedWeek: 6,
+        todayItems: [],
+        completedBy: [
+          { name: 'Ana', count: 4 },
+          { name: 'Pedro', count: 2 },
+        ],
+      },
+    });
+    expect(text).toContain('📊 Balanço da semana, camarada 🐱🚩');
+    expect(text).toContain('Concluídas (7 dias): 6 · Pendentes: 3 · Atrasadas: 0');
+    expect(text).toContain('Próximos 7 dias: 2');
+    expect(text).toContain('Por pessoa: Ana 4, Pedro 2.');
   });
 });

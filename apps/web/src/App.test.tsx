@@ -67,6 +67,13 @@ function context(intensity: PersonaIntensity): MemberContext {
       tips_seen: [],
       telegram_linked: false,
       reminders: { before_24h: false, due: true, overdue: true },
+      summaries: {
+        daily_enabled: false,
+        daily_time: '08:00',
+        weekly_enabled: false,
+        weekly_day: 0,
+        weekly_time: '19:00',
+      },
     },
     household: {
       id: HOUSE,
@@ -771,6 +778,34 @@ describe('App', () => {
     fireEvent.click(screen.getByLabelText(/24 h antes/));
     await waitFor(() =>
       expect(api.updatePreferences).toHaveBeenCalledWith({ reminders: { before24h: true } }),
+    );
+  });
+
+  it('salva adesão e horário dos resumos automáticos no Telegram', async () => {
+    const api = fakeApi('full');
+    renderApp({ auth: fakeAuth(true), api }, '/preferencias');
+    fireEvent.click(await screen.findByLabelText(/Resumo diário/));
+    fireEvent.change(screen.getByLabelText('Horário do resumo diário'), {
+      target: { value: '07:30' },
+    });
+    fireEvent.click(screen.getByLabelText(/Resumo semanal/));
+    fireEvent.change(screen.getByLabelText('Dia do resumo semanal'), {
+      target: { value: '5' },
+    });
+    fireEvent.change(screen.getByLabelText('Horário do resumo semanal'), {
+      target: { value: '18:00' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar resumos' }));
+    await waitFor(() =>
+      expect(api.updatePreferences).toHaveBeenCalledWith({
+        summaries: {
+          dailyEnabled: true,
+          dailyTime: '07:30',
+          weeklyEnabled: true,
+          weeklyDay: 5,
+          weeklyTime: '18:00',
+        },
+      }),
     );
   });
 

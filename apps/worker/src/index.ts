@@ -20,7 +20,7 @@ import {
 } from '@camarada/db';
 import { handleApi, type ApiDeps } from './api.ts';
 import { getTokenVerifier } from './auth.ts';
-import { runDailyCleanup, runHealthAlerts, runReminders } from './reminders.ts';
+import { runDailyCleanup, runHealthAlerts, runReminders, runSummaries } from './reminders.ts';
 import { SupabaseStorage } from './storage.ts';
 import { createTelegramClient, handleTelegramWebhook, type TelegramDeps } from './telegram.ts';
 
@@ -155,6 +155,10 @@ export async function runScheduled(cron: string, env: Env, now?: Date): Promise<
   const result = await runReminders(reminderDeps, now);
   if (result.sent + result.retry + result.failed > 0) {
     console.warn('reminders', result);
+  }
+  const summaries = await runSummaries(reminderDeps, now);
+  if (summaries.sent + summaries.retry + summaries.failed > 0) {
+    console.warn('summaries', summaries);
   }
   const alerts = await runHealthAlerts(reminderDeps, now);
   if (alerts.sent + alerts.failed > 0) {

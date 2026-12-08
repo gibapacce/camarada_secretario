@@ -277,6 +277,7 @@ const HELP_TOPICS: Record<string, string> = {
     '⏰ Lembretes pelo Telegram:',
     '• Vêm ligados: aviso no horário do prazo e resumo de atrasadas (1x por dia, de manhã).',
     '• Avisos antes: diga "me avisa 1 hora antes" (até 3 avisos) ou ajuste no cartão antes de confirmar.',
+    '• Resumos automáticos: "ativar resumo diário às 8h", "ativar resumo semanal domingo às 19h" ou configure no painel.',
     '• Nos lembretes você pode tocar nos botões para Concluir, Adiar 1 h ou jogar para Amanhã.',
     '• Das 21h às 9h fico em silêncio. Ajuste suas preferências no painel ("/painel").',
   ].join('\n'),
@@ -562,4 +563,36 @@ export function modeReply(intensity: PersonaIntensity): string {
     return 'Entendido: modo sério ativado. Sem piadas, só tarefas. Diga "modo camarada" para voltar.';
   if (intensity === 'light') return 'Modo leve ativado. Pouca piada, muito trabalho.';
   return 'Miau! Modo camarada ativado. 🐱🚩 O Comitê Central Felino está de volta.';
+}
+
+const WEEKDAY_NAMES = [
+  'domingo',
+  'segunda-feira',
+  'terça-feira',
+  'quarta-feira',
+  'quinta-feira',
+  'sexta-feira',
+  'sábado',
+] as const;
+
+export function summaryPreferenceReply(
+  intensity: PersonaIntensity,
+  input: { kind: 'daily' | 'weekly'; enabled: boolean; time: string; day?: number },
+): string {
+  const label = input.kind === 'daily' ? 'Resumo diário' : 'Resumo semanal';
+  const timeText = input.time.endsWith(':00')
+    ? `${Number(input.time.slice(0, 2))}h`
+    : input.time.replace(':', 'h');
+  if (!input.enabled) {
+    return intensity === 'off'
+      ? `${label} automático desativado.`
+      : `${label} automático desativado, camarada.`;
+  }
+  const when =
+    input.kind === 'weekly' && input.day !== undefined
+      ? `todo ${WEEKDAY_NAMES[input.day]} às ${timeText}`
+      : `todo dia às ${timeText}`;
+  return intensity === 'off'
+    ? `${label} automático ativado (${when}).`
+    : `${label} automático ativado (${when}), camarada.`;
 }

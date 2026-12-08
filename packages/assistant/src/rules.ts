@@ -1,6 +1,6 @@
 import { normalizeText } from '@camarada/shared';
 import { fold, parseWhen } from './dates.ts';
-import type { Intent, TaskRef } from './intents.ts';
+import type { Intent, IntentOf, TaskRef } from './intents.ts';
 
 export interface RuleContext {
   today: string;
@@ -153,6 +153,77 @@ export function buildCreate(
   } as Intent;
 }
 
+const SUMMARY_WEEKDAYS: Record<string, number> = {
+  domingo: 0,
+  dom: 0,
+  segunda: 1,
+  'segunda-feira': 1,
+  seg: 1,
+  terca: 2,
+  'terca-feira': 2,
+  ter: 2,
+  quarta: 3,
+  'quarta-feira': 3,
+  qua: 3,
+  quinta: 4,
+  'quinta-feira': 4,
+  qui: 4,
+  sexta: 5,
+  'sexta-feira': 5,
+  sex: 5,
+  sabado: 6,
+  sab: 6,
+};
+
+function parseSummaryTime(raw: string): string | null {
+  const m = /(?:^|\s)(?:as\s+)?(\d{1,2})(?::(\d{2})|h(\d{2})?)(?:\s|$)/.exec(raw);
+  if (!m) return null;
+  const h = Number(m[1]);
+  const min = Number(m[2] ?? m[3] ?? '0');
+  if (h < 0 || h > 23 || min < 0 || min > 59) return null;
+  return `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
+}
+
+function parseSummaryPreference(n: string): IntentOf<'set_summary'> | null {
+  const off =
+    /^(?:desativar|desligar|parar|cancelar|sem)\s+(?:o\s+)?resumo\s+(diario|semanal)$/.exec(n);
+  if (off) {
+    return {
+      type: 'set_summary',
+      kind: off[1] === 'diario' ? 'daily' : 'weekly',
+      enabled: false,
+    };
+  }
+  const on =
+    /^(?:(?:ativar|ligar|quero|receber)\s+(?:o\s+)?)?resumo\s+(diario|semanal)(?:\s+(.*))?$/.exec(
+      n,
+    );
+  if (!on) return null;
+  const kind = on[1] === 'diario' ? 'daily' : 'weekly';
+  const rest = (on[2] ?? '').trim();
+  const hasExplicitAction = /^(?:ativar|ligar|quero|receber)\b/.test(n);
+  if (!hasExplicitAction && !rest) return null;
+
+  const time = rest ? parseSummaryTime(rest) : null;
+  let day: number | undefined;
+  if (kind === 'weekly' && rest) {
+    for (const [token, dow] of Object.entries(SUMMARY_WEEKDAYS)) {
+      if (new RegExp(`(?:^|\\s)(?:no|na|todo|toda|aos?|as)?\\s*${token}(?:\\s|$)`).test(rest)) {
+        day = dow;
+        break;
+      }
+    }
+  }
+  if (!hasExplicitAction && !time && day === undefined) return null;
+  return {
+    type: 'set_summary',
+    kind,
+    enabled: true,
+    ...(time && { time }),
+    ...(day !== undefined && { day }),
+  };
+}
+
 /** Comandos da Missão de Treino. Os curtos ("depois", "pular") só valem com o treino em curso. */
 function parseTraining(n: string, ctx: RuleContext): Intent | null {
   const running = ctx.training !== undefined;
@@ -236,6 +307,8 @@ export function parseRules(text: string, ctx: RuleContext): Intent | null {
   if (/^modo normal$/.test(n)) return { type: 'set_guidance', mode: 'normal' };
 
   if (/^(?:\/?desfazer|desfaz|errei|volta|voltar)$/.test(n)) return { type: 'undo' };
+  const summaryPref = parseSummaryPreference(n);
+  if (summaryPref) return summaryPref;
   if (/^(?:\/?resumo|balanco|assembleia)(?: da semana)?$/.test(n))
     return { type: 'weekly_summary' };
 

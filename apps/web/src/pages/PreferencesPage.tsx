@@ -144,12 +144,164 @@ export function PreferencesPage() {
         </p>
       </fieldset>
 
+      <SummariesSection />
+
       <HouseholdSettingsSection />
 
       <p role="status" aria-live="polite">
         {status}
       </p>
     </section>
+  );
+}
+
+const SUMMARY_WEEKDAYS = [
+  { value: 0, label: 'Domingo' },
+  { value: 1, label: 'Segunda-feira' },
+  { value: 2, label: 'Terça-feira' },
+  { value: 3, label: 'Quarta-feira' },
+  { value: 4, label: 'Quinta-feira' },
+  { value: 5, label: 'Sexta-feira' },
+  { value: 6, label: 'Sábado' },
+];
+
+function SummariesSection() {
+  const { api, me, refresh } = useApp();
+  const s = me.member.summaries;
+  const h = me.household;
+  const quiet = h.quiet_start !== h.quiet_end;
+  const [dailyEnabled, setDailyEnabled] = useState(s.daily_enabled);
+  const [dailyTime, setDailyTime] = useState(s.daily_time);
+  const [weeklyEnabled, setWeeklyEnabled] = useState(s.weekly_enabled);
+  const [weeklyDay, setWeeklyDay] = useState(String(s.weekly_day));
+  const [weeklyTime, setWeeklyTime] = useState(s.weekly_time);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setStatus(null);
+    setError(null);
+    try {
+      await api.updatePreferences({
+        summaries: {
+          dailyEnabled,
+          dailyTime,
+          weeklyEnabled,
+          weeklyDay: Number(weeklyDay),
+          weeklyTime,
+        },
+      });
+      setStatus('Resumos automáticos salvos.');
+      refresh();
+    } catch (err) {
+      if (outcomeUnknown(err)) {
+        setError('Não consegui confirmar se os resumos foram salvos. Confira as opções.');
+        refresh();
+      } else {
+        setError(`${errorText(err)} Nada foi alterado.`);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={(e) => void submit(e)}>
+      <fieldset className="card" disabled={busy}>
+        <legend>Resumos automáticos no Telegram</legend>
+        <p className="muted">
+          Receba um panorama das tarefas da casa no horário que preferir (fuso {h.timezone}).
+          {quiet
+            ? ` Se o horário cair no silêncio (${hour(h.quiet_start)}–${hour(h.quiet_end)}), o envio espera o fim do silêncio.`
+            : ''}
+        </p>
+        {!me.member.telegram_linked && (
+          <p className="alert-hint muted">Vincule o Telegram acima para receber os resumos.</p>
+        )}
+        <label className="radio">
+          <input
+            type="checkbox"
+            checked={dailyEnabled}
+            onChange={(e) => setDailyEnabled(e.target.checked)}
+          />
+          <span>
+            <strong>Resumo diário</strong>
+            <span className="muted"> — tarefas de hoje, atrasadas e total pendente.</span>
+          </span>
+        </label>
+        {dailyEnabled && (
+          <div className="field-row">
+            <div className="field">
+              <label htmlFor="pref-daily-summary-time">Horário do resumo diário</label>
+              <input
+                id="pref-daily-summary-time"
+                type="time"
+                value={dailyTime}
+                onChange={(e) => setDailyTime(e.target.value)}
+                required
+              />
+            </div>
+          </div>
+        )}
+        <label className="radio">
+          <input
+            type="checkbox"
+            checked={weeklyEnabled}
+            onChange={(e) => setWeeklyEnabled(e.target.checked)}
+          />
+          <span>
+            <strong>Resumo semanal</strong>
+            <span className="muted"> — balanço dos últimos 7 dias e próximos vencimentos.</span>
+          </span>
+        </label>
+        {weeklyEnabled && (
+          <div className="field-row">
+            <div className="field">
+              <label htmlFor="pref-weekly-summary-day">Dia do resumo semanal</label>
+              <select
+                id="pref-weekly-summary-day"
+                value={weeklyDay}
+                onChange={(e) => setWeeklyDay(e.target.value)}
+              >
+                {SUMMARY_WEEKDAYS.map((d) => (
+                  <option key={d.value} value={d.value}>
+                    {d.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="pref-weekly-summary-time">Horário do resumo semanal</label>
+              <input
+                id="pref-weekly-summary-time"
+                type="time"
+                value={weeklyTime}
+                onChange={(e) => setWeeklyTime(e.target.value)}
+                required
+              />
+            </div>
+          </div>
+        )}
+        <div className="actions">
+          <button type="submit" className="btn btn-primary">
+            Salvar resumos
+          </button>
+        </div>
+        {status && (
+          <p role="status" aria-live="polite">
+            {status}
+          </p>
+        )}
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
+      </fieldset>
+    </form>
   );
 }
 
