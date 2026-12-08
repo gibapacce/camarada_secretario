@@ -7,6 +7,7 @@
 **Categorias:** `[BUG]` · `[BACKEND]` · `[IA]` · `[FEAT]` · `[UX]` · `[SEC]` · `[OBS]` · `[TEST]` · `[DOC]`
 
 **Prioridades:**
+
 - 🔴 **CRÍTICO** — Bloqueia funcionalidade essencial ou representa risco alto
 - 🟠 **ALTO** — Impacto significativo na experiência ou confiabilidade
 - 🟡 **MÉDIO** — Melhoria importante mas não urgente
@@ -45,12 +46,6 @@
   - **Solução:** Criar migration com `seq BIGSERIAL NOT NULL UNIQUE PER TASK`; alterar `undo_last_action` para usar `max(seq)`
   - **Esforço:** M (1 dia)
   - **Arquivos:** `supabase/migrations/`, `supabase/migrations/20261207100000_task_batches.sql`
-
-- [ ] 🔴 **[BUG] Tornar o backup restaurável e detectar cópias incompletas**
-  - **Problema:** Roteiro atual não trata `task_events.seq` (`GENERATED ALWAYS AS IDENTITY`); script termina com sucesso mesmo se fotos falharem
-  - **Solução:** Aceite restauração com tarefas recorrentes, histórico e fotos em ambiente descartável; preservar ordem dos eventos; sinalizar cópia parcial; documentar exclusões intencionais
-  - **Esforço:** M (1 dia)
-  - **Arquivos:** `scripts/backup.mjs`, `docs/operacao.md`
 
 - [ ] 🔴 **[BUG] Fazer os botões "Desfazer" reverterem a ação a que se referem**
   - **Problema:** Botões chamam `undo_last_action` que desfaz a última ação, não a ação do botão
@@ -93,12 +88,6 @@
   - **Arquivos:** `packages/assistant/src/rules.ts`, `apps/worker/src/api.ts`
 
 ### Testes
-
-- [ ] 🟠 **[TEST] Teste de restauração do backup** (Oportunidade #2)
-  - **Problema:** Nenhuma validação de que recuperação funciona
-  - **Solução:** Validar uma única vez que a recuperação funciona
-  - **Esforço:** M
-  - **Arquivos:** `scripts/backup.mjs`
 
 - [ ] 🟠 **[TEST] Isolamento da Agenda não testado end-to-end na API** (TEST-01)
   - **Problema:** Sem testes de que Alice não vê items pessoais de Bob via API
