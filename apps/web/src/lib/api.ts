@@ -11,6 +11,8 @@ import { errorMessage } from '@camarada/persona';
 
 export type {
   MemberContext,
+  RecurrenceRule,
+  RecurrenceScope,
   Task,
   TaskCounts,
   TaskEvent,
@@ -59,9 +61,16 @@ export interface ListParams {
 
 export interface RecurrenceInput {
   frequency: 'daily' | 'weekly' | 'monthly';
+  interval?: number;
   byWeekday?: number[];
   dayOfMonth?: number;
   localTime: string;
+}
+
+export interface UpdateTaskOptions {
+  recurrence?: RecurrenceInput;
+  recurrenceScope?: 'this' | 'following';
+  stopRecurrence?: boolean;
 }
 
 export interface CreateTaskInput {
@@ -142,7 +151,12 @@ export interface Api {
   taskCounts(): Promise<TaskCounts>;
   getTask(id: string): Promise<TaskDetailsResult>;
   createTask(input: CreateTaskInput, key: string): Promise<TaskResult>;
-  updateTask(id: string, changes: TaskChanges, key: string): Promise<TaskResult>;
+  updateTask(
+    id: string,
+    changes: TaskChanges,
+    key: string,
+    options?: UpdateTaskOptions,
+  ): Promise<TaskResult>;
   taskAction(
     id: string,
     action: TaskAction,
@@ -237,7 +251,8 @@ export function createApi(
     taskCounts: () => request('GET', '/api/summary'),
     getTask: (id) => request('GET', `/api/tasks/${enc(id)}`),
     createTask: (input, key) => request('POST', '/api/tasks', input, key),
-    updateTask: (id, changes, key) => request('PATCH', `/api/tasks/${enc(id)}`, { changes }, key),
+    updateTask: (id, changes, key, options) =>
+      request('PATCH', `/api/tasks/${enc(id)}`, { changes, ...options }, key),
     taskAction: (id, action, key, stopRecurrence) =>
       request(
         'POST',

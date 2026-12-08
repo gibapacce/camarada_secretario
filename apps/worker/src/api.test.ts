@@ -381,6 +381,43 @@ describe('tarefas', () => {
     ]);
   });
 
+  it('devolve regra de recorrência nos detalhes e permite editar série no PATCH', async () => {
+    const created = await call('POST', '/api/tasks', {
+      as: users.ana,
+      body: {
+        title: 'Lavar banheiro',
+        recurrence: { frequency: 'weekly', byWeekday: [1], localTime: '09:00' },
+      },
+    });
+    const id = created.body.task.id as string;
+
+    const details = await call('GET', `/api/tasks/${id}`, { as: users.ana });
+    expect(details.status).toBe(200);
+    expect(details.body.recurrence).toMatchObject({
+      frequency: 'weekly',
+      interval_count: 1,
+      by_weekday: [1],
+      local_time: '09:00',
+      is_active: true,
+    });
+
+    const edited = await call('PATCH', `/api/tasks/${id}`, {
+      as: users.ana,
+      body: {
+        changes: {},
+        recurrenceScope: 'following',
+        recurrence: { frequency: 'daily', interval: 2, localTime: '08:00' },
+      },
+    });
+    expect(edited.status).toBe(200);
+    expect(edited.body.recurrence).toMatchObject({
+      frequency: 'daily',
+      interval_count: 2,
+      local_time: '08:00',
+      is_active: true,
+    });
+  });
+
   it('exige chave de idempotência e não duplica com a mesma chave', async () => {
     const missing = await call('POST', '/api/tasks', {
       as: users.ana,

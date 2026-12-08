@@ -4,7 +4,7 @@ import { TaskBadges, priorityLabel, STATUS_LABEL } from '../components/TaskList.
 import { TaskForm } from '../components/TaskForm.tsx';
 import { errorText, type TaskEvent } from '../lib/api.ts';
 import { useApp, useLoad } from '../lib/app-context.ts';
-import { basePath } from '../lib/modules.ts';
+import { basePath, formatRecurrenceRule } from '../lib/modules.ts';
 import { Link } from '../lib/router.tsx';
 import { alertLabels } from '@camarada/persona';
 import { formatDateTime } from '@camarada/shared';
@@ -32,6 +32,8 @@ const FIELD_LABEL: Record<string, string> = {
   remind_before_minutes: 'avisos',
   reminder_mode: 'modo dos avisos',
   remind_at_due: 'aviso na hora',
+  recurrence: 'repetição',
+  recurrence_stopped: 'série encerrada',
   status: 'situação',
 };
 
@@ -94,18 +96,35 @@ export function TaskDetails({ id, onClose }: { id: string; onClose?: () => void 
         <Heading id="edit-title">Editar: {task.title}</Heading>
         <TaskForm
           task={task}
+          recurrence={data.recurrence ?? null}
           onCancel={() => setEditing(false)}
           onSubmit={async (d) => {
             if (d.kind !== 'update') return;
-            if (Object.keys(d.changes).length === 0) {
+            const hasRecurrenceChange = d.recurrence !== undefined || d.stopRecurrence === true;
+            if (Object.keys(d.changes).length === 0 && !hasRecurrenceChange) {
               setEditing(false);
               return;
             }
-            await runAction((key) => api.updateTask(task.id, d.changes, key), 'updated', {
-              undoable: true,
-              title: task.title,
-              onDone: (r) => r.ok && setEditing(false),
-            });
+            const options = {
+              ...(d.recurrence && { recurrence: d.recurrence }),
+              ...(d.recurrenceScope && { recurrenceScope: d.recurrenceScope }),
+              ...(d.stopRecurrence && { stopRecurrence: d.stopRecurrence }),
+            };
+            await runAction(
+              (key) =>
+                api.updateTask(
+                  task.id,
+                  d.changes,
+                  key,
+                  Object.keys(options).length > 0 ? options : undefined,
+                ),
+              'updated',
+              {
+                undoable: true,
+                title: task.title,
+                onDone: (r) => r.ok && setEditing(false),
+              },
+            );
           }}
         />
       </section>
@@ -140,6 +159,12 @@ export function TaskDetails({ id, onClose }: { id: string; onClose?: () => void 
         )}
         <dt>Prazo</dt>
         <dd>{task.due_at ? formatDateTime(task.due_at, tz) : 'Sem prazo'}</dd>
+        {data.recurrence && (
+          <>
+            <dt>Repetição</dt>
+            <dd>{formatRecurrenceRule(data.recurrence)}</dd>
+          </>
+        )}
         {task.location && (
           <>
             <dt>Local</dt>

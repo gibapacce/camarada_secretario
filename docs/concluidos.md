@@ -19,6 +19,20 @@ Primeiros passos também pode ser reaberto sob demanda via **Ver tutorial guiado
 ([API](../apps/worker/src/api.ts), [GetStartedPage](../apps/web/src/pages/GetStartedPage.tsx),
 [App](../apps/web/src/App.tsx))
 
+## 08/12/2026 — Configurar e editar séries recorrentes no painel
+
+`get_task` passou a devolver a regra de recorrência (`recurrence`) e `update_task` passou a aceitar
+criação/edição/encerramento de recorrência com escopo (`this` para só esta ocorrência, `following`
+para esta e as próximas), com reversão completa em `_undo_event` (`20261208170000_recurrence_editing.sql`).
+Os detalhes da tarefa exibem a regra formatada e [TaskForm.tsx](../apps/web/src/components/TaskForm.tsx)
+permite escolher o intervalo (1–12), alternar o alcance da edição e encerrar ou configurar séries.
+Branch `feat/recurrence-panel`. **Aplique a migração `20261208170000_recurrence_editing.sql` no Supabase
+antes do deploy do Worker.**
+([migration](../supabase/migrations/20261208170000_recurrence_editing.sql),
+[db](../packages/db/src/tasks.ts), [API](../apps/worker/src/api.ts),
+[TaskForm](../apps/web/src/components/TaskForm.tsx),
+[TaskDetailsPage](../apps/web/src/pages/TaskDetailsPage.tsx))
+
 ## 08/12/2026 — Agenda pessoal do dia enviada de manhã cedo pelo Telegram
 
 Adicionadas preferências individuais (`daily_agenda_enabled/time`, padrão `07:00`) e tipo `agenda`

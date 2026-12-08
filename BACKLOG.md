@@ -37,13 +37,6 @@ _(Nenhum item de alta prioridade pendente no momento.)_
 
 ## 🟡 MÉDIA PRIORIDADE (Melhorias Importantes)
 
-### UX & Funcionalidades
-
-- [ ] 🟡 **[FEAT] Configurar e editar séries recorrentes no painel**
-  - **Solução:** Exibir regra nos detalhes; distinguir "só esta ocorrência" de "esta e as próximas"
-  - **Esforço:** M
-  - **Arquivos:** `apps/web/src/pages/TaskDetailsPage.tsx`, `apps/web/src/components/TaskForm.tsx`
-
 ### Backend & Arquitetura
 
 - [ ] 🟡 **[BACKEND] Limpar fotos órfãs e dados transitórios vencidos**

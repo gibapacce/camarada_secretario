@@ -154,7 +154,7 @@ function fakeApi(intensity: PersonaIntensity = 'full') {
         task: task({ id: '00000000-0000-4000-8000-0000000000b1', title: input.title }),
       }),
     ),
-    updateTask: vi.fn((_id: string, _c: unknown, _key: string) =>
+    updateTask: vi.fn((_id: string, _c: unknown, _key: string, _opts?: unknown) =>
       ok({ event: 'task_updated', task: pending }),
     ),
     taskAction: vi.fn((_id: string, _a: string, _key: string, _stop?: boolean) =>
@@ -487,6 +487,80 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
     await waitFor(() => expect(api.updateTask).toHaveBeenCalledTimes(1));
     expect(api.updateTask.mock.calls[0]?.[1]).toEqual({ remindBeforeMinutes: [60, 1440] });
+  });
+
+  it('detalhes exibem a regra de recorrência e edição distingue só esta ocorrência de esta e as próximas', async () => {
+    const api = fakeApi('off');
+    const rule = {
+      id: '00000000-0000-4000-8000-0000000000r1',
+      frequency: 'weekly' as const,
+      interval_count: 1,
+      by_weekday: [1, 3],
+      day_of_month: null,
+      local_time: '09:00',
+      starts_on: '2026-10-26',
+      next_occurrence_at: '2026-10-28T12:00:00Z',
+      is_active: true,
+    };
+    api.getTask.mockImplementation(() =>
+      Promise.resolve({
+        ok: true as const,
+        task: task({ recurrence_rule_id: rule.id }),
+        recurrence: rule,
+        events: [],
+        photos: [],
+      }),
+    );
+    renderApp({ auth: fakeAuth(true), api }, '/tarefas/00000000-0000-4000-8000-0000000000a1');
+    expect(await screen.findByText('Toda semana (Seg, Qua) às 09:00')).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Editar' }));
+    // Padrão: "Só esta ocorrência" não abre seletor de frequência.
+    expect(screen.queryByLabelText('Repetir')).toBeNull();
+    fireEvent.click(screen.getByLabelText('Esta e as próximas'));
+    expect(screen.getByLabelText('Repetir')).toBeDefined();
+    fireEvent.change(screen.getByLabelText('Repetir'), { target: { value: 'daily' } });
+    fireEvent.change(screen.getByLabelText('Horário'), { target: { value: '08:30' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(api.updateTask).toHaveBeenCalledTimes(1));
+    expect(api.updateTask.mock.calls[0]?.[3]).toEqual({
+      recurrenceScope: 'following',
+      recurrence: { frequency: 'daily', localTime: '08:30' },
+    });
+  });
+
+  it('editar série recorrente com "Não repetir (encerrar série)" envia stopRecurrence', async () => {
+    const api = fakeApi('off');
+    const rule = {
+      id: '00000000-0000-4000-8000-0000000000r1',
+      frequency: 'daily' as const,
+      interval_count: 1,
+      by_weekday: [],
+      day_of_month: null,
+      local_time: '09:00',
+      starts_on: '2026-10-26',
+      next_occurrence_at: '2026-10-28T12:00:00Z',
+      is_active: true,
+    };
+    api.getTask.mockImplementation(() =>
+      Promise.resolve({
+        ok: true as const,
+        task: task({ recurrence_rule_id: rule.id }),
+        recurrence: rule,
+        events: [],
+        photos: [],
+      }),
+    );
+    renderApp({ auth: fakeAuth(true), api }, '/tarefas/00000000-0000-4000-8000-0000000000a1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar' }));
+    fireEvent.click(screen.getByLabelText('Esta e as próximas'));
+    fireEvent.change(screen.getByLabelText('Repetir'), { target: { value: 'none' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(api.updateTask).toHaveBeenCalledTimes(1));
+    expect(api.updateTask.mock.calls[0]?.[3]).toEqual({
+      recurrenceScope: 'following',
+      stopRecurrence: true,
+    });
   });
 
   it('calendário mistura Casa e Agenda com legenda, marca a Agenda e linka cada item ao seu módulo', async () => {
