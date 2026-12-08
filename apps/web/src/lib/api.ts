@@ -101,6 +101,13 @@ export interface PreferencesInput {
   reminders?: { before24h?: boolean; due?: boolean; overdue?: boolean };
 }
 
+export interface HouseholdSettingsInput {
+  quietStart?: string;
+  quietEnd?: string;
+  overdueReminderTime?: string;
+  overdueReminderDays?: number;
+}
+
 export interface UndoTarget {
   taskId?: string;
   batchId?: string;
@@ -110,6 +117,7 @@ export interface UndoTarget {
 export interface Api {
   me(): Promise<MemberContext>;
   updatePreferences(p: PreferencesInput): Promise<unknown>;
+  updateHouseholdSettings(s: HouseholdSettingsInput): Promise<unknown>;
   listTasks(params: ListParams): Promise<TaskListResult>;
   taskCounts(): Promise<TaskCounts>;
   getTask(id: string): Promise<TaskDetailsResult>;
@@ -189,6 +197,7 @@ export function createApi(
   return {
     me: () => request('GET', '/api/me'),
     updatePreferences: (p) => request('PATCH', '/api/me/preferences', p),
+    updateHouseholdSettings: (s) => request('PATCH', '/api/households/settings', s),
     listTasks: (p) => {
       const q = new URLSearchParams({ view: p.view });
       if (p.assignee) q.set('assignee', p.assignee);

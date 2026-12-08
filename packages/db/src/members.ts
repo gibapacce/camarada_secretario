@@ -61,6 +61,28 @@ export const preferencesSchema = z
     'nenhuma preferência informada',
   );
 
+const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+
+export const householdSettingsSchema = z
+  .object({
+    quietStart: hhmm.optional(),
+    quietEnd: hhmm.optional(),
+    overdueReminderTime: hhmm.optional(),
+    overdueReminderDays: z.number().int().min(0).max(365).optional(),
+  })
+  .strict()
+  .refine(
+    (s) => (s.quietStart === undefined) === (s.quietEnd === undefined),
+    'informe início e fim do silêncio juntos',
+  )
+  .refine(
+    (s) =>
+      s.quietStart !== undefined ||
+      s.overdueReminderTime !== undefined ||
+      s.overdueReminderDays !== undefined,
+    'nenhum ajuste informado',
+  );
+
 export const trainingSchema = z.discriminatedUnion('action', [
   z.object({ action: z.enum(['start', 'pause', 'resume', 'finish']) }),
   z.object({ action: z.literal('step'), step: z.number().int().min(1).max(5) }),
@@ -155,6 +177,24 @@ export function createMemberService(db: DbClient) {
         p_remind_before_24h: parsed.data.reminders?.before24h,
         p_remind_due: parsed.data.reminders?.due,
         p_remind_overdue: parsed.data.reminders?.overdue,
+      });
+    },
+
+    async updateHouseholdSettings(
+      scope: { householdId: string; actorMemberId: string },
+      input: unknown,
+    ): Promise<unknown> {
+      const parsed = householdSettingsSchema.safeParse(input);
+      if (!parsed.success) {
+        throw new DomainError('invalid_input', z.prettifyError(parsed.error));
+      }
+      return db.call('update_household_settings', {
+        p_household_id: scope.householdId,
+        p_actor_member_id: scope.actorMemberId,
+        p_quiet_start: parsed.data.quietStart,
+        p_quiet_end: parsed.data.quietEnd,
+        p_overdue_reminder_time: parsed.data.overdueReminderTime,
+        p_overdue_reminder_days: parsed.data.overdueReminderDays,
       });
     },
 

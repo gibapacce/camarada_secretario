@@ -47,14 +47,6 @@
   - **Esforço:** M (1 dia)
   - **Arquivos:** `supabase/migrations/`, `supabase/migrations/20261207100000_task_batches.sql`
 
-### Funcionalidades Essenciais
-
-- [ ] 🔴 **[UX] Ajustes da casa (quiet_start, quiet_end) só por SQL** (UX-01)
-  - **Problema:** Nenhuma rota `/api/households/:id` para editar; usuário não técnico não consegue mudar horário de silêncio
-  - **Solução:** Criar função SQL `update_household_settings()`; rota `PATCH /api/households/settings`; tela "Ajustes da casa" no painel
-  - **Esforço:** M (1 dia)
-  - **Arquivos:** `supabase/migrations/`, `apps/worker/src/api.ts`, `apps/web/src/pages/PreferencesPage.tsx`
-
 ---
 
 ## 🟠 ALTA PRIORIDADE (Próximos Importantes)
