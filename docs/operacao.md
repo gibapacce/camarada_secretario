@@ -74,24 +74,53 @@ npm run backup -- --photos  # inclui os arquivos das fotos
 A pasta `backups/` é ignorada pelo Git. Copie-a para outro lugar seguro (disco externo ou nuvem
 pessoal): ela contém dados da casa. O mesmo comando serve como exportação dos dados.
 
+Cada execução grava também um `manifest.json` com as contagens por tabela, a lista de tabelas
+excluídas intencionalmente e o campo `complete` (`true` ou `false`). Se alguma foto falhar ao
+baixar com `--photos`, o script marca `complete: false`, registra a lista de falhas em
+`manifest.json`, avisa no stderr e termina com código de saída `1` (cópia parcial).
+
+**Exclusões intencionais do backup** (dados transitórios que se reconstroem sozinhos):
+
+- `processed_messages` — chaves temporárias de idempotência de mensagens/requisições;
+- `assistant_state` — estado efêmero da conversa (rascunhos e última lista expiram);
+- `telegram_link_codes` — códigos de vínculo de uso único (15 min, só hash);
+- `reminder_deliveries` — fila/histórico transitório de entregas (lembretes futuros são recalculados).
+
 **Recuperar num projeto Supabase vazio:**
 
 1. Aplique todas as migrations em ordem (`supabase/migrations/`).
 2. Crie as pessoas de novo em Authentication e atualize `household_members.auth_user_id`.
 3. No SQL Editor, carregue cada JSON, nesta ordem (por causa das chaves estrangeiras):
    `households`, `household_members`, `task_recurrence_rules`, `tasks`, `task_events`,
-   `task_photos`. Exemplo:
+   `task_photos`.
+
+   Para tabelas comuns:
 
    ```sql
    insert into public.tasks
    select * from jsonb_populate_recordset(null::public.tasks, '<conteúdo de tasks.json>'::jsonb);
    ```
 
-4. Reenvie as fotos para o bucket `task-photos` com o mesmo caminho (`storage_path`).
+   Para `task_events` (a coluna `seq` é `generated always as identity`; o backup já exporta ordenado
+   por `seq` para preservar a ordem dos eventos e a referência `undoes_event_id`):
+
+   ```sql
+   insert into public.task_events overriding system value
+   select * from jsonb_populate_recordset(null::public.task_events, '<conteúdo de task_events.json>'::jsonb);
+
+   select setval(
+     pg_get_serial_sequence('public.task_events', 'seq'),
+     coalesce((select max(seq) from public.task_events), 1),
+     exists (select 1 from public.task_events)
+   );
+   ```
+
+4. Reenvie as fotos de `photos/` para o bucket `task-photos` com o mesmo caminho (`storage_path`).
 5. Atualize `SUPABASE_URL` e `SUPABASE_SECRET_KEY` no Worker, refaça o build do painel com as novas
    chaves públicas e publique.
 
-Teste a recuperação num projeto descartável pelo menos uma vez antes de precisar dela.
+A restauração (incluindo recorrências, ordem de `task_events.seq` e fotos) é validada
+automaticamente em PGlite por `packages/db/src/backup-restore.test.ts`.
 
 ## Pausa do Supabase Free
 

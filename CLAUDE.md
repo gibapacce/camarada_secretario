@@ -181,7 +181,7 @@ Projeto Supabase de produção: `camarada_secretario_miau` (único; não há hom
 - `apps/web/vite.config.ts`: `pool: 'threads'` e `fileParallelism: false` por timeouts no Windows — não remover.
 - `fetch` no `PostgrestDbClient` é embrulhado para evitar "Illegal invocation" no Workers.
 - npm 12 bloqueia install scripts: só `esbuild`/`workerd` liberados em `allowScripts` (versão fixa) no `package.json` raiz; atualizar ao subir wrangler.
-- Backup (`scripts/backup.mjs`) ainda não é restaurável por causa de `task_events.seq` (BACKLOG).
+- Backup (`scripts/backup.mjs`) exporta `task_events` por `seq`, gera `manifest.json`, sinaliza cópia parcial (exit 1) e tem teste de restauração em PGlite (`packages/db/src/backup-restore.test.ts`).
 - Arquivos órfãos no Storage não são varridos (BACKLOG).
 - CSP em `apps/web/public/_headers`: sem scripts/estilos inline; novos domínios externos precisam entrar lá.
 

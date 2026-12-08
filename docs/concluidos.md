@@ -19,6 +19,16 @@ Branch `fix/desfazer-acao-especifica`.
 [db](../packages/db/src/tasks.ts), [assistente](../packages/assistant/src/engine.ts),
 [API](../apps/worker/src/api.ts), [painel](../apps/web/src/App.tsx))
 
+## 08/12/2026 — Backup restaurável com ordem de eventos, detecção de cópia parcial e teste em PGlite
+
+`scripts/backup.mjs` passa a exportar `task_events` ordenado por `seq`, grava `manifest.json` com
+exclusões intencionais e status `complete`, e retorna código de saída `1` quando alguma foto falha
+ao baixar. `docs/operacao.md` documenta a restauração com `OVERRIDING SYSTEM VALUE` e `setval` para
+`task_events.seq`, validada em banco limpo PGlite (recorrências, histórico, undo e fotos). Branch
+`fix/backup-restauravel`.
+([backup](../scripts/backup.mjs), [teste](../packages/db/src/backup-restore.test.ts),
+[operação](operacao.md))
+
 ## 07/12/2026 — Lembrete do Telegram curto, com saudação do secretário
 
 O lembrete deixa de ser um cartão e vira duas linhas legíveis na notificação: a saudação ("Olá,
