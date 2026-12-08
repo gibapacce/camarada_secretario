@@ -16,6 +16,7 @@ export const DB_FUNCTIONS = [
   'unlink_telegram_member',
   'update_member_preferences',
   'update_member_training',
+  'update_household_settings',
   'add_task_photo',
   'delete_task_photo',
   'get_assistant_state',

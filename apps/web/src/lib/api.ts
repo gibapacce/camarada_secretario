@@ -101,9 +101,23 @@ export interface PreferencesInput {
   reminders?: { before24h?: boolean; due?: boolean; overdue?: boolean };
 }
 
+export interface HouseholdSettingsInput {
+  quietStart?: string;
+  quietEnd?: string;
+  overdueReminderTime?: string;
+  overdueReminderDays?: number;
+}
+
+export interface UndoTarget {
+  taskId?: string;
+  batchId?: string;
+  expectedUpdatedAt?: string;
+}
+
 export interface Api {
   me(): Promise<MemberContext>;
   updatePreferences(p: PreferencesInput): Promise<unknown>;
+  updateHouseholdSettings(s: HouseholdSettingsInput): Promise<unknown>;
   listTasks(params: ListParams): Promise<TaskListResult>;
   taskCounts(): Promise<TaskCounts>;
   getTask(id: string): Promise<TaskDetailsResult>;
@@ -115,7 +129,7 @@ export interface Api {
     key: string,
     stopRecurrence?: boolean,
   ): Promise<TaskResult>;
-  undo(key: string): Promise<TaskResult>;
+  undo(key: string, target?: UndoTarget): Promise<TaskResult>;
   uploadPhoto(taskId: string, file: Blob, caption: string, key: string): Promise<PhotoResult>;
   deletePhoto(photoId: string, key: string): Promise<PhotoResult>;
   assistant(
@@ -183,6 +197,7 @@ export function createApi(
   return {
     me: () => request('GET', '/api/me'),
     updatePreferences: (p) => request('PATCH', '/api/me/preferences', p),
+    updateHouseholdSettings: (s) => request('PATCH', '/api/households/settings', s),
     listTasks: (p) => {
       const q = new URLSearchParams({ view: p.view });
       if (p.assignee) q.set('assignee', p.assignee);
@@ -204,7 +219,7 @@ export function createApi(
         action === 'cancel' ? { stopRecurrence: stopRecurrence === true } : undefined,
         key,
       ),
-    undo: (key) => request('POST', '/api/undo', undefined, key),
+    undo: (key, target) => request('POST', '/api/undo', target, key),
     uploadPhoto: (taskId, file, caption, key) => {
       const form = new FormData();
       form.set('file', file, 'foto');

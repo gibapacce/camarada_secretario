@@ -169,7 +169,7 @@ Projeto Supabase de produção: `camarada_secretario_miau` (único; não há hom
 - Migrations rodam no PGlite (Postgres 18) nos testes mas produção é Supabase (15+): não use recursos novos.
 - **Privacidade da Agenda vem das funções SQL**, não da RLS (Worker usa service role). Toda leitura/escrita em `tasks` deve filtrar `module = 'home' or owner_member_id = <ator>`; item alheio responde `task_not_found` (fotos: `photo_not_found`). Padrão de `list_tasks` é só `home`. Testes: `packages/db/src/modules.test.ts`.
 - Itens `personal`: sem responsável, sem `is_tutorial`; `location`/`preparation` só em `personal` (check no banco).
-- Desfazer: ordena por `task_events.seq`, não por timestamp. Evento compensatório `undone`; nada é apagado. Lote (`task_events.batch_id`) é desfeito inteiro; a ação isolada mora em `_undo_single_action` (renomeada da antiga `undo_last_action`, que hoje é só o despachante). Botão "Desfazer" do painel desfaz a **última ação da pessoa**, não necessariamente a do toast (bug no BACKLOG).
+- Desfazer: ordena por `task_events.seq`, não por timestamp. Evento compensatório `undone`; nada é apagado. Lote (`task_events.batch_id`) é desfeito inteiro; `undo_last_action` aceita alvo opcional (`p_task_id`, `p_batch_id`, `p_expected_updated_at`) em `20261208100000_targeted_undo.sql`, usado pelos botões "Desfazer" do painel e do assistente para nunca alterar outra tarefa.
 - Recorrência: próxima ocorrência nasce ao concluir/cancelar; índice único `(recurrence_rule_id, due_at)` evita duplicar. Dia 29–31 → último dia do mês.
 - Lembretes: silêncio efetivo começa 30 min antes de `quiet_start` (Cron de 5 min). Reserva com `for update skip locked` (10 min). Retry 2/4/8/16 min, 5 tentativas; 400/403 = definitivo. Variante de texto escolhida por hash da chave (retry repete a frase).
 - Botões do lembrete exigem `callback_query` em `allowed_updates` → após deploy rodar `npm run telegram:webhook -- set <url>`.
@@ -181,7 +181,7 @@ Projeto Supabase de produção: `camarada_secretario_miau` (único; não há hom
 - `apps/web/vite.config.ts`: `pool: 'threads'` e `fileParallelism: false` por timeouts no Windows — não remover.
 - `fetch` no `PostgrestDbClient` é embrulhado para evitar "Illegal invocation" no Workers.
 - npm 12 bloqueia install scripts: só `esbuild`/`workerd` liberados em `allowScripts` (versão fixa) no `package.json` raiz; atualizar ao subir wrangler.
-- Backup (`scripts/backup.mjs`) ainda não é restaurável por causa de `task_events.seq` (BACKLOG).
+- Backup (`scripts/backup.mjs`) exporta `task_events` por `seq`, gera `manifest.json`, sinaliza cópia parcial (exit 1) e tem teste de restauração em PGlite (`packages/db/src/backup-restore.test.ts`).
 - Arquivos órfãos no Storage não são varridos (BACKLOG).
 - CSP em `apps/web/public/_headers`: sem scripts/estilos inline; novos domínios externos precisam entrar lá.
 
@@ -200,6 +200,7 @@ Projeto Supabase de produção: `camarada_secretario_miau` (único; não há hom
 | Lembretes (quando/quem)                 | SQL `_reminder_candidates*`/`claim_reminders` (migration nova) → `packages/db/src/reminders.ts` → `apps/worker/src/reminders.ts`                                                                                                                                                                        |
 | Webhook / comandos Telegram             | `apps/worker/src/telegram.ts`; menu de comandos em `scripts/telegram-webhook.mjs`                                                                                                                                                                                                                       |
 | Preferências do membro                  | `update_member_preferences` (SQL) → `packages/db/src/members.ts` (`preferencesSchema`) → `apps/web/src/pages/PreferencesPage.tsx`                                                                                                                                                                       |
+| Ajustes da casa                         | `update_household_settings` (SQL) → `packages/db/src/members.ts` (`householdSettingsSchema`) → `PATCH /api/households/settings` → `apps/web/src/pages/PreferencesPage.tsx`                                                                                                                              |
 | Fotos                                   | `apps/worker/src/api.ts` (`uploadPhoto`), `storage.ts`, `packages/db/src/photos.ts`, `apps/web/src/components/PhotoSection.tsx`, `lib/image.ts`                                                                                                                                                         |
 | Datas/fuso                              | `packages/shared/src/time.ts`; parsing de datas em linguagem natural: `packages/assistant/src/dates.ts`                                                                                                                                                                                                 |
 

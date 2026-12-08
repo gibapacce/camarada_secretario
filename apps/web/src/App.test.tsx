@@ -101,6 +101,7 @@ function fakeApi(intensity: PersonaIntensity = 'full') {
   return {
     me: vi.fn(() => Promise.resolve(context(intensity))),
     updatePreferences: vi.fn((_p: unknown) => Promise.resolve({ ok: true })),
+    updateHouseholdSettings: vi.fn((_s: unknown) => Promise.resolve({ ok: true })),
     listTasks: vi.fn((p: { view: string; module?: string }) =>
       ok({
         view: 'open' as const,
@@ -147,7 +148,7 @@ function fakeApi(intensity: PersonaIntensity = 'full') {
     taskAction: vi.fn((_id: string, _a: string, _key: string, _stop?: boolean) =>
       ok({ event: 'task_completed', task: { ...pending, status: 'completed' as const } }),
     ),
-    undo: vi.fn((_key: string) => ok({ event: 'action_undone', task: pending })),
+    undo: vi.fn((_key: string, _target?: unknown) => ok({ event: 'action_undone', task: pending })),
     uploadPhoto: vi.fn((_taskId: string, _file: Blob, caption: string, _key: string) =>
       ok({
         event: 'photo_added',
@@ -632,6 +633,10 @@ describe('App', () => {
     fireEvent.click(within(toast).getByRole('button', { name: 'Desfazer' }));
     await waitFor(() => expect(api.undo).toHaveBeenCalledTimes(1));
     expect(api.undo.mock.calls[0]?.[0]).toMatch(UUID_RE);
+    expect(api.undo.mock.calls[0]?.[1]).toEqual({
+      taskId: '00000000-0000-4000-8000-0000000000a1',
+      expectedUpdatedAt: expect.any(String),
+    });
   });
 
   it('sem resposta do servidor não diz que nada foi registrado e pede para conferir', async () => {
@@ -741,6 +746,24 @@ describe('App', () => {
     renderApp({ auth: fakeAuth(true), api }, '/preferencias');
     expect(await screen.findByText(/Sem horário de silêncio/)).toBeDefined();
     expect(screen.getByText(/tarefa só com data avisa às 9h do dia/)).toBeDefined();
+  });
+
+  it('salva ajustes da casa (horário de silêncio e lembrete de atrasadas)', async () => {
+    const api = fakeApi('full');
+    renderApp({ auth: fakeAuth(true), api }, '/preferencias');
+    const startInput = await screen.findByLabelText('Início do silêncio');
+    fireEvent.change(startInput, { target: { value: '22:30' } });
+    fireEvent.change(screen.getByLabelText('Fim do silêncio'), { target: { value: '07:30' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar ajustes da casa' }));
+    await waitFor(() =>
+      expect(api.updateHouseholdSettings).toHaveBeenCalledWith({
+        quietStart: '22:30',
+        quietEnd: '07:30',
+        overdueReminderTime: '09:00',
+        overdueReminderDays: 30,
+      }),
+    );
+    expect(await screen.findByText('Ajustes da casa salvos.')).toBeDefined();
   });
 
   it('mostra as fotos da tarefa com URL temporária e legenda', async () => {

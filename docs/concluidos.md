@@ -7,6 +7,39 @@ Registro do que já foi entregue, do mais novo para o mais antigo. O que ainda f
 branch (ou PR) e uma ou duas linhas do que mudou, mais links. O detalhe longo mora em
 [architecture.md](architecture.md), [persona.md](persona.md) e [telegram.md](telegram.md), não aqui.
 
+## 08/12/2026 — Ajustes da casa no painel (horário de silêncio e lembrete de atrasadas)
+
+Criada a função SQL `update_household_settings` (`20261208110000_household_settings.sql`), o serviço
+em `@camarada/db`, a rota `PATCH /api/households/settings` no Worker e a seção "Ajustes da casa" em
+Preferências, permitindo ativar/desativar e ajustar `quiet_start`/`quiet_end`, além do horário e
+limite de dias do lembrete diário de atrasadas, sem precisar editar via SQL. Branch
+`feat/ajustes-da-casa`.
+([migration](../supabase/migrations/20261208110000_household_settings.sql),
+[membros](../packages/db/src/members.ts), [API](../apps/worker/src/api.ts),
+[Preferências](../apps/web/src/pages/PreferencesPage.tsx))
+
+## 08/12/2026 — Botões "Desfazer" direcionados à ação original
+
+`undo_last_action` passa a aceitar alvo explícito (`p_task_id`, `p_batch_id` e
+`p_expected_updated_at` em `20261208100000_targeted_undo.sql`). O toast do painel e o botão
+`↩️ Desfazer` do assistente/Telegram guardam o alvo da ação exibida: se outra tarefa B for alterada
+depois, clicar em "Desfazer" no aviso de A reverte só A (nunca B), e se A tiver sido alterada depois
+explica o conflito (`undo_conflict`). O comando de texto "desfazer" segue revertendo a última ação.
+Branch `fix/desfazer-acao-especifica`.
+([migration](../supabase/migrations/20261208100000_targeted_undo.sql),
+[db](../packages/db/src/tasks.ts), [assistente](../packages/assistant/src/engine.ts),
+[API](../apps/worker/src/api.ts), [painel](../apps/web/src/App.tsx))
+
+## 08/12/2026 — Backup restaurável com ordem de eventos, detecção de cópia parcial e teste em PGlite
+
+`scripts/backup.mjs` passa a exportar `task_events` ordenado por `seq`, grava `manifest.json` com
+exclusões intencionais e status `complete`, e retorna código de saída `1` quando alguma foto falha
+ao baixar. `docs/operacao.md` documenta a restauração com `OVERRIDING SYSTEM VALUE` e `setval` para
+`task_events.seq`, validada em banco limpo PGlite (recorrências, histórico, undo e fotos). Branch
+`fix/backup-restauravel`.
+([backup](../scripts/backup.mjs), [teste](../packages/db/src/backup-restore.test.ts),
+[operação](operacao.md))
+
 ## 07/12/2026 — Lembrete do Telegram curto, com saudação do secretário
 
 O lembrete deixa de ser um cartão e vira duas linhas legíveis na notificação: a saudação ("Olá,

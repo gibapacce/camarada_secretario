@@ -224,6 +224,15 @@ const routes: Route[] = [
     },
   },
   {
+    pattern: /^\/api\/households\/settings$/,
+    methods: {
+      PATCH: async ({ request, deps, member }) =>
+        result(
+          await deps.members.updateHouseholdSettings(scopeOf(member), await readJson(request)),
+        ),
+    },
+  },
+  {
     pattern: /^\/api\/me\/telegram$/,
     methods: {
       // Gera o código de vinculação (15 min). O código só aparece nesta resposta.
@@ -398,13 +407,20 @@ const routes: Route[] = [
   {
     pattern: /^\/api\/undo$/,
     methods: {
-      POST: async ({ request, deps, member }) =>
-        result(
+      POST: async ({ request, deps, member }) => {
+        const body = request.headers.get('content-type') ? await readJson(request) : {};
+        return result(
           await deps.tasks.undoLastAction({
             ...scopeOf(member),
             idempotencyKey: idempotencyKey(request),
+            ...(typeof body.taskId === 'string' && { taskId: body.taskId }),
+            ...(typeof body.batchId === 'string' && { batchId: body.batchId }),
+            ...(typeof body.expectedUpdatedAt === 'string' && {
+              expectedUpdatedAt: body.expectedUpdatedAt,
+            }),
           }),
-        ),
+        );
+      },
     },
   },
 ];
