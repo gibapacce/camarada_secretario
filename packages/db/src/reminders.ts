@@ -101,13 +101,18 @@ export function createReminderService(db: DbClient) {
       outcome: ReminderOutcome,
       error?: string,
       now?: Date,
-    ): Promise<{ ok: boolean; status?: string; error?: string }> {
+      options?: { attempt?: number; retryAfterSeconds?: number },
+    ): Promise<{ ok: boolean; status?: string; next_attempt_at?: string; error?: string }> {
       return (await db.call('finish_reminder', {
         p_id: id,
         p_outcome: outcome,
         p_error: error?.slice(0, 100),
         p_now: now?.toISOString(),
-      })) as { ok: boolean; status?: string; error?: string };
+        ...(options?.attempt !== undefined && { p_attempt: options.attempt }),
+        ...(options?.retryAfterSeconds !== undefined && {
+          p_retry_after_seconds: options.retryAfterSeconds,
+        }),
+      })) as { ok: boolean; status?: string; next_attempt_at?: string; error?: string };
     },
 
     /** Botão do lembrete: concluir ou adiar o aviso. Só a pessoa que recebeu o aviso pode agir. */

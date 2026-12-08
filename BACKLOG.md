@@ -47,12 +47,6 @@ _(Nenhum item crítico pendente no momento.)_
   - **Esforço:** M
   - **Arquivos:** `apps/web/src/App.tsx`, `apps/web/src/lib/api.ts`
 
-- [ ] 🟠 **[BACKEND] Fazer a fila de lembretes respeitar a tentativa atual e os limites do Telegram**
-  - **Problema:** Término identifica envio só pelo ID; não respeita `retry_after` do Telegram
-  - **Solução:** Tentativa com reserva expirada não pode sobrescrever a mais recente; respeitar `retry_after` em 429
-  - **Esforço:** M
-  - **Arquivos:** `apps/worker/src/reminders.ts`, `supabase/migrations/20261123100000_reminders.sql`
-
 ---
 
 ## 🟡 MÉDIA PRIORIDADE (Melhorias Importantes)

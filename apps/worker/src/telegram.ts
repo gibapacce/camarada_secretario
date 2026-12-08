@@ -40,9 +40,18 @@ const MAX_TEXT = 1000;
 const TELEGRAM_LIMIT = 4096;
 
 export class TelegramSendError extends Error {
-  constructor(readonly status: number) {
+  constructor(
+    readonly status: number,
+    readonly retryAfterSeconds?: number,
+  ) {
     super(`telegram_send_failed_${status}`);
   }
+}
+
+function parseRetryAfter(value: unknown): number | undefined {
+  const n = typeof value === 'number' ? value : typeof value === 'string' ? Number(value) : NaN;
+  if (!Number.isFinite(n) || n <= 0) return undefined;
+  return Math.ceil(n);
 }
 
 /** Botões do lembrete: o código de cada um cabe nos 64 bytes do `callback_data`. */
@@ -100,7 +109,16 @@ export function createTelegramClient(options: {
       throw new TelegramSendError(0);
     }
     if (!res.ok) {
-      throw new TelegramSendError(res.status);
+      let retryAfter: number | undefined;
+      if (res.status === 429) {
+        const body = (await res.json().catch(() => null)) as {
+          parameters?: { retry_after?: unknown };
+        } | null;
+        retryAfter =
+          parseRetryAfter(body?.parameters?.retry_after) ??
+          parseRetryAfter(res.headers.get('retry-after'));
+      }
+      throw new TelegramSendError(res.status, retryAfter);
     }
   }
 

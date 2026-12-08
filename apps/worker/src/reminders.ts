@@ -47,6 +47,7 @@ export async function runReminders(deps: ReminderDeps, now?: Date): Promise<Remi
   for (const job of jobs) {
     let outcome: ReminderOutcome = 'sent';
     let error: string | undefined;
+    let retryAfterSeconds: number | undefined;
     try {
       const link = taskLinkRow(deps.panelUrl, job.task);
       const keyboard = [reminderActionRow(job.id), ...(link.length > 0 ? [link] : [])];
@@ -54,10 +55,16 @@ export async function runReminders(deps: ReminderDeps, now?: Date): Promise<Remi
     } catch (e) {
       outcome = outcomeOf(e);
       error = e instanceof TelegramSendError ? `telegram_${e.status}` : 'send_error';
+      if (e instanceof TelegramSendError && e.retryAfterSeconds !== undefined) {
+        retryAfterSeconds = e.retryAfterSeconds;
+      }
     }
     result[outcome] += 1;
     try {
-      await deps.reminders.finish(job.id, outcome, error, now);
+      await deps.reminders.finish(job.id, outcome, error, now, {
+        attempt: job.attempt,
+        ...(retryAfterSeconds !== undefined && { retryAfterSeconds }),
+      });
     } catch {
       // Sem registrar o resultado, a reserva vence em 10 minutos e o lembrete volta (pode repetir).
       console.error('reminder_finish_failed');

@@ -7,6 +7,17 @@ Registro do que já foi entregue, do mais novo para o mais antigo. O que ainda f
 branch (ou PR) e uma ou duas linhas do que mudou, mais links. O detalhe longo mora em
 [architecture.md](architecture.md), [persona.md](persona.md) e [telegram.md](telegram.md), não aqui.
 
+## 08/12/2026 — Fila de lembretes respeita tentativa atual e `retry_after` do Telegram
+
+`finish_reminder` (`20261208130000_reminder_attempt_and_retry_after.sql`) passa a validar `p_attempt`
+contra `attempt_count` (uma reserva expirada não sobrescreve a tentativa mais recente) e a aceitar
+`p_retry_after_seconds`, usando `greatest(backoff, retry_after)` em respostas 429. `createTelegramClient`
+lê `parameters.retry_after` (ou cabeçalho `Retry-After`) em 429 e `runReminders` envia ambos ao banco.
+Branch `fix/lembretes-tentativa-e-retry-after`.
+([migration](../supabase/migrations/20261208130000_reminder_attempt_and_retry_after.sql),
+[db](../packages/db/src/reminders.ts), [Telegram](../apps/worker/src/telegram.ts),
+[lembretes](../apps/worker/src/reminders.ts))
+
 ## 08/12/2026 — Testes end-to-end de isolamento da Agenda na API (`TEST-01`)
 
 Adicionada a suíte `apps/worker/src/api-modules.test.ts` validando de ponta a ponta (HTTP + JWT + Worker
