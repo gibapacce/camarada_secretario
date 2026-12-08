@@ -292,3 +292,95 @@ describe('preferências de lembrete', () => {
     ).rejects.toMatchObject({ code: 'invalid_input' });
   });
 });
+
+describe('monitor de saúde e alertas', () => {
+  it('system_health retorna ok quando não há falhas nem fila atrasada, e degraded com falhas/atraso', async () => {
+    const now = at('2026-11-20 15:00');
+    expect(await reminders.health(now)).toEqual({
+      status: 'ok',
+      reminders: {
+        last_sent_at: null,
+        failed_last_24h: 0,
+        retrying_count: 0,
+        pending_overdue: 0,
+        stuck_sending: 0,
+      },
+    });
+
+    // 1 envio com sucesso aparece em last_sent_at
+    await task({ due: '2026-11-20 15:00' });
+    const [job] = await claim('2026-11-20 15:00');
+    await reminders.finish(must(job).id, 'sent', undefined, now);
+    const healthy = await reminders.health(now);
+    expect(healthy.status).toBe('ok');
+    expect(healthy.reminders.last_sent_at).not.toBeNull();
+
+    // 3 falhas nas últimas 24h degradam o status
+    for (const hour of ['11:00', '12:00', '13:00']) {
+      await task({ title: `Tarefa ${hour}`, due: `2026-11-20 ${hour}` });
+      const [failedJob] = await claim(`2026-11-20 ${hour}`);
+      await reminders.finish(
+        must(failedJob).id,
+        'failed',
+        'telegram_403',
+        at(`2026-11-20 ${hour}`),
+      );
+    }
+    const degraded = await reminders.health(now);
+    expect(degraded.status).toBe('degraded');
+    expect(degraded.reminders.failed_last_24h).toBe(3);
+  });
+
+  it('claimHealthAlerts avisa falhas repetidas e deduplica no mesmo dia', async () => {
+    await pg.query('delete from system_alerts');
+    for (const hour of ['10:00', '11:00', '12:00']) {
+      await task({ title: `Falha ${hour}`, due: `2026-11-20 ${hour}` });
+      const [j] = await claim(`2026-11-20 ${hour}`);
+      await reminders.finish(must(j).id, 'failed', 'telegram_403', at(`2026-11-20 ${hour}`));
+    }
+
+    const alerts = await reminders.claimHealthAlerts(at('2026-11-20 14:00'));
+    expect(alerts).toEqual([
+      expect.objectContaining({
+        alert_type: 'no_reminders_24h',
+        chat_id: 101,
+      }),
+      expect.objectContaining({
+        alert_type: 'repeated_failures',
+        chat_id: 101,
+        failed_count: 3,
+      }),
+    ]);
+
+    // Mesma data: não repete
+    expect(await reminders.claimHealthAlerts(at('2026-11-20 15:00'))).toEqual([]);
+  });
+
+  it('claimHealthAlerts detecta casa inativa há >24h e respeita horário de silêncio', async () => {
+    await pg.query('delete from system_alerts');
+    await pg.query('delete from tasks');
+    await pg.query('delete from task_events');
+    await pg.query('delete from reminder_deliveries');
+    await pg.query('delete from assistant_state');
+    await pg.query(`update households set created_at = $1 where id = $2`, [
+      at('2026-11-18 10:00').toISOString(),
+      f.householdId,
+    ]);
+
+    // Durante o horário de silêncio (22:00), não dispara
+    expect(await reminders.claimHealthAlerts(at('2026-11-20 22:00'))).toEqual([]);
+
+    // Fora do silêncio (10:00), dispara para o dono
+    const alerts = await reminders.claimHealthAlerts(at('2026-11-20 10:00'));
+    expect(alerts).toEqual([
+      expect.objectContaining({
+        alert_type: 'household_inactive',
+        chat_id: 101,
+      }),
+    ]);
+
+    // Limpeza remove alertas com mais de 30 dias
+    const cleaned = await reminders.cleanup(at('2026-12-25 10:00'));
+    expect(cleaned.healthAlerts).toBeGreaterThanOrEqual(1);
+  });
+});

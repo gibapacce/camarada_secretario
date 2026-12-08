@@ -25,25 +25,11 @@
 
 ## 🔥 CRÍTICO (Fazer Primeiro)
 
-*(Nenhum item crítico pendente no momento.)*
+_(Nenhum item crítico pendente no momento.)_
 
 ---
 
 ## 🟠 ALTA PRIORIDADE (Próximos Importantes)
-
-### Observabilidade & Monitoramento
-
-- [ ] 🟠 **[OBS] Monitor de saúde minimalista** (Oportunidade #1)
-  - **Problema:** Sem alertas, não há como saber se lembretes param de funcionar
-  - **Solução:** Expandir rota `/api/health`; mensagem do bot em falhas repetidas; alerta se nenhum lembrete em 24h
-  - **Esforço:** P
-  - **Arquivos:** `apps/worker/src/api.ts`, `apps/worker/src/reminders.ts`
-
-- [ ] 🟠 **[OBS] Alerta de lembrete ausente** (Oportunidade #3)
-  - **Problema:** Household inativo >1 dia não gera alerta
-  - **Solução:** Notificação ao dono via Telegram quando household sem atividade
-  - **Esforço:** P
-  - **Arquivos:** `apps/worker/src/reminders.ts`
 
 ### Performance
 
@@ -248,7 +234,7 @@
 
 ### Top 5 Riscos Identificados
 
-1. ✅ **Ausência de observabilidade ativa** → Ver itens `[OBS]` acima
+1. ✅ **Ausência de observabilidade ativa** → Resolvido (ver [docs/concluidos.md](docs/concluidos.md))
 2. ✅ **Isolamento da Agenda não testado** → Ver item `TEST-01`
 3. ✅ **Backup manual sem teste de restauração** → Ver item crítico de backup
 4. ✅ **Dados pessoais enviados ao Gemini Free** → Decisão aceita (`SEC-01` descartado pelo dono; ver D4)

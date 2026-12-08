@@ -5,6 +5,26 @@ import type { Task, TaskModule } from './tasks.ts';
 
 export type ReminderType = 'before_24h' | 'before' | 'due' | 'overdue';
 export type ReminderOutcome = 'sent' | 'retry' | 'failed';
+export type HealthAlertType = 'repeated_failures' | 'no_reminders_24h' | 'household_inactive';
+
+export interface SystemHealth {
+  status: 'ok' | 'degraded';
+  reminders: {
+    last_sent_at: string | null;
+    failed_last_24h: number;
+    retrying_count: number;
+    pending_overdue: number;
+    stuck_sending: number;
+  };
+}
+
+export interface HealthAlert {
+  id: string;
+  alert_type: HealthAlertType;
+  chat_id: number;
+  intensity: PersonaIntensity;
+  failed_count: number;
+}
 
 /** Lembrete reservado para envio. A chave define a variante de texto (retry = mesmo texto). */
 export interface ReminderJob {
@@ -104,11 +124,33 @@ export function createReminderService(db: DbClient) {
       })) as ReminderActionResult;
     },
 
-    /** Limpeza diária: histórico de lembretes antigo e tarefas de treino abandonadas. */
-    async cleanup(): Promise<{ reminders: number; tutorialTasks: number }> {
+    /** Estado agregado de saúde dos lembretes para /api/health (sem dados pessoais). */
+    async health(now?: Date): Promise<SystemHealth> {
+      return (await db.call('system_health', {
+        ...(now && { p_now: now.toISOString() }),
+      })) as SystemHealth;
+    },
+
+    /** Reserva alertas de saúde e inatividade pendentes (deduplicados por casa/tipo/dia). */
+    async claimHealthAlerts(now?: Date): Promise<HealthAlert[]> {
+      const result = await db.call('claim_health_alerts', {
+        ...(now && { p_now: now.toISOString() }),
+      });
+      return (result ?? []) as HealthAlert[];
+    },
+
+    /** Limpeza diária: histórico de lembretes, tarefas de treino e alertas antigos. */
+    async cleanup(now?: Date): Promise<{
+      reminders: number;
+      tutorialTasks: number;
+      healthAlerts: number;
+    }> {
       const reminders = (await db.call('cleanup_reminders', {})) as number;
       const tutorialTasks = (await db.call('cleanup_tutorial_tasks', {})) as number;
-      return { reminders, tutorialTasks };
+      const healthAlerts = (await db.call('cleanup_health_alerts', {
+        ...(now && { p_now: now.toISOString() }),
+      })) as number;
+      return { reminders, tutorialTasks, healthAlerts };
     },
   };
 }
