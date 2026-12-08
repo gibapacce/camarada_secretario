@@ -148,7 +148,7 @@ function fakeApi(intensity: PersonaIntensity = 'full') {
     taskAction: vi.fn((_id: string, _a: string, _key: string, _stop?: boolean) =>
       ok({ event: 'task_completed', task: { ...pending, status: 'completed' as const } }),
     ),
-    undo: vi.fn((_key: string) => ok({ event: 'action_undone', task: pending })),
+    undo: vi.fn((_key: string, _target?: unknown) => ok({ event: 'action_undone', task: pending })),
     uploadPhoto: vi.fn((_taskId: string, _file: Blob, caption: string, _key: string) =>
       ok({
         event: 'photo_added',
@@ -633,6 +633,10 @@ describe('App', () => {
     fireEvent.click(within(toast).getByRole('button', { name: 'Desfazer' }));
     await waitFor(() => expect(api.undo).toHaveBeenCalledTimes(1));
     expect(api.undo.mock.calls[0]?.[0]).toMatch(UUID_RE);
+    expect(api.undo.mock.calls[0]?.[1]).toEqual({
+      taskId: '00000000-0000-4000-8000-0000000000a1',
+      expectedUpdatedAt: expect.any(String),
+    });
   });
 
   it('sem resposta do servidor não diz que nada foi registrado e pede para conferir', async () => {

@@ -331,10 +331,21 @@ export function createTaskService(db: DbClient) {
     },
 
     async undoLastAction(
-      input: z.input<z.ZodObject<typeof actorScope>> & { windowMinutes?: number },
+      input: z.input<z.ZodObject<typeof actorScope>> & {
+        windowMinutes?: number;
+        taskId?: string;
+        batchId?: string;
+        expectedUpdatedAt?: string;
+      },
     ): Promise<TaskResult> {
       const t = parse(
-        z.object({ ...actorScope, windowMinutes: z.number().int().min(1).max(60).optional() }),
+        z.object({
+          ...actorScope,
+          windowMinutes: z.number().int().min(1).max(60).optional(),
+          taskId: id.optional(),
+          batchId: id.optional(),
+          expectedUpdatedAt: isoDateTime.optional(),
+        }),
         input,
       );
       return call('undo_last_action', {
@@ -342,6 +353,9 @@ export function createTaskService(db: DbClient) {
         p_actor_member_id: t.actorMemberId,
         p_window_minutes: t.windowMinutes,
         p_idempotency_key: t.idempotencyKey,
+        p_task_id: t.taskId,
+        p_batch_id: t.batchId,
+        p_expected_updated_at: t.expectedUpdatedAt,
       });
     },
 
