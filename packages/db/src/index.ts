@@ -9,6 +9,7 @@ export {
 } from './client.ts';
 export {
   MAX_BATCH,
+  TASK_SORTS,
   TASK_VIEWS,
   createTaskSchema,
   createTaskService,
@@ -26,6 +27,7 @@ export {
   type TaskPriority,
   type TaskResult,
   type TaskService,
+  type TaskSort,
   type TaskStatus,
   type TaskView,
 } from './tasks.ts';

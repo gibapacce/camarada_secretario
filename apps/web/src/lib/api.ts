@@ -48,6 +48,11 @@ export interface ListParams {
   from?: string;
   to?: string;
   limit?: number;
+  offset?: number;
+  q?: string;
+  room?: string;
+  category?: string;
+  sort?: 'due' | 'priority' | 'recent';
   /** `personal` lista só os itens privados de quem está logado; sem valor, a casa. */
   module?: Task['module'];
 }
@@ -205,6 +210,11 @@ export function createApi(
       if (p.from) q.set('from', p.from);
       if (p.to) q.set('to', p.to);
       if (p.limit) q.set('limit', String(p.limit));
+      if (p.offset) q.set('offset', String(p.offset));
+      if (p.q?.trim()) q.set('q', p.q.trim());
+      if (p.room?.trim()) q.set('room', p.room.trim());
+      if (p.category?.trim()) q.set('category', p.category.trim());
+      if (p.sort && p.sort !== 'due') q.set('sort', p.sort);
       if (p.module === 'personal') q.set('module', 'personal');
       return request('GET', `/api/tasks?${q.toString()}`);
     },

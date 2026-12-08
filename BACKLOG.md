@@ -39,11 +39,6 @@ _(Nenhum item de alta prioridade pendente no momento.)_
 
 ### UX & Funcionalidades
 
-- [ ] 🟡 **[UX] Busca, filtros e paginação na lista de tarefas**
-  - **Solução:** Adicionar busca por texto (com e sem acentos), filtros por cômodo/categoria, ordenação por prazo/prioridade
-  - **Esforço:** M
-  - **Arquivos:** `apps/web/src/pages/TasksPage.tsx`, `supabase/migrations/20261026120100_task_functions.sql`
-
 - [ ] 🟡 **[FEAT] Configurar e editar séries recorrentes no painel**
   - **Solução:** Exibir regra nos detalhes; distinguir "só esta ocorrência" de "esta e as próximas"
   - **Esforço:** M
@@ -66,12 +61,6 @@ _(Nenhum item de alta prioridade pendente no momento.)_
   - **Arquivos:** `apps/web/src/pages/GetStartedPage.tsx`, `apps/worker/src/api.ts`
 
 ### Backend & Arquitetura
-
-- [ ] 🟡 **[BACKEND] Adicionar paginação em `/api/tasks`** (PERF-02)
-  - **Problema:** Response sem limit pode crescer com 1000+ tarefas
-  - **Solução:** Adicionar `limit` e `offset` (default limit=100); scroll infinito no painel
-  - **Esforço:** M
-  - **Arquivos:** `apps/worker/src/api.ts`, `packages/db/src/tasks.ts`
 
 - [ ] 🟡 **[BACKEND] Limpar fotos órfãs e dados transitórios vencidos**
   - **Solução:** Cron diário para limpar em lotes; começar em modo simulação; definir prazo de retenção

@@ -402,6 +402,52 @@ describe('consultas', () => {
     expect(list.tasks[0]?.is_overdue).toBe(true);
   });
 
+  it('suporta busca sem acentos, filtros por cômodo/categoria, ordenação e paginação', async () => {
+    await create('Lavar a louça', {
+      room: 'Cozinha',
+      category: 'Limpeza',
+      priority: 'low',
+      dueAt: iso(HOUR),
+    });
+    await create('Pagar água', {
+      room: 'Escritório',
+      category: 'Contas',
+      priority: 'high',
+      dueAt: iso(2 * HOUR),
+    });
+    await create('Limpar fogão', {
+      room: 'Cozinha',
+      category: 'Manutenção',
+      priority: 'normal',
+      dueAt: iso(3 * HOUR),
+    });
+
+    const bySearch = await svc.listTasks({ householdId: f.householdId, search: 'louca' });
+    expect(bySearch.tasks.map((t) => t.title)).toEqual(['Lavar a louça']);
+    expect(bySearch.has_more).toBe(false);
+
+    const byRoom = await svc.listTasks({ householdId: f.householdId, room: 'escritorio' });
+    expect(byRoom.tasks.map((t) => t.title)).toEqual(['Pagar água']);
+
+    const byCategory = await svc.listTasks({ householdId: f.householdId, category: 'manutencao' });
+    expect(byCategory.tasks.map((t) => t.title)).toEqual(['Limpar fogão']);
+
+    const byPriority = await svc.listTasks({ householdId: f.householdId, sort: 'priority' });
+    expect(byPriority.tasks.map((t) => t.title)).toEqual([
+      'Pagar água',
+      'Limpar fogão',
+      'Lavar a louça',
+    ]);
+
+    const page1 = await svc.listTasks({ householdId: f.householdId, limit: 2, offset: 0 });
+    expect(page1.tasks.map((t) => t.title)).toEqual(['Lavar a louça', 'Pagar água']);
+    expect(page1.has_more).toBe(true);
+
+    const page2 = await svc.listTasks({ householdId: f.householdId, limit: 2, offset: 2 });
+    expect(page2.tasks.map((t) => t.title)).toEqual(['Limpar fogão']);
+    expect(page2.has_more).toBe(false);
+  });
+
   it('totais não dependem do limite das listas e usam o fuso da casa', async () => {
     const now = '2026-11-18T12:00:00.000Z';
     await pg.query(

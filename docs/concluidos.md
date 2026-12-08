@@ -7,6 +7,18 @@ Registro do que já foi entregue, do mais novo para o mais antigo. O que ainda f
 branch (ou PR) e uma ou duas linhas do que mudou, mais links. O detalhe longo mora em
 [architecture.md](architecture.md), [persona.md](persona.md) e [telegram.md](telegram.md), não aqui.
 
+## 08/12/2026 — Busca sem acentos, filtros, ordenação e paginação em `/api/tasks` e na lista de tarefas (`PERF-02`)
+
+Atualizada a função SQL `list_tasks` (`20261208140000_list_tasks_search_pagination.sql`) com helper
+`_fold_text` para busca sem acentos em título/descrição/cômodo/categoria, filtros por cômodo e categoria,
+ordenação (`due`, `priority`, `recent`), limite padrão 100, `offset` e indicador `has_more`. A rota
+`GET /api/tasks` e a página [TasksPage.tsx](../apps/web/src/pages/TasksPage.tsx) passaram a expor busca,
+filtros, ordenação e botão **Carregar mais** sincronizados na URL. Branch
+`feat/busca-filtros-paginacao-tarefas`.
+([migration](../supabase/migrations/20261208140000_list_tasks_search_pagination.sql),
+[db](../packages/db/src/tasks.ts), [API](../apps/worker/src/api.ts),
+[Tarefas](../apps/web/src/pages/TasksPage.tsx))
+
 ## 08/12/2026 — Medição e orçamento de CPU do Worker (`PERF-01`)
 
 Adicionada a suíte `apps/worker/src/cpu-budget.test.ts` medindo p50/p95 em 100 iterações dos caminhos

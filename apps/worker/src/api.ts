@@ -1,6 +1,7 @@
 import type { Assistant } from '@camarada/assistant';
 import {
   DomainError,
+  TASK_SORTS,
   TASK_VIEWS,
   photoPath,
   type MemberContext,
@@ -270,6 +271,13 @@ const routes: Route[] = [
         if (module !== 'home' && module !== 'personal') {
           throw new HttpError('invalid_input');
         }
+        const sort = q.get('sort') ?? undefined;
+        if (sort !== undefined && !(TASK_SORTS as readonly string[]).includes(sort)) {
+          throw new HttpError('invalid_input');
+        }
+        const search = q.get('q')?.trim();
+        const room = q.get('room')?.trim();
+        const category = q.get('category')?.trim();
         return result(
           await deps.tasks.listTasks({
             householdId: member.member.household_id,
@@ -282,6 +290,11 @@ const routes: Route[] = [
             ...(q.get('to') && { to: q.get('to') ?? '' }),
             ...(q.get('tutorial') === 'true' && { includeTutorial: true }),
             ...(q.get('limit') && { limit: Number(q.get('limit')) }),
+            ...(q.get('offset') && { offset: Number(q.get('offset')) }),
+            ...(search && { search }),
+            ...(room && { room }),
+            ...(category && { category }),
+            ...(sort && { sort: sort as (typeof TASK_SORTS)[number] }),
           }),
         );
       },
