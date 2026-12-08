@@ -67,6 +67,7 @@ export interface TaskListResult {
   ok: true;
   view: TaskView;
   tasks: Task[];
+  has_more?: boolean;
 }
 
 /** Totais da casa; `completed_by` mapeia o ID da pessoa ao número de conclusões na semana. */
@@ -201,6 +202,8 @@ export const updateTaskSchema = z.object({
 
 export const TASK_VIEWS = ['open', 'overdue', 'due', 'completed', 'all'] as const;
 export type TaskView = (typeof TASK_VIEWS)[number];
+export const TASK_SORTS = ['due', 'priority', 'recent'] as const;
+export type TaskSort = (typeof TASK_SORTS)[number];
 
 export const listTasksSchema = z
   .object({
@@ -212,6 +215,11 @@ export const listTasksSchema = z
     to: isoDateTime.optional(),
     includeTutorial: z.boolean().optional(),
     limit: z.number().int().min(1).max(200).optional(),
+    offset: z.number().int().min(0).max(10_000).optional(),
+    search: z.string().trim().max(100).optional(),
+    room: z.string().trim().max(40).optional(),
+    category: z.string().trim().max(40).optional(),
+    sort: z.enum(TASK_SORTS).optional(),
     module: z.enum(['home', 'personal']).optional(),
     viewerMemberId: id.optional(),
   })
@@ -372,6 +380,11 @@ export function createTaskService(db: DbClient) {
         p_limit: t.limit,
         p_module: t.module,
         p_viewer_member_id: t.viewerMemberId,
+        p_offset: t.offset,
+        p_search: t.search,
+        p_room: t.room,
+        p_category: t.category,
+        p_sort: t.sort,
       });
     },
 

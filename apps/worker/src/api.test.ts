@@ -725,3 +725,53 @@ describe('assistente', () => {
     ).toBe(400);
   });
 });
+
+describe('busca, filtros, ordenação e paginação em GET /api/tasks', () => {
+  it('filtra por q/room/category, ordena por prioridade e pagina com limit/offset/has_more', async () => {
+    await call('POST', '/api/tasks', {
+      as: users.ana,
+      body: { title: 'Lavar a louça', room: 'Cozinha', category: 'Limpeza', priority: 'low' },
+    });
+    await call('POST', '/api/tasks', {
+      as: users.ana,
+      body: { title: 'Pagar água', room: 'Escritório', category: 'Contas', priority: 'high' },
+    });
+    await call('POST', '/api/tasks', {
+      as: users.ana,
+      body: {
+        title: 'Trocar lâmpada',
+        room: 'Cozinha',
+        category: 'Manutenção',
+        priority: 'normal',
+      },
+    });
+
+    const search = await call('GET', '/api/tasks?q=louca', { as: users.ana });
+    expect(search.status).toBe(200);
+    expect((search.body.tasks as { title: string }[]).map((t) => t.title)).toEqual([
+      'Lavar a louça',
+    ]);
+    expect(search.body.has_more).toBe(false);
+
+    const filtered = await call('GET', '/api/tasks?room=cozinha&sort=priority&limit=1&offset=0', {
+      as: users.ana,
+    });
+    expect(filtered.status).toBe(200);
+    expect((filtered.body.tasks as { title: string }[]).map((t) => t.title)).toEqual([
+      'Trocar lâmpada',
+    ]);
+    expect(filtered.body.has_more).toBe(true);
+
+    const page2 = await call('GET', '/api/tasks?room=cozinha&sort=priority&limit=1&offset=1', {
+      as: users.ana,
+    });
+    expect(page2.status).toBe(200);
+    expect((page2.body.tasks as { title: string }[]).map((t) => t.title)).toEqual([
+      'Lavar a louça',
+    ]);
+    expect(page2.body.has_more).toBe(false);
+
+    expect((await call('GET', '/api/tasks?sort=invalido', { as: users.ana })).status).toBe(400);
+    expect((await call('GET', '/api/tasks?offset=-1', { as: users.ana })).status).toBe(400);
+  });
+});

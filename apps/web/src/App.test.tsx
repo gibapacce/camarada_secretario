@@ -4,9 +4,11 @@ import { App, type Services } from './App.tsx';
 import {
   ApiError,
   type Api,
+  type ListParams,
   type MemberContext,
   type PersonaIntensity,
   type Task,
+  type TaskListResult,
 } from './lib/api.ts';
 import type { AuthPort } from './lib/auth.ts';
 
@@ -102,7 +104,7 @@ function fakeApi(intensity: PersonaIntensity = 'full') {
     me: vi.fn(() => Promise.resolve(context(intensity))),
     updatePreferences: vi.fn((_p: unknown) => Promise.resolve({ ok: true })),
     updateHouseholdSettings: vi.fn((_s: unknown) => Promise.resolve({ ok: true })),
-    listTasks: vi.fn((p: { view: string; module?: string }) =>
+    listTasks: vi.fn((p: ListParams): Promise<TaskListResult> =>
       ok({
         view: 'open' as const,
         tasks:
@@ -941,5 +943,44 @@ describe('App', () => {
     expect(await screen.findByText('Eco: treino')).toBeDefined();
     expect(api.assistant).toHaveBeenCalledTimes(1);
     expect(window.location.search).toBe('');
+  });
+
+  it('lista de tarefas: busca, filtra por cômodo/categoria, ordena e carrega mais páginas', async () => {
+    const api = fakeApi('off');
+    api.listTasks.mockImplementation((p) => {
+      if (p.offset && p.offset > 0) {
+        return Promise.resolve({
+          ok: true as const,
+          view: p.view,
+          tasks: [task({ id: '00000000-0000-4000-8000-0000000000a2', title: 'Tarefa página 2' })],
+          has_more: false,
+        });
+      }
+      return Promise.resolve({
+        ok: true as const,
+        view: p.view,
+        tasks: [task({ title: 'Tarefa página 1' })],
+        has_more: true,
+      });
+    });
+
+    renderApp({ auth: fakeAuth(true), api }, '/tarefas');
+    expect(await screen.findByText('Tarefa página 1')).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Carregar mais' }));
+    expect(await screen.findByText('Tarefa página 2')).toBeDefined();
+    expect(api.listTasks).toHaveBeenLastCalledWith(
+      expect.objectContaining({ view: 'open', limit: 50, offset: 1 }),
+    );
+    expect(screen.queryByRole('button', { name: 'Carregar mais' })).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('Buscar'), { target: { value: 'louça' } });
+    fireEvent.change(screen.getByLabelText('Cômodo'), { target: { value: 'Cozinha' } });
+    fireEvent.change(screen.getByLabelText('Ordenar por'), { target: { value: 'priority' } });
+    await waitFor(() =>
+      expect(api.listTasks).toHaveBeenLastCalledWith(
+        expect.objectContaining({ q: 'louça', room: 'Cozinha', sort: 'priority' }),
+      ),
+    );
   });
 });
