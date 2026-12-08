@@ -12,9 +12,12 @@ import {
 import { dayKey, formatDateTime, formatDayLabel, utcToZonedInput } from '@camarada/shared';
 import {
   dividir_mensagens,
+  escapeHtml,
   formatar_atrasados,
   formatar_cabecalho,
+  formatar_cabecalho_lista,
   formatar_dia,
+  formatar_item,
   formatar_rodape,
   TELEGRAM_MESSAGE_LIMIT,
   type AgendaFormat,
@@ -88,6 +91,182 @@ export function taskFacts(ctx: ReplyContext, t: Task): string {
 
 export function formatOf(ctx: ReplyContext): MessageFormat {
   return { tz: ctx.tz, memberName: (id) => who(ctx, id), style: 'card' };
+}
+
+export interface TaskListCardInput {
+  icon: string;
+  title: string;
+  today: string;
+  tasks: readonly Task[];
+  more: boolean;
+  /** Quando true, agrupa por atrasadas / hoje / próximos dias / sem prazo (visões abertas). */
+  grouped?: boolean;
+  emptyText?: string;
+}
+
+/** Ordena as tarefas na mesma sequência exibida nos blocos, para os números baterem 1:1 com `state.list`. */
+export function orderTasksForList(
+  tasks: readonly Task[],
+  today: string,
+  tz: string,
+  grouped = true,
+): Task[] {
+  if (!grouped) return [...tasks];
+  const overdue: Task[] = [];
+  const todayItems: Task[] = [];
+  const upcoming: Task[] = [];
+  const noDue: Task[] = [];
+  for (const t of tasks) {
+    if (t.is_overdue) overdue.push(t);
+    else if (!t.due_at) noDue.push(t);
+    else if (dayKey(t.due_at, tz) <= today) todayItems.push(t);
+    else upcoming.push(t);
+  }
+  return [...overdue, ...todayItems, ...upcoming, ...noDue];
+}
+
+function taskSuffix(ctx: ReplyContext, t: Task, showStatus: boolean): string {
+  const parts: string[] = [t.module === 'personal' ? 'Agenda' : who(ctx, t.assigned_to_member_id)];
+  if (showStatus && t.status === 'completed') {
+    parts.push(t.module === 'personal' ? 'concluído' : 'concluída');
+  } else if (showStatus && t.status === 'cancelled') {
+    parts.push(t.module === 'personal' ? 'cancelado' : 'cancelada');
+  }
+  if (t.photo_count > 0) parts.push(`${t.photo_count} ${t.photo_count === 1 ? 'foto' : 'fotos'}`);
+  return parts.join(' · ');
+}
+
+function taskListFooter(more: boolean, format: AgendaFormat): string {
+  const lines: string[] = [];
+  if (more) {
+    lines.push(
+      format === 'html' ? '<i>…e mais (veja no painel).</i>' : '…e mais (veja no painel).',
+    );
+  }
+  if (format === 'html') {
+    if (lines.length > 0) lines.push('');
+    lines.push('✓ <code>feito</code>   👁 <code>ver</code>   ✕ <code>cancelar</code>');
+    return lines.join('\n');
+  }
+  lines.push('────────────', '✓ feito   👁 ver   ✕ cancelar');
+  return lines.join('\n');
+}
+
+function taskListBlocks(
+  ctx: ReplyContext,
+  data: TaskListCardInput,
+  format: AgendaFormat,
+): string[] {
+  const { icon, title, today, tasks, more, grouped = true } = data;
+  const emptyText = data.emptyText ?? panelText(ctx.intensity).emptyList;
+  const blocks: string[] = [formatar_cabecalho_lista(icon, title, today, format)];
+
+  if (tasks.length === 0) {
+    blocks.push(format === 'html' ? escapeHtml(emptyText) : emptyText);
+    return blocks;
+  }
+
+  const numWidth = tasks.length >= 10 ? String(tasks.length).length : 1;
+  const suffixOf = (t: Task) => taskSuffix(ctx, t, !grouped);
+
+  if (!grouped) {
+    const lines = tasks.map((t, i) => {
+      const itemDay = t.due_at ? dayKey(t.due_at, ctx.tz) : null;
+      const timeOverride =
+        itemDay && itemDay !== today ? `${itemDay.slice(8, 10)}/${itemDay.slice(5, 7)}` : undefined;
+      return formatar_item(t, i + 1, {
+        numWidth,
+        tz: ctx.tz,
+        format,
+        ...(timeOverride && { timeOverride }),
+        suffix: suffixOf(t),
+      });
+    });
+    blocks.push(lines.join('\n'));
+    blocks.push(taskListFooter(more, format));
+    return blocks;
+  }
+
+  const overdue: Task[] = [];
+  const todayItems: Task[] = [];
+  const upcoming: Task[] = [];
+  const noDue: Task[] = [];
+  for (const t of tasks) {
+    if (t.is_overdue) overdue.push(t);
+    else if (!t.due_at) noDue.push(t);
+    else if (dayKey(t.due_at, ctx.tz) <= today) todayItems.push(t);
+    else upcoming.push(t);
+  }
+
+  let num = 1;
+  if (overdue.length > 0) {
+    blocks.push(
+      formatar_atrasados(overdue, {
+        today,
+        startIndex: num,
+        numWidth,
+        tz: ctx.tz,
+        format,
+        overdueLabel: 'ATRASADAS',
+        suffixOf,
+      }),
+    );
+    num += overdue.length;
+  }
+  if (todayItems.length > 0) {
+    blocks.push(
+      formatar_dia(today, todayItems, {
+        today,
+        startIndex: num,
+        numWidth,
+        tz: ctx.tz,
+        format,
+        suffixOf,
+      }),
+    );
+    num += todayItems.length;
+  }
+  for (const g of groupTasksByDay(upcoming, ctx.tz, today)) {
+    const block = formatar_dia(g.day, g.items, {
+      today,
+      startIndex: num,
+      numWidth,
+      tz: ctx.tz,
+      format,
+      suffixOf,
+    });
+    if (block) blocks.push(block);
+    num += g.items.length;
+  }
+  if (noDue.length > 0) {
+    const header = format === 'html' ? '▸ <b>SEM PRAZO</b>' : '▸ SEM PRAZO';
+    const lines = noDue.map((t, i) =>
+      formatar_item(t, num + i, {
+        numWidth,
+        tz: ctx.tz,
+        format,
+        suffix: suffixOf(t),
+      }),
+    );
+    blocks.push([header, ...lines].join('\n'));
+  }
+
+  blocks.push(taskListFooter(more, format));
+  return blocks;
+}
+
+/** Lista de tarefas padronizada com o visual da Agenda em texto puro (painel web e testes). */
+export function taskListReply(ctx: ReplyContext, data: TaskListCardInput): string {
+  return taskListBlocks(ctx, data, 'plain').join('\n\n');
+}
+
+/** Lista de tarefas em HTML escapado para o Telegram (`parse_mode: 'HTML'`), dividida no limite de 4096 chars. */
+export function taskListHtmlMessages(
+  ctx: ReplyContext,
+  data: TaskListCardInput,
+  limit = TELEGRAM_MESSAGE_LIMIT,
+): string[] {
+  return dividir_mensagens(taskListBlocks(ctx, data, 'html'), limit);
 }
 
 export function listReply(

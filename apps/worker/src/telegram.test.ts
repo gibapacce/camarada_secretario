@@ -242,7 +242,7 @@ describe('conversa', () => {
     await post(update('sem prazo'));
     await post(update('sim'));
     await post(update('/pendentes@camarada_bot'));
-    expect(sent[3]?.text).toContain('1) A');
+    expect(sent[3]?.text).toContain('<code>1  --:--</code> 📌 A');
   });
 
   it('/agenda e "me lembra de..." usam a Agenda pessoal em HTML escapado pelo Telegram', async () => {

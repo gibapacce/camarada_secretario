@@ -64,8 +64,18 @@ export function escolher_icone(
 }
 
 export function formatar_cabecalho(today: string, format: AgendaFormat = 'plain'): string {
-  const title = format === 'html' ? '<b>AGENDA</b>' : 'AGENDA';
-  return `📅 ${title} · ${shortDay(today)}`;
+  return formatar_cabecalho_lista('📅', 'AGENDA', today, format);
+}
+
+/** Cabeçalho unificado de listas no Telegram (Agenda e Tarefas): `📋 TAREFAS · ter., 08/12`. */
+export function formatar_cabecalho_lista(
+  icon: string,
+  titulo: string,
+  today: string,
+  format: AgendaFormat = 'plain',
+): string {
+  const title = format === 'html' ? `<b>${escapeHtml(titulo)}</b>` : titulo;
+  return `${icon} ${title} · ${shortDay(today)}`;
 }
 
 export interface FormatItemOptions {
@@ -74,6 +84,8 @@ export interface FormatItemOptions {
   format?: AgendaFormat;
   /** Rótulo de 5 caracteres no lugar do horário (ex.: DD/MM para atrasados de dias anteriores). */
   timeOverride?: string;
+  /** Informação complementar curta ao final da linha (ex.: responsável, fotos). */
+  suffix?: string;
   regras?: readonly AgendaIconRule[];
 }
 
@@ -90,18 +102,29 @@ export function formatar_item(
   const slot = options.timeOverride ?? (rawTime && rawTime !== '23:59' ? rawTime : '--:--');
   const icon = escolher_icone(item.title, options.regras);
   const title = capitalizeFirst(item.title);
+  const tail = options.suffix
+    ? format === 'html'
+      ? ` · <i>${escapeHtml(options.suffix)}</i>`
+      : ` · ${options.suffix}`
+    : '';
   if (format === 'html') {
-    return `<code>${num}  ${slot}</code> ${icon} ${escapeHtml(title)}`;
+    return `<code>${num}  ${slot}</code> ${icon} ${escapeHtml(title)}${tail}`;
   }
-  return `${num}  ${slot}  ${icon} ${title}`;
+  return `${num}  ${slot}  ${icon} ${title}${tail}`;
 }
 
-export interface FormatDayOptions {
+export interface FormatDayOptions<
+  T extends Pick<Task, 'title' | 'due_at'> = Pick<Task, 'title' | 'due_at'>,
+> {
   today: string;
   startIndex: number;
   numWidth?: number;
   tz?: string;
   format?: AgendaFormat;
+  /** Rótulo do cabeçalho em caso de atrasados (padrão: `ATRASADOS`; em tarefas: `ATRASADAS`). */
+  overdueLabel?: string;
+  /** Texto complementar por item (ex.: nome do responsável). */
+  suffixOf?: (item: T) => string | undefined;
   regras?: readonly AgendaIconRule[];
 }
 
@@ -132,31 +155,37 @@ function periodOf(dueAt: string | null, tz: string): DayPeriod {
   return 'night';
 }
 
-export function formatar_dia(
+export function formatar_dia<T extends Pick<Task, 'title' | 'due_at'>>(
   day: string,
-  items: readonly Pick<Task, 'title' | 'due_at'>[],
-  options: FormatDayOptions,
+  items: readonly T[],
+  options: FormatDayOptions<T>,
 ): string {
   if (items.length === 0) return '';
   const tz = options.tz ?? DEFAULT_TIMEZONE;
   const format = options.format ?? 'plain';
-  const itemOpts: FormatItemOptions = {
-    ...(options.numWidth !== undefined && { numWidth: options.numWidth }),
-    tz,
-    format,
-    ...(options.regras !== undefined && { regras: options.regras }),
+  const itemOptsFor = (item: T): FormatItemOptions => {
+    const suffix = options.suffixOf?.(item);
+    return {
+      ...(options.numWidth !== undefined && { numWidth: options.numWidth }),
+      tz,
+      format,
+      ...(suffix && { suffix }),
+      ...(options.regras !== undefined && { regras: options.regras }),
+    };
   };
   const header = dayHeader(day, options.today, format);
 
   if (items.length <= PERIOD_GROUP_THRESHOLD) {
-    const lines = items.map((item, i) => formatar_item(item, options.startIndex + i, itemOpts));
+    const lines = items.map((item, i) =>
+      formatar_item(item, options.startIndex + i, itemOptsFor(item)),
+    );
     return [header, ...lines].join('\n');
   }
 
   const buckets: Record<DayPeriod, string[]> = { morning: [], afternoon: [], night: [] };
   items.forEach((item, i) => {
     const period = periodOf(item.due_at, tz);
-    buckets[period].push(formatar_item(item, options.startIndex + i, itemOpts));
+    buckets[period].push(formatar_item(item, options.startIndex + i, itemOptsFor(item)));
   });
 
   const sections: string[] = [header];
@@ -168,9 +197,9 @@ export function formatar_dia(
   return sections.join('\n');
 }
 
-export function formatar_atrasados(
-  items: readonly Pick<Task, 'title' | 'due_at'>[],
-  options: FormatDayOptions,
+export function formatar_atrasados<T extends Pick<Task, 'title' | 'due_at'>>(
+  items: readonly T[],
+  options: FormatDayOptions<T>,
 ): string {
   if (items.length === 0) return '';
   const tz = options.tz ?? DEFAULT_TIMEZONE;
@@ -178,15 +207,18 @@ export function formatar_atrasados(
   const lines = items.map((item, i) => {
     const itemDay = item.due_at ? dayKey(item.due_at, tz) : options.today;
     const timeOverride = itemDay !== options.today ? shortDate(itemDay) : undefined;
+    const suffix = options.suffixOf?.(item);
     return formatar_item(item, options.startIndex + i, {
       ...(options.numWidth !== undefined && { numWidth: options.numWidth }),
       tz,
       format,
       ...(timeOverride !== undefined && { timeOverride }),
+      ...(suffix && { suffix }),
       ...(options.regras !== undefined && { regras: options.regras }),
     });
   });
-  const header = format === 'html' ? '⚠️ <b>ATRASADOS</b>' : '⚠️ ATRASADOS';
+  const label = options.overdueLabel ?? 'ATRASADOS';
+  const header = format === 'html' ? `⚠️ <b>${label}</b>` : `⚠️ ${label}`;
   return [header, ...lines].join('\n');
 }
 
