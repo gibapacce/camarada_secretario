@@ -8,6 +8,20 @@ export type TaskPriority = 'low' | 'normal' | 'high';
 export type TaskModule = 'home' | 'personal';
 /** `default`: avisos das Preferências da pessoa; `custom`: só os avisos escolhidos no item. */
 export type ReminderMode = 'default' | 'custom';
+export type RecurrenceFrequency = 'daily' | 'weekly' | 'monthly';
+export type RecurrenceScope = 'this' | 'following';
+
+export interface RecurrenceRule {
+  id: string;
+  frequency: RecurrenceFrequency;
+  interval_count: number;
+  by_weekday: number[];
+  day_of_month: number | null;
+  local_time: string;
+  starts_on: string;
+  next_occurrence_at: string | null;
+  is_active: boolean;
+}
 
 export interface Task {
   id: string;
@@ -56,6 +70,7 @@ export type TaskResult =
       ok: true;
       event: string;
       task: Task;
+      recurrence?: RecurrenceRule | null;
       next_task?: Task | null;
       changes?: Record<string, unknown>;
       replayed?: boolean;
@@ -84,6 +99,7 @@ export interface TaskDetailsResult {
   ok: boolean;
   error?: string;
   task?: Task;
+  recurrence?: RecurrenceRule | null;
   events?: TaskEvent[];
   photos?: TaskPhoto[];
 }
@@ -177,28 +193,36 @@ export type TaskBatchResult =
 
 const taskActionSchema = z.object({ ...actorScope, taskId: id });
 
-export const updateTaskSchema = z.object({
-  ...actorScope,
-  taskId: id,
-  changes: z
-    .object({
-      title: z.string().trim().min(1).max(200),
-      description: nullableText(2000),
-      assignedToMemberId: id.nullable(),
-      dueAt: isoDateTime.nullable(),
-      priority: z.enum(['low', 'normal', 'high']),
-      effort: z.number().int().min(1).max(3).nullable(),
-      category: nullableText(40),
-      room: nullableText(40),
-      location: nullableText(200),
-      preparation: nullableText(500),
-      remindBeforeMinutes: remindBefore,
-      reminderMode: z.enum(['default', 'custom']),
-      remindAtDue: z.boolean(),
-    })
-    .partial()
-    .strict(),
-});
+export const updateTaskSchema = z
+  .object({
+    ...actorScope,
+    taskId: id,
+    changes: z
+      .object({
+        title: z.string().trim().min(1).max(200),
+        description: nullableText(2000),
+        assignedToMemberId: id.nullable(),
+        dueAt: isoDateTime.nullable(),
+        priority: z.enum(['low', 'normal', 'high']),
+        effort: z.number().int().min(1).max(3).nullable(),
+        category: nullableText(40),
+        room: nullableText(40),
+        location: nullableText(200),
+        preparation: nullableText(500),
+        remindBeforeMinutes: remindBefore,
+        reminderMode: z.enum(['default', 'custom']),
+        remindAtDue: z.boolean(),
+      })
+      .partial()
+      .strict(),
+    recurrence: recurrenceSchema.optional(),
+    recurrenceScope: z.enum(['this', 'following']).optional(),
+    stopRecurrence: z.boolean().optional(),
+  })
+  .refine(
+    (t) => !(t.recurrence && t.stopRecurrence),
+    'use recurrence ou stopRecurrence, não ambos',
+  );
 
 export const TASK_VIEWS = ['open', 'overdue', 'due', 'completed', 'all'] as const;
 export type TaskView = (typeof TASK_VIEWS)[number];
@@ -335,7 +359,22 @@ export function createTaskService(db: DbClient) {
           changes[column] = t.changes[key as keyof typeof t.changes];
         }
       }
-      return call('update_task', { ...taskActionArgs(t), p_changes: changes });
+      return call('update_task', {
+        ...taskActionArgs(t),
+        p_changes: changes,
+        ...(t.recurrence && {
+          p_recurrence: {
+            frequency: t.recurrence.frequency,
+            interval: t.recurrence.interval,
+            by_weekday: t.recurrence.byWeekday,
+            day_of_month: t.recurrence.dayOfMonth,
+            local_time: t.recurrence.localTime,
+            starts_on: t.recurrence.startsOn,
+          },
+        }),
+        ...(t.recurrenceScope && { p_recurrence_scope: t.recurrenceScope }),
+        ...(t.stopRecurrence !== undefined && { p_stop_recurrence: t.stopRecurrence }),
+      });
     },
 
     async undoLastAction(

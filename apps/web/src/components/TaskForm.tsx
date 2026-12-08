@@ -1,5 +1,12 @@
 import { useState, type FormEvent } from 'react';
-import type { CreateTaskInput, Task, TaskChanges } from '../lib/api.ts';
+import type {
+  CreateTaskInput,
+  RecurrenceInput,
+  RecurrenceRule,
+  RecurrenceScope,
+  Task,
+  TaskChanges,
+} from '../lib/api.ts';
 import { useApp } from '../lib/app-context.ts';
 import { BellIcon } from './Icons.tsx';
 import {
@@ -10,6 +17,7 @@ import {
   PERSONAL_REMIND_PRESETS,
   REMIND_PRESETS,
   formatOffset,
+  formatRecurrenceRule,
   offsetMinutes,
   sameOffsets,
 } from '../lib/modules.ts';
@@ -36,12 +44,19 @@ interface FormState {
   alertAtDue: boolean;
   allDay: boolean;
   repeat: Repeat;
+  interval: string;
   weekdays: number[];
   dayOfMonth: string;
   repeatTime: string;
+  scope: RecurrenceScope;
 }
 
-function initialState(task: Task | undefined, module: Task['module'], tz: string): FormState {
+function initialState(
+  task: Task | undefined,
+  recurrence: RecurrenceRule | null | undefined,
+  module: Task['module'],
+  tz: string,
+): FormState {
   const personal = module === 'personal';
   const due = task?.due_at ? utcToZonedInput(task.due_at, tz) : null;
   const isAllDay =
@@ -51,6 +66,7 @@ function initialState(task: Task | undefined, module: Task['module'], tz: string
     task.reminder_mode === 'custom' &&
     !task.remind_at_due &&
     sameOffsets(task.remind_before_minutes, ALL_DAY_OFFSETS);
+  const activeRule = recurrence?.is_active ? recurrence : null;
   return {
     title: task?.title ?? '',
     description: task?.description ?? '',
@@ -69,15 +85,40 @@ function initialState(task: Task | undefined, module: Task['module'], tz: string
     alertMode: personal ? 'custom' : (task?.reminder_mode ?? 'default'),
     alertAtDue: isAllDay ? true : (task?.remind_at_due ?? true),
     allDay: isAllDay,
-    repeat: 'none',
-    weekdays: [],
-    dayOfMonth: '',
-    repeatTime: '09:00',
+    repeat: activeRule ? activeRule.frequency : 'none',
+    interval: String(activeRule?.interval_count ?? 1),
+    weekdays: activeRule ? [...activeRule.by_weekday] : [],
+    dayOfMonth: activeRule?.day_of_month ? String(activeRule.day_of_month) : '',
+    repeatTime: activeRule ? activeRule.local_time.slice(0, 5) : '09:00',
+    scope: 'this',
   };
 }
 
+function sameRecurrence(input: RecurrenceInput, rule: RecurrenceRule): boolean {
+  const interval = input.interval ?? 1;
+  if (input.frequency !== rule.frequency) return false;
+  if (interval !== rule.interval_count) return false;
+  if (input.localTime !== rule.local_time.slice(0, 5)) return false;
+  if (input.frequency === 'weekly') {
+    const a = [...(input.byWeekday ?? [])].sort((x, y) => x - y).join(',');
+    const b = [...rule.by_weekday].sort((x, y) => x - y).join(',');
+    return a === b;
+  }
+  if (input.frequency === 'monthly') {
+    return input.dayOfMonth === rule.day_of_month;
+  }
+  return true;
+}
+
 export type TaskFormSubmit =
-  { kind: 'create'; input: CreateTaskInput } | { kind: 'update'; changes: TaskChanges };
+  | { kind: 'create'; input: CreateTaskInput }
+  | {
+      kind: 'update';
+      changes: TaskChanges;
+      recurrence?: RecurrenceInput;
+      recurrenceScope?: RecurrenceScope;
+      stopRecurrence?: boolean;
+    };
 
 /**
  * Formulário de criar/editar. Na edição, só envia os campos alterados. No módulo pessoal
@@ -85,27 +126,31 @@ export type TaskFormSubmit =
  */
 export function TaskForm({
   task,
+  recurrence,
   module = task?.module ?? 'home',
   onSubmit,
   onCancel,
 }: {
   task?: Task;
+  recurrence?: RecurrenceRule | null;
   module?: Task['module'];
   onSubmit: (data: TaskFormSubmit) => Promise<void>;
   onCancel: () => void;
 }) {
   const { me, tz, text } = useApp();
-  const [form, setForm] = useState(() => initialState(task, module, tz));
+  const [form, setForm] = useState(() => initialState(task, recurrence, module, tz));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [extra, setExtra] = useState({ amount: '', unit: 60 });
   const [extraError, setExtraError] = useState<string | null>(null);
   const editing = task !== undefined;
+  const hasActiveRule = Boolean(recurrence?.is_active);
+  const canEditRule = !editing || !hasActiveRule || form.scope === 'following';
   const personal = module === 'personal';
   const presets = personal ? PERSONAL_REMIND_PRESETS : REMIND_PRESETS;
   const remindOptions = [...new Set([...presets, ...form.remind])].sort((a, b) => a - b);
   const custom = personal || form.alertMode === 'custom';
-  const hasSchedule = Boolean(form.dueDate) || form.repeat !== 'none';
+  const hasSchedule = Boolean(form.dueDate) || form.repeat !== 'none' || hasActiveRule;
   const { reminders } = me.member;
 
   const prefParts = [
@@ -173,16 +218,52 @@ export function TaskForm({
     return zonedToUtcIso(form.dueDate, time, tz);
   }
 
+  function buildRecurrenceInput(): RecurrenceInput | string {
+    const interval = Number(form.interval || '1');
+    if (!Number.isInteger(interval) || interval < 1 || interval > 12) {
+      return 'Informe um intervalo entre 1 e 12.';
+    }
+    if (form.repeat === 'weekly' && form.weekdays.length === 0) {
+      return 'Escolha ao menos um dia da semana.';
+    }
+    const day = Number(form.dayOfMonth);
+    if (form.repeat === 'monthly' && !(day >= 1 && day <= 31)) {
+      return 'Informe o dia do mês (1 a 31).';
+    }
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(form.repeatTime)) {
+      return 'Informe um horário válido para a repetição.';
+    }
+    return {
+      frequency: form.repeat as Exclude<Repeat, 'none'>,
+      ...(interval > 1 && { interval }),
+      localTime: form.repeatTime,
+      ...(form.repeat === 'weekly' && { byWeekday: [...form.weekdays].sort((a, b) => a - b) }),
+      ...(form.repeat === 'monthly' && { dayOfMonth: day }),
+    };
+  }
+
+  const ruleBeingChanged = (() => {
+    if (!canEditRule) return false;
+    if (!hasActiveRule) return form.repeat !== 'none';
+    if (form.repeat === 'none') return false;
+    const candidate = buildRecurrenceInput();
+    return typeof candidate === 'string' || !recurrence || !sameRecurrence(candidate, recurrence);
+  })();
+
+  const showDueField =
+    (!editing && form.repeat === 'none') ||
+    (editing && (!canEditRule || form.repeat === 'none' || (hasActiveRule && !ruleBeingChanged)));
+
   function build(): TaskFormSubmit | string {
     const title = form.title.trim();
     if (!title) {
       return 'Informe o título.';
     }
-    const due = dueIso();
+    const due = showDueField ? dueIso() : null;
     if (due === 'invalid') {
       return 'Informe a data do prazo ou apague a hora.';
     }
-    const hasDueOrRepeat = Boolean(due) || form.repeat !== 'none';
+    const hasDueOrRepeat = Boolean(due) || form.repeat !== 'none' || hasActiveRule;
     if (!personal && (form.remind.length > 0 || custom) && !hasDueOrRepeat) {
       return 'Os avisos precisam de um prazo. Informe a data ou volte os avisos para o padrão e desmarque-os.';
     }
@@ -219,19 +300,9 @@ export function TaskForm({
         if (due) {
           return 'Tarefa recorrente usa o horário da repetição, não um prazo. Apague o prazo.';
         }
-        if (form.repeat === 'weekly' && form.weekdays.length === 0) {
-          return 'Escolha ao menos um dia da semana.';
-        }
-        const day = Number(form.dayOfMonth);
-        if (form.repeat === 'monthly' && !(day >= 1 && day <= 31)) {
-          return 'Informe o dia do mês (1 a 31).';
-        }
-        input.recurrence = {
-          frequency: form.repeat,
-          localTime: form.repeatTime,
-          ...(form.repeat === 'weekly' && { byWeekday: [...form.weekdays].sort() }),
-          ...(form.repeat === 'monthly' && { dayOfMonth: day }),
-        };
+        const built = buildRecurrenceInput();
+        if (typeof built === 'string') return built;
+        input.recurrence = built;
       } else if (due) {
         input.dueAt = due;
       }
@@ -243,9 +314,11 @@ export function TaskForm({
     if (title !== task.title) changes.title = title;
     if (orNull(form.description) !== (task.description ?? null))
       changes.description = orNull(form.description);
-    const oldDue = task.due_at ? new Date(task.due_at).getTime() : null;
-    const newDue = due ? new Date(due).getTime() : null;
-    if (oldDue !== newDue) changes.dueAt = due;
+    if (showDueField) {
+      const oldDue = task.due_at ? new Date(task.due_at).getTime() : null;
+      const newDue = due ? new Date(due).getTime() : null;
+      if (oldDue !== newDue) changes.dueAt = due;
+    }
     if (form.priority !== task.priority) changes.priority = form.priority;
     if (!sameOffsets(effectiveRemind, task.remind_before_minutes))
       changes.remindBeforeMinutes = effectiveRemind;
@@ -264,7 +337,40 @@ export function TaskForm({
         changes.category = orNull(form.category);
       if (orNull(form.room) !== (task.room ?? null)) changes.room = orNull(form.room);
     }
-    return { kind: 'update', changes };
+
+    let nextRecurrence: RecurrenceInput | undefined;
+    let stopRecurrence: boolean | undefined;
+    let recurrenceScope: RecurrenceScope | undefined;
+
+    if (hasActiveRule) {
+      recurrenceScope = form.scope;
+      if (form.scope === 'following') {
+        if (form.repeat === 'none') {
+          stopRecurrence = true;
+        } else {
+          const built = buildRecurrenceInput();
+          if (typeof built === 'string') return built;
+          if (!recurrence || !sameRecurrence(built, recurrence)) {
+            nextRecurrence = built;
+          }
+        }
+      }
+    } else if (form.repeat !== 'none') {
+      const built = buildRecurrenceInput();
+      if (typeof built === 'string') return built;
+      nextRecurrence = built;
+      if (task.recurrence_rule_id !== null) {
+        recurrenceScope = 'following';
+      }
+    }
+
+    return {
+      kind: 'update',
+      changes,
+      ...(nextRecurrence && { recurrence: nextRecurrence }),
+      ...(recurrenceScope && { recurrenceScope }),
+      ...(stopRecurrence && { stopRecurrence }),
+    };
   }
 
   async function submit(e: FormEvent) {
@@ -377,7 +483,47 @@ export function TaskForm({
         )}
       </div>
 
-      {form.repeat === 'none' && (
+      {editing && hasActiveRule && (
+        <fieldset>
+          <legend>Alcance da edição</legend>
+          <div className="alert-mode-grid" role="radiogroup" aria-label="Alcance da edição">
+            <div className="alert-mode-card" onClick={() => set('scope', 'this')}>
+              <input
+                id="tf-scope-this"
+                type="radio"
+                name="tf-recurrence-scope"
+                checked={form.scope === 'this'}
+                aria-describedby="tf-scope-this-hint"
+                onChange={() => set('scope', 'this')}
+              />
+              <span className="alert-mode-body">
+                <label htmlFor="tf-scope-this">Só esta ocorrência</label>
+                <span id="tf-scope-this-hint" className="muted">
+                  Altera apenas esta vez (inclusive o prazo) sem mudar a regra de repetição.
+                </span>
+              </span>
+            </div>
+            <div className="alert-mode-card" onClick={() => set('scope', 'following')}>
+              <input
+                id="tf-scope-following"
+                type="radio"
+                name="tf-recurrence-scope"
+                checked={form.scope === 'following'}
+                aria-describedby="tf-scope-following-hint"
+                onChange={() => set('scope', 'following')}
+              />
+              <span className="alert-mode-body">
+                <label htmlFor="tf-scope-following">Esta e as próximas</label>
+                <span id="tf-scope-following-hint" className="muted">
+                  Aplica as mudanças às próximas repetições e permite alterar ou encerrar a regra.
+                </span>
+              </span>
+            </div>
+          </div>
+        </fieldset>
+      )}
+
+      {showDueField && (
         <fieldset className="field-row">
           <legend>Prazo (opcional)</legend>
           <div className="field">
@@ -412,72 +558,107 @@ export function TaskForm({
         </fieldset>
       )}
 
-      {!editing && (
-        <fieldset>
-          <legend>Repetição</legend>
-          <div className="field-row">
-            <div className="field">
-              <label htmlFor="tf-repeat">Repetir</label>
-              <select
-                id="tf-repeat"
-                value={form.repeat}
-                onChange={(e) => set('repeat', e.target.value as Repeat)}
-              >
-                <option value="none">Não repetir</option>
-                <option value="daily">Todo dia</option>
-                <option value="weekly">Toda semana</option>
-                <option value="monthly">Todo mês</option>
-              </select>
-            </div>
-            {form.repeat !== 'none' && (
+      <fieldset>
+        <legend>Repetição</legend>
+        {editing && hasActiveRule && !canEditRule ? (
+          <p className="muted">
+            {recurrence ? formatRecurrenceRule(recurrence) : 'Série recorrente ativa.'} Para alterar
+            ou encerrar a regra, escolha «Esta e as próximas».
+          </p>
+        ) : (
+          <>
+            <div className="field-row">
               <div className="field">
-                <label htmlFor="tf-repeat-time">Horário</label>
-                <input
-                  id="tf-repeat-time"
-                  type="time"
-                  value={form.repeatTime}
-                  required
-                  onChange={(e) => set('repeatTime', e.target.value)}
-                />
+                <label htmlFor="tf-repeat">Repetir</label>
+                <select
+                  id="tf-repeat"
+                  value={form.repeat}
+                  onChange={(e) => set('repeat', e.target.value as Repeat)}
+                >
+                  <option value="none">
+                    {editing && hasActiveRule ? 'Não repetir (encerrar série)' : 'Não repetir'}
+                  </option>
+                  <option value="daily">Todo dia</option>
+                  <option value="weekly">Toda semana</option>
+                  <option value="monthly">Todo mês</option>
+                </select>
               </div>
-            )}
-            {form.repeat === 'monthly' && (
-              <div className="field">
-                <label htmlFor="tf-dom">Dia do mês</label>
-                <input
-                  id="tf-dom"
-                  type="number"
-                  min={1}
-                  max={31}
-                  value={form.dayOfMonth}
-                  onChange={(e) => set('dayOfMonth', e.target.value)}
-                />
-              </div>
-            )}
-          </div>
-          {form.repeat === 'weekly' && (
-            <div className="weekday-picker" role="group" aria-label="Dias da semana">
-              {WEEKDAYS.map((label, i) => (
-                <label key={label} className="chip-check">
-                  <input
-                    type="checkbox"
-                    checked={form.weekdays.includes(i)}
-                    onChange={(e) =>
-                      set(
-                        'weekdays',
-                        e.target.checked
-                          ? [...form.weekdays, i]
-                          : form.weekdays.filter((d) => d !== i),
+              {form.repeat !== 'none' && (
+                <>
+                  <div className="field">
+                    <label htmlFor="tf-repeat-interval">
+                      A cada (
+                      {form.repeat === 'daily'
+                        ? 'dias'
+                        : form.repeat === 'weekly'
+                          ? 'semanas'
+                          : 'meses'}
                       )
-                    }
+                    </label>
+                    <input
+                      id="tf-repeat-interval"
+                      type="number"
+                      min={1}
+                      max={12}
+                      value={form.interval}
+                      onChange={(e) => set('interval', e.target.value)}
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="tf-repeat-time">Horário</label>
+                    <input
+                      id="tf-repeat-time"
+                      type="time"
+                      value={form.repeatTime}
+                      required
+                      onChange={(e) => set('repeatTime', e.target.value)}
+                    />
+                  </div>
+                </>
+              )}
+              {form.repeat === 'monthly' && (
+                <div className="field">
+                  <label htmlFor="tf-dom">Dia do mês</label>
+                  <input
+                    id="tf-dom"
+                    type="number"
+                    min={1}
+                    max={31}
+                    value={form.dayOfMonth}
+                    onChange={(e) => set('dayOfMonth', e.target.value)}
                   />
-                  {label}
-                </label>
-              ))}
+                </div>
+              )}
             </div>
-          )}
-        </fieldset>
-      )}
+            {form.repeat === 'weekly' && (
+              <div className="weekday-picker" role="group" aria-label="Dias da semana">
+                {WEEKDAYS.map((label, i) => (
+                  <label key={label} className="chip-check">
+                    <input
+                      type="checkbox"
+                      checked={form.weekdays.includes(i)}
+                      onChange={(e) =>
+                        set(
+                          'weekdays',
+                          e.target.checked
+                            ? [...form.weekdays, i]
+                            : form.weekdays.filter((d) => d !== i),
+                        )
+                      }
+                    />
+                    {label}
+                  </label>
+                ))}
+              </div>
+            )}
+            {editing && ruleBeingChanged && (
+              <p className="muted">
+                O prazo desta ocorrência será recalculado para o próximo horário da nova regra.
+              </p>
+            )}
+          </>
+        )}
+      </fieldset>
 
       <fieldset className="alerts-fieldset">
         <legend>{personal ? 'Lembretes no Telegram' : 'Avisos no Telegram'}</legend>
