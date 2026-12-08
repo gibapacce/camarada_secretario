@@ -3,6 +3,8 @@ import { zonedToUtcIso } from '@camarada/shared';
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_AGENDA_ICON,
+  agendaDayHtmlMessages,
+  agendaDayReply,
   dividir_mensagens,
   escolher_icone,
   escapeHtml,
@@ -330,5 +332,28 @@ describe('agendaWeekReply e agendaWeekHtmlMessages', () => {
     expect(parts.some((p) => p.includes(day1))).toBe(true);
     expect(parts.some((p) => p.includes(day2))).toBe(true);
     expect(parts.every((p) => p.length <= 130)).toBe(true);
+  });
+
+  it('agendaDayHtmlMessages e agendaDayReply formatam o dia com atrasados, hoje e escape HTML', () => {
+    expect(agendaDayReply({ today: '2026-12-08', tz: TZ, items: [] })).toBe(
+      '📅 AGENDA · ter., 08/12\n\nHoje: livre ✨',
+    );
+    const [html] = agendaDayHtmlMessages({
+      today: '2026-12-08',
+      tz: TZ,
+      items: [
+        {
+          title: 'pagar <boleto>',
+          due_at: zonedToUtcIso('2026-12-07', '09:00', TZ),
+          is_overdue: true,
+        },
+        { title: 'dentista', due_at: zonedToUtcIso('2026-12-08', '15:00', TZ), is_overdue: false },
+      ],
+    });
+    expect(html).toContain('📅 <b>AGENDA</b> · ter., 08/12');
+    expect(html).toContain('⚠️ <b>ATRASADOS</b>');
+    expect(html).toContain('Pagar &lt;boleto&gt;');
+    expect(html).toContain('▸ <b>HOJE</b> · ter., 08/12');
+    expect(html).toContain('<code>2  15:00</code> 📌 Dentista');
   });
 });

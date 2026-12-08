@@ -88,7 +88,7 @@ Migrations: `supabase/migrations/*.sql`. Tabelas (todas com RLS ligado e **sem p
 | `assistant_state`       | estado da conversa por membro                                                                                                                                                                                             |
 | `telegram_link_codes`   | código de vínculo (hash SHA-256, 15 min, uso único)                                                                                                                                                                       |
 | `reminder_deliveries`   | fila/histórico de lembretes; `deduplication_key` única, `offset_minutes`, `task_due_at`                                                                                                                                   |
-| `summary_deliveries`    | fila/histórico de resumos automáticos (`daily`/`weekly`); `deduplication_key` única por pessoa/tipo/dia                                                                                                                   |
+| `summary_deliveries`    | fila/histórico de resumos automáticos (`daily`/`weekly`) e agenda pessoal do dia (`agenda`); `deduplication_key` única por pessoa/tipo/dia                                                                                |
 | `system_alerts`         | alertas operacionais deduplicados por casa/tipo/dia (`repeated_failures`, `no_reminders_24h`, `household_inactive`)                                                                                                       |
 
 - FKs compostas `(household_id, id)` impedem misturar casas.

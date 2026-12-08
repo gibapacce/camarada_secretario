@@ -1,3 +1,4 @@
+import { agendaDayHtmlMessages } from '@camarada/assistant';
 import type { ReminderJob, ReminderOutcome, ReminderService, SummaryJob } from '@camarada/db';
 import { healthAlertMessage, reminderMessage, summaryMessage } from '@camarada/persona';
 import {
@@ -105,7 +106,7 @@ export async function runHealthAlerts(
 
 function summaryTextOf(job: SummaryJob): string {
   return summaryMessage({
-    type: job.type,
+    type: job.type === 'weekly' ? 'weekly' : 'daily',
     intensity: job.intensity,
     timezone: job.timezone,
     stats: {
@@ -124,7 +125,7 @@ function summaryTextOf(job: SummaryJob): string {
   });
 }
 
-/** Envia os resumos automáticos (diário e semanal) devidos no horário configurado por pessoa. */
+/** Envia os resumos automáticos (diário, semanal e agenda pessoal do dia) devidos agora. */
 export async function runSummaries(deps: ReminderDeps, now?: Date): Promise<ReminderRunResult> {
   const result: ReminderRunResult = { sent: 0, retry: 0, failed: 0 };
   const jobs = await deps.reminders.claimSummaries({ limit: BATCH, ...(now && { now }) });
@@ -133,10 +134,29 @@ export async function runSummaries(deps: ReminderDeps, now?: Date): Promise<Remi
     let error: string | undefined;
     let retryAfterSeconds: number | undefined;
     try {
-      const keyboard: InlineKeyboard | undefined = deps.panelUrl
-        ? [[{ text: 'Abrir painel', url: deps.panelUrl }]]
-        : undefined;
-      await deps.telegram.sendMessage(job.chat_id, summaryTextOf(job), keyboard);
+      if (job.type === 'agenda') {
+        const messages = agendaDayHtmlMessages({
+          today: job.local_day,
+          tz: job.timezone,
+          items: job.stats.agenda_items,
+        });
+        const keyboard: InlineKeyboard | undefined = deps.panelUrl
+          ? [[{ text: 'Abrir agenda', url: `${deps.panelUrl}/agenda` }]]
+          : undefined;
+        for (let i = 0; i < messages.length; i++) {
+          const chunk = messages[i];
+          if (!chunk) continue;
+          const isLast = i === messages.length - 1;
+          await deps.telegram.sendMessage(job.chat_id, chunk, isLast ? keyboard : undefined, {
+            parseMode: 'HTML',
+          });
+        }
+      } else {
+        const keyboard: InlineKeyboard | undefined = deps.panelUrl
+          ? [[{ text: 'Abrir painel', url: deps.panelUrl }]]
+          : undefined;
+        await deps.telegram.sendMessage(job.chat_id, summaryTextOf(job), keyboard);
+      }
     } catch (e) {
       outcome = outcomeOf(e);
       error = e instanceof TelegramSendError ? `telegram_${e.status}` : 'send_error';

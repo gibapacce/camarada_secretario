@@ -54,6 +54,8 @@ describe('resumos automáticos (diário e semanal)', () => {
         weeklyEnabled: true,
         weeklyDay: 5,
         weeklyTime: '18:00',
+        agendaEnabled: true,
+        agendaTime: '06:30',
       },
     });
 
@@ -64,6 +66,8 @@ describe('resumos automáticos (diário e semanal)', () => {
       weekly_enabled: true,
       weekly_day: 5,
       weekly_time: '18:00',
+      agenda_enabled: true,
+      agenda_time: '06:30',
     });
 
     // Outro membro continua com o padrão (desligado).
@@ -74,6 +78,8 @@ describe('resumos automáticos (diário e semanal)', () => {
       weekly_enabled: false,
       weekly_day: 0,
       weekly_time: '19:00',
+      agenda_enabled: false,
+      agenda_time: '07:00',
     });
   });
 
@@ -87,7 +93,12 @@ describe('resumos automáticos (diário e semanal)', () => {
     // Casa sem silêncio; resumo diário às 08:00 (America/Sao_Paulo = UTC-3 → 11:00Z).
     await members.updateHouseholdSettings(scope, { quietStart: '00:00', quietEnd: '00:00' });
     await members.updatePreferences(scope, {
-      summaries: { dailyEnabled: true, dailyTime: '08:00', weeklyEnabled: false },
+      summaries: {
+        dailyEnabled: true,
+        dailyTime: '08:00',
+        weeklyEnabled: false,
+        agendaEnabled: false,
+      },
     });
 
     // Tarefa da casa hoje às 14:00 local (17:00Z).
@@ -137,7 +148,12 @@ describe('resumos automáticos (diário e semanal)', () => {
 
     await members.updateHouseholdSettings(scope, { quietStart: '21:00', quietEnd: '09:00' });
     await members.updatePreferences(scope, {
-      summaries: { dailyEnabled: true, dailyTime: '08:00', weeklyEnabled: false },
+      summaries: {
+        dailyEnabled: true,
+        dailyTime: '08:00',
+        weeklyEnabled: false,
+        agendaEnabled: false,
+      },
     });
 
     // Dia seguinte, 08:05 local (11:05Z) → dentro do silêncio, nada sai.
@@ -193,5 +209,67 @@ describe('resumos automáticos (diário e semanal)', () => {
     // Limpeza remove registros antigos (> 30 dias).
     const cleaned = await reminders.cleanup(new Date('2027-02-01T06:00:00Z'));
     expect(cleaned.summaries).toBeGreaterThanOrEqual(1);
+  });
+
+  it('gera agenda pessoal do dia no horário configurado sem vazar itens da casa ou do outro membro', async () => {
+    const members = createMemberService(db);
+    const tasks = createTaskService(db);
+    const reminders = createReminderService(db);
+    const anaScope = { householdId: fx.householdId, actorMemberId: fx.ownerId };
+    const pedroScope = { householdId: fx.householdId, actorMemberId: fx.memberId };
+
+    await members.updateHouseholdSettings(anaScope, { quietStart: '00:00', quietEnd: '00:00' });
+    await members.updatePreferences(anaScope, {
+      summaries: {
+        dailyEnabled: false,
+        weeklyEnabled: false,
+        agendaEnabled: true,
+        agendaTime: '07:00',
+      },
+    });
+
+    // Compromisso pessoal da Ana hoje (2026-12-14 às 10:00 local = 13:00Z).
+    await tasks.createTask({
+      ...anaScope,
+      module: 'personal',
+      title: 'Dentista da Ana',
+      dueAt: '2026-12-14T13:00:00Z',
+      idempotencyKey: 'web:agenda-ana-1',
+    });
+    // Compromisso pessoal do Pedro hoje — NÃO pode aparecer para a Ana.
+    await tasks.createTask({
+      ...pedroScope,
+      module: 'personal',
+      title: 'Consulta secreta do Pedro',
+      dueAt: '2026-12-14T14:00:00Z',
+      idempotencyKey: 'web:agenda-pedro-1',
+    });
+    // Tarefa da casa hoje — NÃO entra na Agenda pessoal.
+    await tasks.createTask({
+      ...anaScope,
+      module: 'home',
+      title: 'Comprar gás da casa',
+      dueAt: '2026-12-14T15:00:00Z',
+      idempotencyKey: 'web:agenda-home-1',
+    });
+
+    // 06:55 local (09:55Z): antes do horário → nada.
+    expect(await reminders.claimSummaries({ now: new Date('2026-12-14T09:55:00Z') })).toEqual([]);
+
+    // 07:05 local (10:05Z): dispara agenda pessoal da Ana.
+    const now = new Date('2026-12-14T10:05:00Z');
+    const jobs = await reminders.claimSummaries({ now });
+    expect(jobs).toHaveLength(1);
+    const job = must(jobs[0]);
+    expect(job.type).toBe('agenda');
+    expect(job.chat_id).toBe(9001);
+    expect(job.local_day).toBe('2026-12-14');
+    const titles = job.stats.agenda_items.map((i) => i.title);
+    expect(titles).toContain('Dentista da Ana');
+    expect(titles).not.toContain('Consulta secreta do Pedro');
+    expect(titles).not.toContain('Comprar gás da casa');
+
+    await reminders.finishSummary(job.id, 'sent', undefined, now, { attempt: job.attempt });
+    expect(await reminders.claimSummaries({ now: new Date('2026-12-14T10:20:00Z') })).toEqual([]);
   });
 });

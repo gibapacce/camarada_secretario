@@ -857,11 +857,16 @@ export function createAssistant(deps: AssistantDeps) {
                 dailyEnabled: intent.enabled,
                 ...(intent.time && { dailyTime: intent.time }),
               }
-            : {
-                weeklyEnabled: intent.enabled,
-                ...(intent.time && { weeklyTime: intent.time }),
-                ...(intent.day !== undefined && { weeklyDay: intent.day }),
-              };
+            : intent.kind === 'agenda'
+              ? {
+                  agendaEnabled: intent.enabled,
+                  ...(intent.time && { agendaTime: intent.time }),
+                }
+              : {
+                  weeklyEnabled: intent.enabled,
+                  ...(intent.time && { weeklyTime: intent.time }),
+                  ...(intent.day !== undefined && { weeklyDay: intent.day }),
+                };
         await write(turn, null, undefined, () =>
           deps.members.updatePreferences(
             { householdId: turn.member.member.household_id, actorMemberId: turn.member.member.id },
@@ -870,7 +875,12 @@ export function createAssistant(deps: AssistantDeps) {
         );
         turn.changed = true;
         const time =
-          intent.time ?? (intent.kind === 'daily' ? current.daily_time : current.weekly_time);
+          intent.time ??
+          (intent.kind === 'daily'
+            ? current.daily_time
+            : intent.kind === 'agenda'
+              ? current.agenda_time
+              : current.weekly_time);
         const day = intent.kind === 'weekly' ? (intent.day ?? current.weekly_day) : undefined;
         return summaryPreferenceReply(turn.rc.intensity, {
           kind: intent.kind,

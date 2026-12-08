@@ -186,20 +186,19 @@ function parseSummaryTime(raw: string): string | null {
 
 function parseSummaryPreference(n: string): IntentOf<'set_summary'> | null {
   const off =
-    /^(?:desativar|desligar|parar|cancelar|sem)\s+(?:o\s+)?resumo\s+(diario|semanal)$/.exec(n);
+    /^(?:desativar|desligar|parar|cancelar|sem)\s+(?:o\s+|a\s+)?(?:resumo\s+(diario|semanal)|agenda\s+(?:diaria|do dia))$/.exec(
+      n,
+    );
   if (off) {
-    return {
-      type: 'set_summary',
-      kind: off[1] === 'diario' ? 'daily' : 'weekly',
-      enabled: false,
-    };
+    const kind = off[1] === 'diario' ? 'daily' : off[1] === 'semanal' ? 'weekly' : 'agenda';
+    return { type: 'set_summary', kind, enabled: false };
   }
   const on =
-    /^(?:(?:ativar|ligar|quero|receber)\s+(?:o\s+)?)?resumo\s+(diario|semanal)(?:\s+(.*))?$/.exec(
+    /^(?:(?:ativar|ligar|quero|receber)\s+(?:o\s+|a\s+)?)?(?:resumo\s+(diario|semanal)|agenda\s+(?:diaria|do dia))(?:\s+(.*))?$/.exec(
       n,
     );
   if (!on) return null;
-  const kind = on[1] === 'diario' ? 'daily' : 'weekly';
+  const kind = on[1] === 'diario' ? 'daily' : on[1] === 'semanal' ? 'weekly' : 'agenda';
   const rest = (on[2] ?? '').trim();
   const hasExplicitAction = /^(?:ativar|ligar|quero|receber)\b/.test(n);
   if (!hasExplicitAction && !rest) return null;

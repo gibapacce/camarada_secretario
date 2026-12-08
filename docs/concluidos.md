@@ -7,6 +7,20 @@ Registro do que já foi entregue, do mais novo para o mais antigo. O que ainda f
 branch (ou PR) e uma ou duas linhas do que mudou, mais links. O detalhe longo mora em
 [architecture.md](architecture.md), [persona.md](persona.md) e [telegram.md](telegram.md), não aqui.
 
+## 08/12/2026 — Agenda pessoal do dia enviada de manhã cedo pelo Telegram
+
+Adicionadas preferências individuais (`daily_agenda_enabled/time`, padrão `07:00`) e tipo `agenda`
+em `summary_deliveries` (`20261208160000_daily_agenda.sql`), filtrando apenas compromissos pessoais
+(`module = 'personal'`) do próprio membro e respeitando fuso e silêncio da casa. `agendaDayHtmlMessages`
+([agenda-card.ts](../packages/assistant/src/agenda-card.ts)) formata o cartão em HTML escapado para
+`runSummaries` ([reminders.ts](../apps/worker/src/reminders.ts)) com botão **Abrir agenda**; a adesão
+e o horário podem ser configurados em [PreferencesPage.tsx](../apps/web/src/pages/PreferencesPage.tsx)
+ou pelo bot (_"ativar agenda diária às 7h"_). Branch `feat/agenda-diaria-telegram`.
+([migration](../supabase/migrations/20261208160000_daily_agenda.sql),
+[agenda-card](../packages/assistant/src/agenda-card.ts),
+[Worker](../apps/worker/src/reminders.ts),
+[Preferências](../apps/web/src/pages/PreferencesPage.tsx))
+
 ## 08/12/2026 — Envio automático dos resumos diário e semanal pelo Telegram
 
 Adicionadas preferências individuais de resumo diário e semanal (`daily_summary_enabled/time`,
