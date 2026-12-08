@@ -1,11 +1,12 @@
 import { useCallback } from 'react';
+import { Mascot } from '../components/Mascot.tsx';
 import { TaskList } from '../components/TaskList.tsx';
 import { errorText } from '../lib/api.ts';
 import { useApp, useLoad } from '../lib/app-context.ts';
 import { Link } from '../lib/router.tsx';
 
 export function SummaryPage() {
-  const { api, me, text, version } = useApp();
+  const { api, me, text, intensity, version } = useApp();
 
   const load = useCallback(async () => {
     void version;
@@ -23,7 +24,12 @@ export function SummaryPage() {
   return (
     <section aria-labelledby="summary-title">
       <h1 id="summary-title">{text.summaryTitle}</h1>
-      {greeting && <p className="greeting">{greeting}</p>}
+      {greeting && (
+        <div className="greeting">
+          {intensity !== 'off' && <Mascot size={44} framed />}
+          <p>{greeting}</p>
+        </div>
+      )}
       {error !== undefined && <p role="alert">{errorText(error)}</p>}
       {!data && error === undefined && <p aria-busy="true">Carregando…</p>}
       {data && (
@@ -53,11 +59,11 @@ export function SummaryPage() {
 
           <h2>Comigo</h2>
           <TaskList tasks={data.mine.tasks} />
-          <p>
+          <div className="actions">
             <Link to="/tarefas/nova" className="btn btn-primary">
               {text.newTask}
             </Link>
-          </p>
+          </div>
         </>
       )}
     </section>

@@ -1,10 +1,30 @@
-import { useState } from 'react';
+import { useState, type ComponentType } from 'react';
+import {
+  CalendarIcon,
+  CheckCircleIcon,
+  CheckIcon,
+  ClipboardListIcon,
+  CopyIcon,
+  HomeIcon,
+  LayersIcon,
+  SlidersIcon,
+} from '../components/Icons.tsx';
 import { useApp } from '../lib/app-context.ts';
 import { Link } from '../lib/router.tsx';
 
-const TOPICS: { title: string; hint?: string; examples: string[] }[] = [
+interface Topic {
+  icon: ComponentType<{ size?: number; className?: string }>;
+  tone?: 'agenda' | 'home';
+  title: string;
+  hint?: string;
+  examples: string[];
+}
+
+const TOPICS: Topic[] = [
   {
-    title: '📅 Agenda pessoal (só você vê)',
+    icon: CalendarIcon,
+    tone: 'agenda',
+    title: 'Agenda pessoal (só você vê)',
     hint: 'Compromissos e lembretes privados; nunca aparecem para a outra pessoa.',
     examples: [
       'Me lembra de ir ao dentista quinta às 15h',
@@ -14,7 +34,9 @@ const TOPICS: { title: string; hint?: string; examples: string[] }[] = [
     ],
   },
   {
-    title: '🏠 Tarefas da casa (compartilhadas)',
+    icon: HomeIcon,
+    tone: 'home',
+    title: 'Tarefas da casa (compartilhadas)',
     hint: 'Ficam visíveis para os dois e podem ter responsável e prioridade.',
     examples: [
       'Nova tarefa: lavar a louça amanhã às 20h',
@@ -23,12 +45,14 @@ const TOPICS: { title: string; hint?: string; examples: string[] }[] = [
     ],
   },
   {
-    title: '🗂️ Vários de uma vez',
+    icon: LayersIcon,
+    title: 'Vários de uma vez',
     hint: 'Mande até 10 lembretes ou tarefas numa mesma mensagem; você revisa todos antes de salvar.',
     examples: ['Me lembra de tomar remédio às 9h, ligar pro banco às 14h e pagar a luz de noite'],
   },
   {
-    title: '📋 Ver o que falta',
+    icon: ClipboardListIcon,
+    title: 'Ver o que falta',
     examples: [
       'O que falta fazer?',
       '/hoje',
@@ -38,12 +62,14 @@ const TOPICS: { title: string; hint?: string; examples: string[] }[] = [
     ],
   },
   {
-    title: '✅ Concluir e corrigir',
+    icon: CheckCircleIcon,
+    title: 'Concluir e corrigir',
     hint: 'Depois de qualquer lista, você pode usar o número do item.',
     examples: ['Feito 1', 'Concluí a louça', 'Adiar louça para sexta', 'Desfazer'],
   },
   {
-    title: '⚙️ Resumo, ajuda e tom',
+    icon: SlidersIcon,
+    title: 'Resumo, ajuda e tom',
     examples: ['Resumo', 'Ajuda', 'Modo sério', 'Modo camarada'],
   },
 ];
@@ -64,11 +90,12 @@ function CopyButton({ value }: { value: string }) {
   return (
     <button
       type="button"
-      className="btn btn-ghost"
+      className="btn btn-ghost btn-copy"
       aria-label={`Copiar: ${value}`}
       onClick={() => void copy()}
     >
-      {copied ? 'Copiado!' : 'Copiar'}
+      {copied ? <CheckIcon size={15} /> : <CopyIcon size={15} />}
+      <span>{copied ? 'Copiado!' : 'Copiar'}</span>
     </button>
   );
 }
@@ -116,20 +143,31 @@ export function GetStartedPage() {
         </div>
       </div>
 
-      {TOPICS.map((topic) => (
-        <div key={topic.title} className="card">
-          <h2>{topic.title}</h2>
-          {topic.hint && <p className="muted">{topic.hint}</p>}
-          <ul className="examples">
-            {topic.examples.map((example) => (
-              <li key={example}>
-                <q>{example}</q>
-                <CopyButton value={example} />
-              </li>
-            ))}
-          </ul>
-        </div>
-      ))}
+      {TOPICS.map((topic) => {
+        const TopicIcon = topic.icon;
+        return (
+          <div key={topic.title} className="card">
+            <h2 className="card-heading">
+              <span
+                className={`topic-icon${topic.tone === 'agenda' ? ' topic-icon-agenda' : ''}`}
+                aria-hidden="true"
+              >
+                <TopicIcon size={18} />
+              </span>
+              {topic.title}
+            </h2>
+            {topic.hint && <p className="muted">{topic.hint}</p>}
+            <ul className="examples">
+              {topic.examples.map((example) => (
+                <li key={example}>
+                  <q>{example}</q>
+                  <CopyButton value={example} />
+                </li>
+              ))}
+            </ul>
+          </div>
+        );
+      })}
     </section>
   );
 }

@@ -211,40 +211,44 @@ function HouseholdSettingsSection() {
           </span>
         </label>
         {quietEnabled && (
-          <div className="form-row">
-            <label>
-              Início do silêncio
+          <div className="field-row">
+            <div className="field">
+              <label htmlFor="pref-quiet-start">Início do silêncio</label>
               <input
+                id="pref-quiet-start"
                 type="time"
                 value={quietStart}
                 onChange={(e) => setQuietStart(e.target.value)}
                 required
               />
-            </label>
-            <label>
-              Fim do silêncio
+            </div>
+            <div className="field">
+              <label htmlFor="pref-quiet-end">Fim do silêncio</label>
               <input
+                id="pref-quiet-end"
                 type="time"
                 value={quietEnd}
                 onChange={(e) => setQuietEnd(e.target.value)}
                 required
               />
-            </label>
+            </div>
           </div>
         )}
-        <div className="form-row">
-          <label>
-            Lembrete diário de atrasadas
+        <div className="field-row">
+          <div className="field">
+            <label htmlFor="pref-overdue-time">Lembrete diário de atrasadas</label>
             <input
+              id="pref-overdue-time"
               type="time"
               value={overdueTime}
               onChange={(e) => setOverdueTime(e.target.value)}
               required
             />
-          </label>
-          <label>
-            Dias de atraso (0 = sem limite)
+          </div>
+          <div className="field">
+            <label htmlFor="pref-overdue-days">Dias de atraso (0 = sem limite)</label>
             <input
+              id="pref-overdue-days"
               type="number"
               min={0}
               max={365}
@@ -252,7 +256,7 @@ function HouseholdSettingsSection() {
               onChange={(e) => setOverdueDays(e.target.value)}
               required
             />
-          </label>
+          </div>
         </div>
         <div className="actions">
           <button type="submit" className="btn btn-primary">

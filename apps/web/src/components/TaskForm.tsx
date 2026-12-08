@@ -471,7 +471,7 @@ export function TaskForm({
           ))}
         </div>
         <p className="muted">Até {MAX_REMINDERS} avisos antes do prazo. Outro horário:</p>
-        <div className="field-row">
+        <div className="field-row field-row-end">
           <div className="field">
             <label htmlFor="tf-extra-amount">Quanto tempo antes</label>
             <input
