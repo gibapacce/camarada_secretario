@@ -7,6 +7,16 @@ Registro do que já foi entregue, do mais novo para o mais antigo. O que ainda f
 branch (ou PR) e uma ou duas linhas do que mudou, mais links. O detalhe longo mora em
 [architecture.md](architecture.md), [persona.md](persona.md) e [telegram.md](telegram.md), não aqui.
 
+## 08/12/2026 — Medição e orçamento de CPU do Worker (`PERF-01`)
+
+Adicionada a suíte `apps/worker/src/cpu-budget.test.ts` medindo p50/p95 em 100 iterações dos caminhos
+quentes do Worker (`parseRules` incluindo entradas de ~1000 chars, validação Zod e verificação JWT ES256
+
+- `handleApi`), validando **p95 < 7 ms** (medição atual < 1 ms, bem abaixo do limite de 10 ms do plano
+  Free) e documentado o acompanhamento de CPU Time no painel da Cloudflare em `docs/operacao.md`. Branch
+  `perf/medir-cpu-worker`.
+  ([teste](../apps/worker/src/cpu-budget.test.ts), [operação](operacao.md))
+
 ## 08/12/2026 — Reenvio idempotente no painel ao perder resposta
 
 Quando uma ação em `runAction` (`App.tsx`) ou uma mensagem no chat (`ChatPage.tsx`) falha sem resposta
