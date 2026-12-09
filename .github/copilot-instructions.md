@@ -13,6 +13,8 @@ geral e comandos no [README.md](../README.md).
   - `chore/<descricao-curta>` para manutenção e ferramentas
 - Uma branch por assunto. Se surgir outro bug ou feature no meio do trabalho, anote no
   `BACKLOG.md` ou crie outra branch depois; não misture.
+- **Um PR e um deploy por vez:** não acumule PRs abertas. Conclua o merge e o deploy (quando
+  aplicável) da PR atual antes de iniciar a próxima branch/PR.
 - Antes de subir: `npm run check` precisa passar.
 - Suba a branch (`git push -u origin <branch>`) e peça para a pessoa abrir o Pull Request para o
   `main`. Não faça merge no `main` nem publique (`npm run deploy -w apps/worker`) sem pedido
