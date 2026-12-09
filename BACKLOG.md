@@ -49,11 +49,6 @@ _(Nenhum item pendente no momento.)_
   - **Esforço:** M
   - **Arquivos:** Nova pasta `tests/e2e/`
 
-- [ ] 🟡 **[TEST] Cobrir fluxos principais com teste de navegador na CI**
-  - **Solução:** Login → criação → conclusão → desfazer; conversa com rascunho; resposta perdida → reenvio
-  - **Esforço:** M
-  - **Arquivos:** `.github/workflows/ci.yml`, `apps/web/src/App.test.tsx`
-
 ---
 
 ## 🟢 BAIXA PRIORIDADE (Otimizações & Ideias)

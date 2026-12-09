@@ -7,6 +7,17 @@ Registro do que já foi entregue, do mais novo para o mais antigo. O que ainda f
 branch (ou PR) e uma ou duas linhas do que mudou, mais links. O detalhe longo mora em
 [architecture.md](architecture.md), [persona.md](persona.md) e [telegram.md](telegram.md), não aqui.
 
+## 09/12/2026 — Fluxos principais cobertos com teste de navegador (Playwright) na CI
+
+Adicionado `@playwright/test`, [playwright.config.ts](../playwright.config.ts) e a suíte
+[tests/e2e/main-flows.spec.ts](../tests/e2e/main-flows.spec.ts) (`npm run test:e2e`) cobrindo em
+Chromium real os fluxos de login → criação → conclusão → desfazer, conversa com rascunho e
+confirmação por botão, e resposta perdida → reenvio reutilizando a mesma `Idempotency-Key`.
+Incluído o job `E2E (Playwright)` em [.github/workflows/ci.yml](../.github/workflows/ci.yml).
+Branch `test/e2e-browser-flows`.
+([playwright.config.ts](../playwright.config.ts), [main-flows.spec.ts](../tests/e2e/main-flows.spec.ts),
+[ci.yml](../.github/workflows/ci.yml))
+
 ## 09/12/2026 — CI com migrations em PGlite
 
 Adicionada a suíte dedicada [migrations.test.ts](../packages/db/src/migrations.test.ts) (script
