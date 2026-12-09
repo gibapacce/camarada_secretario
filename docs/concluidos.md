@@ -7,6 +7,16 @@ Registro do que já foi entregue, do mais novo para o mais antigo. O que ainda f
 branch (ou PR) e uma ou duas linhas do que mudou, mais links. O detalhe longo mora em
 [architecture.md](architecture.md), [persona.md](persona.md) e [telegram.md](telegram.md), não aqui.
 
+## 09/12/2026 — Tipos compartilhados entre Worker e Painel (`ARQ-04`)
+
+Criado [packages/shared/src/api.ts](../packages/shared/src/api.ts) com os contratos Request/Response
+da API HTTP (exportados por `@camarada/shared/api`). O Worker
+([api.ts](../apps/worker/src/api.ts)) passou a tipar `json<T>()` e os payloads recebidos com esses
+tipos, e o painel ([api.ts](../apps/web/src/lib/api.ts)) removeu as definições duplicadas passando a
+importá-las de `@camarada/shared/api`. Branch `chore/shared-api-types`.
+([shared/api.ts](../packages/shared/src/api.ts), [Worker](../apps/worker/src/api.ts),
+[Web](../apps/web/src/lib/api.ts))
+
 ## 08/12/2026 — Tela de "Primeiros passos" com tutorial integrado (`UX-02`)
 
 Adicionada a rota `POST /api/me/training` no Worker (`apps/worker/src/api.ts`) reutilizando
