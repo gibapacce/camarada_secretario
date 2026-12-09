@@ -7,6 +7,15 @@ Registro do que já foi entregue, do mais novo para o mais antigo. O que ainda f
 branch (ou PR) e uma ou duas linhas do que mudou, mais links. O detalhe longo mora em
 [architecture.md](architecture.md), [persona.md](persona.md) e [telegram.md](telegram.md), não aqui.
 
+## 09/12/2026 — Testes de acessibilidade WCAG 2.1 AA na CI (`TEST-04`)
+
+Instalado `@axe-core/playwright`, extraído o helper [mock-backend.ts](../tests/e2e/mock-backend.ts)
+e criada a suíte [tests/e2e/a11y.spec.ts](../tests/e2e/a11y.spec.ts) executada automaticamente no
+job `E2E (Playwright)` da CI. Valida WCAG 2.0/2.1 A e AA (contraste, ARIA, rótulos e semântica) em
+Login, Resumo, Tarefas, Nova tarefa, Conversar, Preferências e Primeiros passos, além da navegação
+por teclado via link "Pular para o conteúdo". Branch `test/a11y-wcag-aa`.
+([a11y.spec.ts](../tests/e2e/a11y.spec.ts), [mock-backend.ts](../tests/e2e/mock-backend.ts))
+
 ## 09/12/2026 — Fluxos principais cobertos com teste de navegador (Playwright) na CI
 
 Adicionado `@playwright/test`, [playwright.config.ts](../playwright.config.ts) e a suíte

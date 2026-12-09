@@ -1,0 +1,73 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+import { login, makeTask, setupMockBackend } from './mock-backend.ts';
+
+const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
+
+async function expectNoViolations(page: Page) {
+  const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+  const summary = results.violations.map((v) => ({
+    id: v.id,
+    impact: v.impact,
+    help: v.help,
+    nodes: v.nodes.map((n) => n.html),
+  }));
+  expect(summary).toEqual([]);
+}
+
+test('tela de login atende WCAG 2.1 AA', async ({ page }) => {
+  await setupMockBackend(page);
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Camarada Ho Chi Miau' })).toBeVisible();
+  await expectNoViolations(page);
+});
+
+test('telas principais do painel atendem WCAG 2.1 AA', async ({ page }) => {
+  await setupMockBackend(page, {
+    initialTasks: [makeTask('00000000-0000-4000-8000-000000000099', 'Levar o lixo')],
+  });
+  await login(page);
+
+  // Resumo
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expectNoViolations(page);
+
+  // Tarefas
+  await page.getByRole('link', { name: 'Tarefas', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Levar o lixo' })).toBeVisible();
+  await expectNoViolations(page);
+
+  // Nova tarefa
+  await page
+    .getByRole('link', { name: /Nova tarefa/i })
+    .first()
+    .click();
+  await expect(page.getByRole('heading', { name: 'Nova tarefa' })).toBeVisible();
+  await expectNoViolations(page);
+
+  // Conversar
+  await page.getByRole('link', { name: 'Conversar' }).click();
+  await expect(page.getByRole('textbox')).toBeVisible();
+  await expectNoViolations(page);
+
+  // Preferências
+  await page.getByRole('link', { name: 'Preferências' }).click();
+  await expect(page.getByRole('heading', { name: 'Preferências' })).toBeVisible();
+  await expectNoViolations(page);
+
+  // Primeiros passos
+  await page.getByRole('link', { name: 'Primeiros passos' }).click();
+  await expect(page.getByRole('heading', { name: 'Primeiros passos' })).toBeVisible();
+  await expectNoViolations(page);
+});
+
+test('navegação por teclado: link "Pular para o conteúdo" funciona', async ({ page }) => {
+  await setupMockBackend(page);
+  await login(page);
+
+  await page.keyboard.press('Tab');
+  const skipLink = page.getByRole('link', { name: 'Pular para o conteúdo' });
+  await expect(skipLink).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#conteudo')).toBeVisible();
+});
