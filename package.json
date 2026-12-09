@@ -19,6 +19,7 @@
     "build": "npm run build -w apps/web",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
+    "test:migrations": "npm run test:migrations -w packages/db",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

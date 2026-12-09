@@ -1,6 +1,6 @@
 # BACKLOG — Camarada Ho Chi Miau
 
-**Última atualização:** 8 de dezembro de 2026
+**Última atualização:** 9 de dezembro de 2026
 
 ## 📋 Como Usar Este Backlog
 
@@ -51,11 +51,6 @@ _(Nenhum item de alta prioridade pendente no momento.)_
   - **Arquivos:** Nova package `packages/shared/`
 
 ### Testes
-
-- [ ] 🟡 **[TEST] CI com migrations em PGlite** (Oportunidade #5)
-  - **Solução:** Detectar quebras de esquema antes do deploy
-  - **Esforço:** M
-  - **Arquivos:** `.github/workflows/ci.yml`
 
 - [ ] 🟡 **[TEST] Cobertura de código** (TEST-05)
   - **Problema:** Cobertura não medida
