@@ -28,7 +28,7 @@ import type { AuthPort } from './lib/auth.ts';
 import { Link, usePath } from './lib/router.tsx';
 import { CalendarPage } from './pages/CalendarPage.tsx';
 import { AgendaPage } from './pages/AgendaPage.tsx';
-import { ChatPage } from './pages/ChatPage.tsx';
+import { ChatPage, clearChatSessions } from './pages/ChatPage.tsx';
 import { GetStartedPage, OnboardingTutorialModal } from './pages/GetStartedPage.tsx';
 import { NewTaskPage } from './pages/NewTaskPage.tsx';
 import { PreferencesPage } from './pages/PreferencesPage.tsx';
@@ -264,6 +264,11 @@ function Shell({ services }: { services: Services }) {
     );
   }
 
+  const signOut = () => {
+    clearChatSessions();
+    void auth.signOut();
+  };
+
   return (
     <AppContext.Provider value={ctx}>
       <div className="app" data-intensity={ctx.intensity}>
@@ -280,7 +285,7 @@ function Shell({ services }: { services: Services }) {
               <span className="brand-house">{ctx.me.household.name}</span>
             </span>
           </Link>
-          <TopMenu onSignOut={() => void auth.signOut()} />
+          <TopMenu onSignOut={signOut} />
         </header>
         <main id="conteudo" tabIndex={-1}>
           <Routes />

@@ -7,6 +7,16 @@ Registro do que já foi entregue, do mais novo para o mais antigo. O que ainda f
 branch (ou PR) e uma ou duas linhas do que mudou, mais links. O detalhe longo mora em
 [architecture.md](architecture.md), [persona.md](persona.md) e [telegram.md](telegram.md), não aqui.
 
+## 09/12/2026 — Manter a conversa ao trocar de aba no painel
+
+[ChatPage.tsx](../apps/web/src/pages/ChatPage.tsx) passou a persistir as mensagens da conversa
+(até 100 itens, incluindo botões de ação e reenvio) e o rascunho do campo de texto em
+`sessionStorage` isolado por `member.id`, com botão **Limpar conversa** e limpeza automática ao sair
+em [App.tsx](../apps/web/src/App.tsx). Fluxo de troca de aba coberto em
+[main-flows.spec.ts](../tests/e2e/main-flows.spec.ts). Branch `feat/persist-chat-session`.
+([ChatPage.tsx](../apps/web/src/pages/ChatPage.tsx), [App.tsx](../apps/web/src/App.tsx),
+[main-flows.spec.ts](../tests/e2e/main-flows.spec.ts))
+
 ## 09/12/2026 — Modo escuro no painel com botão animado sol/lua (`prefers-color-scheme`)
 
 Adicionado tema escuro automático via `@media (prefers-color-scheme: dark)` e `data-theme` em

@@ -86,9 +86,6 @@ _(Nenhum item de média prioridade pendente no momento.)_
 
 ### Funcionalidades Painel
 
-- [ ] 🟢 **[UX] Manter a conversa ao trocar de aba** — rascunho e lote pendentes já ficam no servidor; manter mensagens na sessão
-  - **Arquivos:** `apps/web/src/pages/ChatPage.tsx`
-
 - [ ] 🟢 **[UX] Oferecer visão de agenda no celular** — permitir ler títulos completos em lista por dia; navegar com teclado
   - **Arquivos:** `apps/web/src/pages/CalendarPage.tsx`
 
