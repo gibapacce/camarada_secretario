@@ -39,16 +39,7 @@ _(Nenhum item de alta prioridade pendente no momento.)_
 
 ### Backend & Arquitetura
 
-- [ ] 🟡 **[BACKEND] Limpar fotos órfãs e dados transitórios vencidos**
-  - **Solução:** Cron diário para limpar em lotes; começar em modo simulação; definir prazo de retenção
-  - **Esforço:** M
-  - **Arquivos:** `apps/worker/src/reminders.ts`
-
-- [ ] 🟡 **[BACKEND] Tipos compartilhados entre Worker e Painel** (ARQ-04)
-  - **Problema:** Nenhum `packages/shared/api-types.ts`; Worker pode quebrar painel sem erro de compilação
-  - **Solução:** Criar `packages/shared/src/api.ts` com tipos Request/Response
-  - **Esforço:** M (1 dia)
-  - **Arquivos:** Nova package `packages/shared/`
+_(Nenhum item pendente no momento.)_
 
 ### Testes
 

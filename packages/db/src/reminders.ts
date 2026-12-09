@@ -59,6 +59,19 @@ export interface SystemHealth {
   };
 }
 
+export interface TransientCleanupResult {
+  assistant_state: number;
+  telegram_link_codes: number;
+  processed_messages: number;
+  dry_run: boolean;
+}
+
+export interface OrphanPhotoCandidate {
+  photo_id: string | null;
+  storage_path: string;
+  reason: 'soft_deleted' | 'storage_orphan';
+}
+
 export interface HealthAlert {
   id: string;
   alert_type: HealthAlertType;
@@ -233,6 +246,39 @@ export function createReminderService(db: DbClient) {
         ...(now && { p_now: now.toISOString() }),
       })) as number;
       return { reminders, tutorialTasks, healthAlerts, summaries };
+    },
+
+    /** Limpa (ou simula) dados transitórios vencidos em lotes: estado da conversa, códigos e idempotência. */
+    async cleanupTransient(
+      options: { now?: Date; retentionDays?: number; limit?: number; dryRun?: boolean } = {},
+    ): Promise<TransientCleanupResult> {
+      return (await db.call('cleanup_transient_data', {
+        ...(options.now && { p_now: options.now.toISOString() }),
+        ...(options.retentionDays !== undefined && { p_retention_days: options.retentionDays }),
+        ...(options.limit !== undefined && { p_limit: options.limit }),
+        ...(options.dryRun !== undefined && { p_dry_run: options.dryRun }),
+      })) as TransientCleanupResult;
+    },
+
+    /** Lista lote de fotos órfãs elegíveis para remoção do bucket. */
+    async listOrphanPhotos(
+      options: { now?: Date; retentionDays?: number; limit?: number } = {},
+    ): Promise<OrphanPhotoCandidate[]> {
+      const result = await db.call('list_orphan_photos', {
+        ...(options.now && { p_now: options.now.toISOString() }),
+        ...(options.retentionDays !== undefined && { p_retention_days: options.retentionDays }),
+        ...(options.limit !== undefined && { p_limit: options.limit }),
+      });
+      return (result ?? []) as OrphanPhotoCandidate[];
+    },
+
+    /** Marca fotos removidas logicamente como já limpas no bucket. */
+    async markPhotosCleaned(photoIds: string[], now?: Date): Promise<number> {
+      if (photoIds.length === 0) return 0;
+      return (await db.call('mark_photos_cleaned', {
+        p_photo_ids: photoIds,
+        ...(now && { p_now: now.toISOString() }),
+      })) as number;
     },
   };
 }

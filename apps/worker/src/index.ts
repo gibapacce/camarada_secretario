@@ -30,6 +30,8 @@ export interface Env {
   SUPABASE_URL?: string;
   SUPABASE_SECRET_KEY?: string;
   PHOTO_MAX_BYTES?: string;
+  /** Modo simulação da limpeza diária de fotos órfãs e dados transitórios (padrão: "true"). */
+  CLEANUP_DRY_RUN?: string;
   /** Telegram (segredos via `wrangler secret put`). Sem eles o webhook responde 503. */
   TELEGRAM_BOT_TOKEN?: string;
   TELEGRAM_WEBHOOK_SECRET?: string;
@@ -141,7 +143,13 @@ export async function runScheduled(cron: string, env: Env, now?: Date): Promise<
     new PostgrestDbClient({ url: env.SUPABASE_URL, serviceKey: env.SUPABASE_SECRET_KEY }),
   );
   if (cron === CLEANUP_CRON) {
-    console.warn('cleanup', await runDailyCleanup(reminders, now));
+    const storage = new SupabaseStorage({
+      url: env.SUPABASE_URL,
+      serviceKey: env.SUPABASE_SECRET_KEY,
+      bucket: 'task-photos',
+    });
+    const dryRun = env.CLEANUP_DRY_RUN !== 'false';
+    console.warn('cleanup', await runDailyCleanup({ reminders, storage, dryRun }, now));
     return;
   }
   if (!env.TELEGRAM_BOT_TOKEN) {
