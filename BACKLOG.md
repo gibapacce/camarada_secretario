@@ -89,8 +89,6 @@ _(Nenhum item de média prioridade pendente no momento.)_
 - [ ] 🟢 **[UX] Manter a conversa ao trocar de aba** — rascunho e lote pendentes já ficam no servidor; manter mensagens na sessão
   - **Arquivos:** `apps/web/src/pages/ChatPage.tsx`
 
-- [ ] 🟢 **[UX] Modo escuro** — seguir preferência do sistema (`prefers-color-scheme`)
-
 - [ ] 🟢 **[UX] Oferecer visão de agenda no celular** — permitir ler títulos completos em lista por dia; navegar com teclado
   - **Arquivos:** `apps/web/src/pages/CalendarPage.tsx`
 

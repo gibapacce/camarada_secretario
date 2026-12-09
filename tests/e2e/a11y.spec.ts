@@ -71,3 +71,31 @@ test('navegação por teclado: link "Pular para o conteúdo" funciona', async ({
   await page.keyboard.press('Enter');
   await expect(page.locator('#conteudo')).toBeVisible();
 });
+
+test('modo escuro (prefers-color-scheme: dark) atende WCAG 2.1 AA', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await setupMockBackend(page, {
+    initialTasks: [
+      makeTask('00000000-0000-4000-8000-000000000099', 'Levar o lixo', { is_overdue: true }),
+    ],
+  });
+
+  // Login em modo escuro
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Camarada Ho Chi Miau' })).toBeVisible();
+  const bg = await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
+  expect(bg).toBe('rgb(24, 19, 17)');
+  await expectNoViolations(page);
+
+  // Telas autenticadas em modo escuro
+  await login(page);
+  await expectNoViolations(page);
+
+  await page.getByRole('link', { name: 'Tarefas', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Levar o lixo' })).toBeVisible();
+  await expectNoViolations(page);
+
+  await page.getByRole('link', { name: 'Preferências' }).click();
+  await expect(page.getByRole('heading', { name: 'Preferências' })).toBeVisible();
+  await expectNoViolations(page);
+});

@@ -32,7 +32,7 @@
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --dur: 160ms;
 
-  color-scheme: light;
+  color-scheme: light dark;
   font-family:
     system-ui,
     -apple-system,
@@ -44,6 +44,35 @@
   color: var(--ink);
   background: var(--cream);
   -webkit-font-smoothing: antialiased;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --red-900: #ffb4ab;
+    --red-800: #a61d1d;
+    --red-700: #f28b82;
+    --red-100: #3d1c1a;
+    --gold: #f2c14e;
+    --gold-600: #e5b33d;
+    --gold-100: #332712;
+    --cream: #181311;
+    --cream-200: #251e1b;
+    --surface: #221b18;
+    --surface-subtle: #2b231f;
+    --ink: #f5ede6;
+    --muted: #c2b2a4;
+    --line: #3d312b;
+    --line-strong: #5c4b42;
+    --ok: #7cd49b;
+    --ok-100: #183422;
+    --agenda: #7bc4f0;
+    --agenda-100: #162b3a;
+
+    --shadow-xs: 0 1px 2px rgb(0 0 0 / 28%);
+    --shadow-sm: 0 2px 8px rgb(0 0 0 / 35%), 0 1px 2px rgb(0 0 0 / 25%);
+    --shadow-md: 0 8px 24px rgb(0 0 0 / 45%), 0 2px 6px rgb(0 0 0 / 30%);
+    --shadow-lg: 0 16px 40px rgb(0 0 0 / 55%);
+  }
 }
 
 * {
@@ -1795,6 +1824,95 @@ fieldset legend {
     min-height: 100%;
     border: 0;
     border-radius: 0;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  .topbar {
+    background: linear-gradient(135deg, #7d1414 0%, #5e0e0e 100%);
+  }
+
+  .nav a[aria-current='page'],
+  .skip-link:focus {
+    color: #2b1a12;
+  }
+
+  .badge-overdue,
+  .badge-high {
+    background: #9e1b1b;
+    color: #fff;
+  }
+
+  .btn-primary {
+    background: #9e1b1b;
+    border-color: #9e1b1b;
+    color: #fff;
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    background: #b52424;
+    border-color: #b52424;
+  }
+
+  .btn-danger {
+    border-color: #7c3530;
+    background: #331917;
+    color: #ffb4ab;
+  }
+
+  .btn-danger:hover:not(:disabled) {
+    background: #47211e;
+  }
+
+  .banner,
+  .tip,
+  .guided-note,
+  .training-card {
+    background: linear-gradient(135deg, var(--gold-100) 0%, var(--surface-subtle) 100%);
+    border-color: #6b5324;
+  }
+
+  .card-overdue {
+    border-color: #7c3530;
+    background: linear-gradient(180deg, var(--red-100) 0%, var(--surface) 100%);
+  }
+
+  .task-row.is-overdue {
+    background: linear-gradient(90deg, #331917 0%, var(--surface) 32%);
+  }
+
+  .badge-cancelled {
+    background: #332b26;
+    color: #cfc1b5;
+  }
+
+  .badge-agenda,
+  .cal-event-agenda {
+    color: var(--agenda);
+  }
+
+  .cal-today,
+  .chat-msg-bot {
+    background: var(--surface-subtle);
+  }
+
+  .chat-msg-me {
+    background: #9e1b1b;
+    color: #fff;
+  }
+
+  input,
+  select,
+  textarea {
+    background: var(--surface-subtle);
+    color: var(--ink);
+    border-color: var(--line-strong);
+  }
+
+  input:focus,
+  select:focus,
+  textarea:focus {
+    border-color: var(--gold);
   }
 }
 
