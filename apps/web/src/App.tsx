@@ -8,6 +8,7 @@ import {
 } from '@camarada/persona';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Mascot } from './components/Mascot.tsx';
+import { ThemeToggle } from './components/ThemeToggle.tsx';
 import {
   ApiError,
   errorText,
@@ -374,9 +375,12 @@ function TopMenu({ onSignOut }: { onSignOut: () => void }) {
         }}
       >
         <Nav onNavigate={close} />
-        <button type="button" className="btn btn-ghost topbar-signout" onClick={onSignOut}>
-          Sair
-        </button>
+        <div className="topbar-actions">
+          <ThemeToggle />
+          <button type="button" className="btn btn-ghost topbar-signout" onClick={onSignOut}>
+            Sair
+          </button>
+        </div>
       </div>
     </>
   );
