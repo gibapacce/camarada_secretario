@@ -32,6 +32,9 @@ export const DB_FUNCTIONS = [
   'claim_summaries',
   'finish_summary',
   'cleanup_summaries',
+  'cleanup_transient_data',
+  'list_orphan_photos',
+  'mark_photos_cleaned',
 ] as const;
 export type DbFunction = (typeof DB_FUNCTIONS)[number];
 

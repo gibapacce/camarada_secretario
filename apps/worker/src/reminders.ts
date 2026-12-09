@@ -1,6 +1,7 @@
 import { agendaDayHtmlMessages } from '@camarada/assistant';
 import type { ReminderJob, ReminderOutcome, ReminderService, SummaryJob } from '@camarada/db';
 import { healthAlertMessage, reminderMessage, summaryMessage } from '@camarada/persona';
+import type { PhotoStorage } from './storage.ts';
 import {
   TelegramSendError,
   reminderActionRow,
@@ -177,9 +178,91 @@ export async function runSummaries(deps: ReminderDeps, now?: Date): Promise<Remi
   return result;
 }
 
+export const TRANSIENT_RETENTION_DAYS = 30;
+export const PHOTO_RETENTION_DAYS = 7;
+export const TRANSIENT_CLEANUP_BATCH = 200;
+export const PHOTO_CLEANUP_BATCH = 50;
+const STORAGE_REMOVE_CHUNK = 20;
+
+export interface DailyCleanupDeps {
+  reminders: ReminderService;
+  storage?: PhotoStorage;
+  /** Em modo simulação (`true`), apenas conta os registros e fotos órfãs sem removê-los. */
+  dryRun?: boolean;
+  transientRetentionDays?: number;
+  photoRetentionDays?: number;
+  transientBatchLimit?: number;
+  photoBatchLimit?: number;
+}
+
+export interface DailyCleanupResult {
+  reminders: number;
+  tutorialTasks: number;
+  healthAlerts: number;
+  summaries: number;
+  dryRun: boolean;
+  transient: {
+    assistantState: number;
+    telegramLinkCodes: number;
+    processedMessages: number;
+  };
+  orphanPhotos: {
+    found: number;
+    removed: number;
+    marked: number;
+    failed: number;
+  };
+}
+
 export async function runDailyCleanup(
-  reminders: ReminderService,
+  deps: DailyCleanupDeps,
   now?: Date,
-): Promise<{ reminders: number; tutorialTasks: number; healthAlerts: number; summaries: number }> {
-  return reminders.cleanup(now);
+): Promise<DailyCleanupResult> {
+  const dryRun = deps.dryRun ?? true;
+  const base = await deps.reminders.cleanup(now);
+  const transient = await deps.reminders.cleanupTransient({
+    ...(now && { now }),
+    retentionDays: deps.transientRetentionDays ?? TRANSIENT_RETENTION_DAYS,
+    limit: deps.transientBatchLimit ?? TRANSIENT_CLEANUP_BATCH,
+    dryRun,
+  });
+  const candidates = await deps.reminders.listOrphanPhotos({
+    ...(now && { now }),
+    retentionDays: deps.photoRetentionDays ?? PHOTO_RETENTION_DAYS,
+    limit: deps.photoBatchLimit ?? PHOTO_CLEANUP_BATCH,
+  });
+
+  const orphanPhotos = { found: candidates.length, removed: 0, marked: 0, failed: 0 };
+  if (!dryRun && deps.storage && candidates.length > 0) {
+    for (let i = 0; i < candidates.length; i += STORAGE_REMOVE_CHUNK) {
+      const chunk = candidates.slice(i, i + STORAGE_REMOVE_CHUNK);
+      try {
+        await deps.storage.remove(chunk.map((c) => c.storage_path));
+        orphanPhotos.removed += chunk.length;
+      } catch {
+        orphanPhotos.failed += chunk.length;
+        console.error('orphan_photo_remove_failed');
+        continue;
+      }
+      const ids = chunk.map((c) => c.photo_id).filter((id): id is string => id !== null);
+      if (ids.length > 0) {
+        try {
+          orphanPhotos.marked += await deps.reminders.markPhotosCleaned(ids, now);
+        } catch {
+          console.error('orphan_photo_mark_failed');
+        }
+      }
+    }
+  }
+
+  return {
+    ...base,
+    dryRun,
+    transient: {
+      assistantState: transient.assistant_state,
+      telegramLinkCodes: transient.telegram_link_codes,
+      processedMessages: transient.processed_messages,
+    },
+    orphanPhotos,
+  };
 }
