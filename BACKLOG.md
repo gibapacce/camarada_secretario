@@ -43,11 +43,6 @@ _(Nenhum item pendente no momento.)_
 
 ### Testes
 
-- [ ] 🟡 **[TEST] CI com migrations em PGlite** (Oportunidade #5)
-  - **Solução:** Detectar quebras de esquema antes do deploy
-  - **Esforço:** M
-  - **Arquivos:** `.github/workflows/ci.yml`
-
 - [ ] 🟡 **[TEST] Testes de acessibilidade (WCAG AA)** (TEST-04)
   - **Problema:** Sem testes de contraste, navegação por teclado, ARIA, screen reader
   - **Solução:** Testes manuais com NVDA/JAWS; adicionar `@axe-core/playwright` em CI

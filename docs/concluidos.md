@@ -7,6 +7,16 @@ Registro do que já foi entregue, do mais novo para o mais antigo. O que ainda f
 branch (ou PR) e uma ou duas linhas do que mudou, mais links. O detalhe longo mora em
 [architecture.md](architecture.md), [persona.md](persona.md) e [telegram.md](telegram.md), não aqui.
 
+## 09/12/2026 — CI com migrations em PGlite
+
+Adicionada a suíte dedicada [migrations.test.ts](../packages/db/src/migrations.test.ts) (script
+`npm run test:migrations`) validando nomenclatura e ordem das migrations, aplicação sequencial em
+PGlite limpo, presença de todas as RPCs de `DB_FUNCTIONS`, RLS ligado em todas as tabelas públicas,
+revogação de `EXECUTE` de `PUBLIC` e idempotência do `seed.sql`. Incluído o job dedicado
+`Migrations (PGlite)` em [.github/workflows/ci.yml](../.github/workflows/ci.yml). Branch
+`test/ci-pglite-migrations`.
+([ci.yml](../.github/workflows/ci.yml), [migrations.test.ts](../packages/db/src/migrations.test.ts))
+
 ## 09/12/2026 — Cobertura de código com Vitest v8 (`TEST-05`)
 
 Instalado `@vitest/coverage-v8`, adicionados os scripts `test:coverage` na raiz e em todos os

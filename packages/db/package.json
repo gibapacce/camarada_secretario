@@ -10,7 +10,8 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "test:migrations": "vitest run src/migrations.test.ts"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.12",
