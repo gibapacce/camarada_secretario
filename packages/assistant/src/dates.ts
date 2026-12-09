@@ -1,4 +1,10 @@
 import { addDays, weekday } from '@camarada/shared';
+import {
+  EXACT_DATE_ALIASES,
+  SHORT_WEEKDAY_ALIASES,
+  fuzzyMatchDateWord,
+  type DateTokenMatch,
+} from './vocabulary.ts';
 
 /** Minúsculas e sem acentos, preservando o comprimento (os índices valem para o texto original). */
 export function fold(text: string): string {
@@ -60,8 +66,10 @@ export function parseWhen(text: string, today: string): When {
     }
   };
 
-  take(new RegExp(String.raw`\b${PREP}(depois de amanha|amanha|hoje)\b`), (m) => {
-    date = addDays(today, m[1] === 'hoje' ? 0 : m[1] === 'amanha' ? 1 : 2);
+  take(new RegExp(String.raw`\b${PREP}(depois de amanha|amanha|hoje|hj|hje)\b`), (m) => {
+    const word = m[1] ?? '';
+    const offset = word === 'depois de amanha' ? 2 : word === 'amanha' ? 1 : 0;
+    date = addDays(today, offset);
     return true;
   });
 
@@ -78,6 +86,53 @@ export function parseWhen(text: string, today: string): When {
         return true;
       },
     );
+  }
+
+  // Abreviações curtas de dia da semana: exigem preposição ("na seg", "pra ter") ou uso isolado.
+  if (!date) {
+    take(
+      /\b(?:(?:ate|para|pra|de|no|na|em|nesta|neste|nessa|nesse|esta|este|proxim[oa])\s+)(dom|seg|ter|qua|qui|sex|sab)\b(?:\s+que\s+vem)?/i,
+      (m) => {
+        const target = SHORT_WEEKDAY_ALIASES[m[1] ?? ''];
+        if (target === undefined) return false;
+        let diff = (target - weekday(today) + 7) % 7;
+        if (diff === 0 && /proxim|que\s+vem/.test(m[0])) diff = 7;
+        date = addDays(today, diff);
+        return true;
+      },
+    );
+  }
+
+  if (!date) {
+    take(/^(dom|seg|ter|qua|qui|sex|sab)$/, (m) => {
+      const target = SHORT_WEEKDAY_ALIASES[m[1] ?? ''];
+      if (target === undefined) return false;
+      date = addDays(today, (target - weekday(today) + 7) % 7);
+      return true;
+    });
+  }
+
+  if (!date) {
+    take(new RegExp(String.raw`\b${PREP}(?:fim de semana|fds)\b`), () => {
+      date = addDays(today, (6 - weekday(today) + 7) % 7);
+      return true;
+    });
+  }
+
+  if (!date) {
+    take(new RegExp(String.raw`\b${PREP}semana que vem\b`), () => {
+      date = addDays(today, 7);
+      return true;
+    });
+  }
+
+  if (!date) {
+    take(/\b(?:daqui\s+a|em)\s+(\d{1,3})\s+dias?\b/, (m) => {
+      const n = Number(m[1]);
+      if (n < 1 || n > 365) return false;
+      date = addDays(today, n);
+      return true;
+    });
   }
 
   if (!date) {
@@ -112,10 +167,43 @@ export function parseWhen(text: string, today: string): When {
     });
   }
 
+  // Fallback com fuzzy matching para erros comuns de digitação ("amanh", "segnda", "sbaado").
+  if (!date) {
+    const applyFuzzy = (match: DateTokenMatch, start: number, end: number, full: string) => {
+      if (match.kind === 'relative') {
+        date = addDays(today, match.offsetDays);
+      } else {
+        let diff = (match.day - weekday(today) + 7) % 7;
+        if (diff === 0 && /proxim|outr|que\s+vem/.test(full)) diff = 7;
+        date = addDays(today, diff);
+      }
+      spans.push({ start, end });
+    };
+    const wordRe = new RegExp(
+      String.raw`\b(${PREP}(?:(?:proxim[oa]|outr[oa])\s+)?)([a-z]{2,9})(\s+que\s+vem)?\b`,
+      'g',
+    );
+    for (const m of f.matchAll(wordRe)) {
+      const token = m[2] ?? '';
+      const matched = EXACT_DATE_ALIASES[token] ?? fuzzyMatchDateWord(token);
+      if (matched) {
+        applyFuzzy(matched, m.index, m.index + m[0].length, m[0]);
+        break;
+      }
+    }
+  }
+
   take(/\b(?:(?:ate\s+)?(?:as|a)\s+)?meio[\s-]dia\b/, () => {
     time = '12:00';
     return true;
   });
+
+  if (!time) {
+    take(/\b(?:(?:ate\s+)?(?:as|a)\s+)?meia[\s-]noite\b/, () => {
+      time = '00:00';
+      return true;
+    });
+  }
 
   if (!time) {
     take(

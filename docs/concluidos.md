@@ -7,6 +7,18 @@ Registro do que já foi entregue, do mais novo para o mais antigo. O que ainda f
 branch (ou PR) e uma ou duas linhas do que mudou, mais links. O detalhe longo mora em
 [architecture.md](architecture.md), [persona.md](persona.md) e [telegram.md](telegram.md), não aqui.
 
+## 09/12/2026 — Vocabulário pt-BR expandido e fuzzy matching de datas (`TEST-03`)
+
+Criado [packages/assistant/src/vocabulary.ts](../packages/assistant/src/vocabulary.ts) com
+Levenshtein limitado e tabelas declarativas de sinônimos pt-BR coloquiais (confirmação, desfazer,
+consultas, criação, conclusão com proteção contra negações como `"não fiz..."` e adiamento).
+[dates.ts](../packages/assistant/src/dates.ts) passou a aceitar abreviações (`hj`, `fds`, `na seg`,
+`daqui a N dias`, `semana que vem`, `meia-noite`) e erros de digitação (`amanh`, `segnda`, `sbaado`,
+`hojr`) com lista de stopwords domésticas (`quarto`, `sabão`, `porta`, `terra`, `seguro`) para
+evitar falsos positivos. Branch `feat/ptbr-vocabulary-fuzzy-parser`.
+([vocabulary.ts](../packages/assistant/src/vocabulary.ts),
+[dates.ts](../packages/assistant/src/dates.ts), [rules.ts](../packages/assistant/src/rules.ts))
+
 ## 09/12/2026 — Testes de acessibilidade WCAG 2.1 AA na CI (`TEST-04`)
 
 Instalado `@axe-core/playwright`, extraído o helper [mock-backend.ts](../tests/e2e/mock-backend.ts)

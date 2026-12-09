@@ -279,6 +279,64 @@ describe('parseRules', () => {
       }
       expect(parseRules('ajuda agenda', ctx)).toEqual({ type: 'help', topic: 'agenda' });
     });
+
+    it('entende vocabulário coloquial pt-BR sem acionar a IA', () => {
+      // Confirmação e desfazer
+      for (const yes of ['blz', 'beleza', 'fechou', 'manda ver', 'combinado', 'ta bom']) {
+        expect(parseRules(yes, ctx)).toEqual({ type: 'confirm', yes: true });
+      }
+      expect(parseRules('melhor nao', ctx)).toEqual({ type: 'confirm', yes: false });
+      expect(parseRules('ops', ctx)).toEqual({ type: 'undo' });
+      expect(parseRules('voltar atras', ctx)).toEqual({ type: 'undo' });
+
+      // Consultas coloquiais
+      expect(parseRules('o que tem pra hoje', ctx)).toEqual({ type: 'list_tasks', view: 'today' });
+      expect(parseRules('hj', ctx)).toEqual({ type: 'list_tasks', view: 'today' });
+      expect(parseRules('pendências', ctx)).toEqual({ type: 'list_tasks', view: 'open' });
+      expect(parseRules('o que venceu', ctx)).toEqual({ type: 'list_tasks', view: 'overdue' });
+      expect(parseRules('minhas pendências', ctx)).toEqual({ type: 'list_tasks', view: 'mine' });
+      expect(parseRules('essa semana', ctx)).toEqual({ type: 'list_tasks', view: 'due_week' });
+
+      // Conclusão e adiamento coloquiais
+      expect(parseRules('já fiz 2', ctx)).toEqual({ type: 'complete_task', ref: { index: 2 } });
+      expect(parseRules('tá feito o lixo', ctx)).toEqual({
+        type: 'complete_task',
+        ref: { query: 'lixo' },
+      });
+      expect(parseRules('resolvi pagar luz', ctx)).toEqual({
+        type: 'complete_task',
+        ref: { query: 'pagar luz' },
+      });
+      expect(parseRules('joga o lixo pra sexta', ctx)).toEqual({
+        type: 'update_task',
+        ref: { query: 'lixo' },
+        date: '2026-10-30',
+      });
+      expect(parseRules('empurra 1 pra amanh', ctx)).toEqual({
+        type: 'update_task',
+        ref: { index: 1 },
+        date: '2026-10-27',
+      });
+
+      // Criação coloquial
+      expect(parseRules('bota comprar leite amanh', ctx)).toEqual({
+        type: 'create_task',
+        title: 'Comprar leite',
+        date: '2026-10-27',
+      });
+      expect(parseRules('não posso esquecer de pagar internet hj', ctx)).toEqual({
+        type: 'create_task',
+        title: 'Pagar internet',
+        date: '2026-10-26',
+      });
+    });
+
+    it('negação nunca dispara conclusão por engano', () => {
+      expect(parseRules('não fiz o lixo', ctx)).toBeNull();
+      expect(parseRules('ainda não terminei a louça', ctx)).toBeNull();
+      expect(parseRules('nunca concluí 1', ctx)).toBeNull();
+      expect(parseRules('o lixo não tá pronto', ctx)).toBeNull();
+    });
   });
 
   describe('Missão de Treino', () => {

@@ -72,12 +72,6 @@ _(Nenhum item de média prioridade pendente no momento.)_
 
 ### IA & Parser
 
-- [ ] 🟢 **[IA] Parser pt-BR com fuzzy matching para erros de digitação** (TEST-03)
-  - **Problema:** "amanh" (sem ã) não reconhecido
-  - **Solução:** `fuzzyMatch()` com Levenshtein ≤2; expandir regexes para variações
-  - **Esforço:** M
-  - **Arquivos:** `packages/assistant/src/dates.ts`
-
 - [ ] 🟢 **[IA] Sugerir responsável e prazo** — com base no histórico (quem costuma fazer, de quanto em quanto tempo), sempre como sugestão confirmável
 
 ### Funcionalidades Telegram
