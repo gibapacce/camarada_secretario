@@ -16,11 +16,21 @@ mais de 7 dias e objetos órfãos em `storage.objects` após 24 h) e `mark_photo
 `runDailyCleanup` ([reminders.ts](../apps/worker/src/reminders.ts)) e o Cron diário
 ([index.ts](../apps/worker/src/index.ts)) passam a executar a limpeza em lotes (com suporte a modo
 simulação via `CLEANUP_DRY_RUN = "true"`, ativo em produção com `"false"` em
-[wrangler.jsonc](../apps/worker/wrangler.jsonc)). Branch `feat/daily-cleanup-orphans`. **Aplique a migração `20261209100000_cleanup_orphans_and_transient.sql`
-no Supabase antes do deploy do Worker.**
+[wrangler.jsonc](../apps/worker/wrangler.jsonc)). Branch `feat/daily-cleanup-orphans`. **Aplique a
+migração `20261209100000_cleanup_orphans_and_transient.sql` no Supabase antes do deploy do Worker.**
 ([migration](../supabase/migrations/20261209100000_cleanup_orphans_and_transient.sql),
 [db](../packages/db/src/reminders.ts), [Worker](../apps/worker/src/reminders.ts),
 [wrangler.jsonc](../apps/worker/wrangler.jsonc))
+
+## 09/12/2026 — Tipos compartilhados entre Worker e Painel (`ARQ-04`)
+
+Criado [packages/shared/src/api.ts](../packages/shared/src/api.ts) com os contratos Request/Response
+da API HTTP (exportados por `@camarada/shared/api`). O Worker
+([api.ts](../apps/worker/src/api.ts)) passou a tipar `json<T>()` e os payloads recebidos com esses
+tipos, e o painel ([api.ts](../apps/web/src/lib/api.ts)) removeu as definições duplicadas passando a
+importá-las de `@camarada/shared/api`. Branch `chore/shared-api-types`.
+([shared/api.ts](../packages/shared/src/api.ts), [Worker](../apps/worker/src/api.ts),
+[Web](../apps/web/src/lib/api.ts))
 
 ## 08/12/2026 — Tela de "Primeiros passos" com tutorial integrado (`UX-02`)
 

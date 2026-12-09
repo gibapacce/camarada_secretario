@@ -39,11 +39,7 @@ _(Nenhum item de alta prioridade pendente no momento.)_
 
 ### Backend & Arquitetura
 
-- [ ] 🟡 **[BACKEND] Tipos compartilhados entre Worker e Painel** (ARQ-04)
-  - **Problema:** Nenhum `packages/shared/api-types.ts`; Worker pode quebrar painel sem erro de compilação
-  - **Solução:** Criar `packages/shared/src/api.ts` com tipos Request/Response
-  - **Esforço:** M (1 dia)
-  - **Arquivos:** Nova package `packages/shared/`
+_(Nenhum item pendente no momento.)_
 
 ### Testes
 

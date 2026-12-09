@@ -12,6 +12,21 @@ import {
   type TaskPhoto,
   type TaskService,
 } from '@camarada/db';
+import type {
+  ApiErrorResponse,
+  ApiPhotoOutcome,
+  ApiTaskDetailsResult,
+  AssistantResponse,
+  CreateTaskRequest,
+  HealthResponse,
+  HouseholdSettingsRequest,
+  PreferencesRequest,
+  PublicPhoto,
+  TaskAction,
+  TelegramLinkResponse,
+  TrainingRequest,
+  UpdateTaskRequest,
+} from '@camarada/shared/api';
 import { AuthUnavailableError, type TokenVerifier } from './auth.ts';
 import { detectImageType, type PhotoStorage } from './storage.ts';
 
@@ -63,12 +78,12 @@ const JSON_HEADERS = {
   'x-content-type-options': 'nosniff',
 } as const;
 
-export function json(body: unknown, status = 200): Response {
+export function json<T>(body: T, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
 }
 
 function fail(code: string): Response {
-  return json({ ok: false, error: code }, STATUS_BY_ERROR[code] ?? 500);
+  return json<ApiErrorResponse>({ ok: false, error: code }, STATUS_BY_ERROR[code] ?? 500);
 }
 
 /** Resultados de negócio ({ok:false}) viram 404/409; o corpo estruturado é sempre devolvido. */
@@ -135,11 +150,14 @@ const scopeOf = (member: MemberContext) => ({
 });
 
 /** O caminho interno do arquivo nunca sai do Worker. */
-function publicPhoto({ storage_path: _path, ...photo }: TaskPhoto, url?: string | null) {
+function publicPhoto(
+  { storage_path: _path, ...photo }: TaskPhoto,
+  url?: string | null,
+): PublicPhoto {
   return url === undefined ? photo : { ...photo, url };
 }
 
-function publicPhotoResult(r: PhotoResult) {
+function publicPhotoResult(r: PhotoResult): ApiPhotoOutcome {
   return r.ok ? { ...r, photo: publicPhoto(r.photo) } : r;
 }
 
@@ -217,13 +235,18 @@ async function uploadPhoto(
 const routes: Route[] = [
   {
     pattern: /^\/api\/me$/,
-    methods: { GET: async ({ member }) => json(member) },
+    methods: { GET: async ({ member }) => json<MemberContext>(member) },
   },
   {
     pattern: /^\/api\/me\/preferences$/,
     methods: {
       PATCH: async ({ request, deps, member }) =>
-        result(await deps.members.updatePreferences(scopeOf(member), await readJson(request))),
+        result(
+          await deps.members.updatePreferences(
+            scopeOf(member),
+            (await readJson(request)) as PreferencesRequest,
+          ),
+        ),
     },
   },
   {
@@ -233,7 +256,7 @@ const routes: Route[] = [
         result(
           await deps.members.updateTraining(
             scopeOf(member),
-            (await readJson(request)) as Parameters<MemberService['updateTraining']>[1],
+            (await readJson(request)) as TrainingRequest,
           ),
         ),
     },
@@ -243,7 +266,10 @@ const routes: Route[] = [
     methods: {
       PATCH: async ({ request, deps, member }) =>
         result(
-          await deps.members.updateHouseholdSettings(scopeOf(member), await readJson(request)),
+          await deps.members.updateHouseholdSettings(
+            scopeOf(member),
+            (await readJson(request)) as HouseholdSettingsRequest,
+          ),
         ),
     },
   },
@@ -254,7 +280,7 @@ const routes: Route[] = [
       POST: async ({ deps, member }) => {
         const r = await deps.members.createTelegramLinkCode(scopeOf(member));
         const bot = deps.telegramBotUsername;
-        return json({
+        return json<TelegramLinkResponse>({
           ...r,
           ...(bot && { link: `https://t.me/${bot}?start=${r.code}`, bot }),
         });
@@ -312,13 +338,13 @@ const routes: Route[] = [
       },
       POST: async ({ request, deps, member }) => {
         const key = idempotencyKey(request);
-        const body = await readJson(request);
+        const body = (await readJson(request)) as unknown as CreateTaskRequest;
         return result(
           await deps.tasks.createTask({
-            ...(body as object),
+            ...body,
             ...scopeOf(member),
             idempotencyKey: key,
-          } as Parameters<TaskService['createTask']>[0]),
+          }),
         );
       },
     },
@@ -346,29 +372,22 @@ const routes: Route[] = [
             console.warn('photo_sign_failed');
           }
         }
-        return json({
+        return json<ApiTaskDetailsResult>({
           ...r,
           photos: r.photos.map((p) => publicPhoto(p, urls.get(p.storage_path) ?? null)),
         });
       },
       PATCH: async ({ request, params, deps, member }) => {
         const key = idempotencyKey(request);
-        const body = await readJson(request);
-        type UpdateInput = Parameters<TaskService['updateTask']>[0];
+        const body = (await readJson(request)) as Partial<UpdateTaskRequest>;
         return result(
           await deps.tasks.updateTask({
             ...scopeOf(member),
             taskId: params[0] ?? '',
-            changes: (body.changes ?? {}) as UpdateInput['changes'],
-            ...(body.recurrence !== undefined && {
-              recurrence: body.recurrence as UpdateInput['recurrence'],
-            }),
-            ...(body.recurrenceScope !== undefined && {
-              recurrenceScope: body.recurrenceScope as UpdateInput['recurrenceScope'],
-            }),
-            ...(body.stopRecurrence !== undefined && {
-              stopRecurrence: body.stopRecurrence as UpdateInput['stopRecurrence'],
-            }),
+            changes: body.changes ?? {},
+            ...(body.recurrence !== undefined && { recurrence: body.recurrence }),
+            ...(body.recurrenceScope !== undefined && { recurrenceScope: body.recurrenceScope }),
+            ...(body.stopRecurrence !== undefined && { stopRecurrence: body.stopRecurrence }),
             idempotencyKey: key,
           }),
         );
@@ -380,7 +399,7 @@ const routes: Route[] = [
     methods: {
       POST: async ({ request, params, deps, member }) => {
         const key = idempotencyKey(request);
-        const action = params[1] as 'complete' | 'reopen' | 'cancel';
+        const action = params[1] as TaskAction;
         const input = { ...scopeOf(member), taskId: params[0] ?? '', idempotencyKey: key };
         if (action === 'complete') {
           return result(await deps.tasks.completeTask(input));
@@ -432,7 +451,7 @@ const routes: Route[] = [
         const actions = r.actions?.map((row) =>
           row.map(({ label, text: actionText }) => ({ label, text: actionText })),
         );
-        return json({
+        return json<AssistantResponse>({
           ok: true,
           reply: r.reply,
           changed: r.changed,
@@ -470,11 +489,11 @@ export async function handleApi(request: Request, deps: ApiDeps | null): Promise
       return fail('method_not_allowed');
     }
     if (!deps) {
-      return json({ ok: true, service: 'camarada-ho-chi-miau', configured: false });
+      return json<HealthResponse>({ ok: true, service: 'camarada-ho-chi-miau', configured: false });
     }
     try {
       const health = await deps.reminders.health();
-      return json({
+      return json<HealthResponse>({
         ok: true,
         service: 'camarada-ho-chi-miau',
         configured: true,
@@ -484,7 +503,7 @@ export async function handleApi(request: Request, deps: ApiDeps | null): Promise
       });
     } catch {
       console.error('health_check_failed');
-      return json(
+      return json<HealthResponse>(
         {
           ok: false,
           service: 'camarada-ho-chi-miau',
