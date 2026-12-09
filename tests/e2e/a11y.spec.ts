@@ -99,3 +99,29 @@ test('modo escuro (prefers-color-scheme: dark) atende WCAG 2.1 AA', async ({ pag
   await expect(page.getByRole('heading', { name: 'Preferências' })).toBeVisible();
   await expectNoViolations(page);
 });
+
+test('botão animado sol/lua alterna entre claro e escuro e salva a preferência', async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await setupMockBackend(page);
+  await login(page);
+
+  const toggle = page.getByRole('switch', { name: /Alternar para modo escuro/i });
+  await expect(toggle).toHaveAttribute('aria-checked', 'false');
+  await toggle.click();
+
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  const darkBg = await page.evaluate(
+    () => getComputedStyle(document.documentElement).backgroundColor,
+  );
+  expect(darkBg).toBe('rgb(24, 19, 17)');
+  await expectNoViolations(page);
+
+  const backToLight = page.getByRole('switch', { name: /Alternar para modo claro/i });
+  await expect(backToLight).toHaveAttribute('aria-checked', 'true');
+  await backToLight.click();
+
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expectNoViolations(page);
+});

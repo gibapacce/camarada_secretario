@@ -7,14 +7,15 @@ Registro do que já foi entregue, do mais novo para o mais antigo. O que ainda f
 branch (ou PR) e uma ou duas linhas do que mudou, mais links. O detalhe longo mora em
 [architecture.md](architecture.md), [persona.md](persona.md) e [telegram.md](telegram.md), não aqui.
 
-## 09/12/2026 — Modo escuro automático no painel (`prefers-color-scheme`)
+## 09/12/2026 — Modo escuro no painel com botão animado sol/lua (`prefers-color-scheme`)
 
-Adicionado tema escuro automático via `@media (prefers-color-scheme: dark)` e `color-scheme: light dark`
-em [styles.css](../apps/web/src/styles.css), `<meta name="theme-color">` adaptativo em
-[index.html](../apps/web/index.html) e cobertura WCAG 2.1 AA em modo escuro em
-[a11y.spec.ts](../tests/e2e/a11y.spec.ts) (`page.emulateMedia({ colorScheme: 'dark' })`). Branch
-`feat/dark-mode`.
-([styles.css](../apps/web/src/styles.css), [index.html](../apps/web/index.html),
+Adicionado tema escuro automático via `@media (prefers-color-scheme: dark)` e `data-theme` em
+[styles.css](../apps/web/src/styles.css), `<meta name="theme-color">` adaptativo em
+[index.html](../apps/web/index.html), o botão animado sol/lua [ThemeToggle.tsx](../apps/web/src/components/ThemeToggle.tsx)
+no topo (persistido em `localStorage`) e testes WCAG 2.1 AA em claro e escuro em
+[a11y.spec.ts](../tests/e2e/a11y.spec.ts). Branch `feat/dark-mode`.
+([ThemeToggle.tsx](../apps/web/src/components/ThemeToggle.tsx),
+[styles.css](../apps/web/src/styles.css), [index.html](../apps/web/index.html),
 [a11y.spec.ts](../tests/e2e/a11y.spec.ts))
 
 ## 09/12/2026 — Criar tarefa recorrente pela conversa
