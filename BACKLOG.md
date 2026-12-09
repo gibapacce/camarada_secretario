@@ -1,6 +1,6 @@
 # BACKLOG — Camarada Ho Chi Miau
 
-**Última atualização:** 8 de dezembro de 2026
+**Última atualização:** 9 de dezembro de 2026
 
 ## 📋 Como Usar Este Backlog
 
@@ -56,12 +56,6 @@ _(Nenhum item de alta prioridade pendente no momento.)_
   - **Solução:** Detectar quebras de esquema antes do deploy
   - **Esforço:** M
   - **Arquivos:** `.github/workflows/ci.yml`
-
-- [ ] 🟡 **[TEST] Cobertura de código** (TEST-05)
-  - **Problema:** Cobertura não medida
-  - **Solução:** Adicionar script `test:coverage`; `vitest.config.ts` com provider v8; meta >80% em db e assistant
-  - **Esforço:** P (<1h)
-  - **Arquivos:** `package.json`, `vitest.config.ts`
 
 - [ ] 🟡 **[TEST] Testes de acessibilidade (WCAG AA)** (TEST-04)
   - **Problema:** Sem testes de contraste, navegação por teclado, ARIA, screen reader
