@@ -1,38 +1,61 @@
-import type {
-  TaskDetailsResult as DbTaskDetails,
-  MemberContext,
-  Task,
-  TaskCounts,
-  TaskListResult,
-  TaskPhoto,
-  TaskResult,
-} from '@camarada/db';
 import { errorMessage } from '@camarada/persona';
-
-export type {
+import type {
+  ApiPhotoResult as PhotoResult,
+  ApiTaskDetailsResult as TaskDetailsResult,
+  AssistantQuickAction,
+  AssistantResponse,
+  CreateTaskRequest as CreateTaskInput,
+  GuidanceMode,
+  HouseholdSettingsRequest as HouseholdSettingsInput,
+  ListTasksParams as ListParams,
   MemberContext,
+  PersonaIntensity,
+  PreferencesRequest as PreferencesInput,
+  PublicPhoto as Photo,
+  RecurrenceInput,
   RecurrenceRule,
   RecurrenceScope,
   Task,
+  TaskAction,
+  TaskChanges,
   TaskCounts,
   TaskEvent,
   TaskListResult,
   TaskResult,
-} from '@camarada/db';
+  TelegramLinkResponse as TelegramLink,
+  TrainingRequest as TrainingInput,
+  UndoRequest as UndoTarget,
+  UpdateTaskOptions,
+} from '@camarada/shared/api';
 
-/** Foto como o Worker devolve: sem o caminho interno, com URL temporária (ou null se indisponível). */
-export type Photo = Omit<TaskPhoto, 'storage_path'> & { url?: string | null };
-export type TaskDetailsResult = Omit<DbTaskDetails, 'photos'> & { photos?: Photo[] };
-export type PhotoResult = {
-  ok: true;
-  event: string;
-  task: Task;
-  photo: Photo;
-  replayed?: boolean;
+export type {
+  AssistantQuickAction,
+  AssistantResponse,
+  CreateTaskInput,
+  GuidanceMode,
+  HouseholdSettingsInput,
+  ListParams,
+  MemberContext,
+  PersonaIntensity,
+  Photo,
+  PhotoResult,
+  PreferencesInput,
+  RecurrenceInput,
+  RecurrenceRule,
+  RecurrenceScope,
+  Task,
+  TaskAction,
+  TaskChanges,
+  TaskCounts,
+  TaskDetailsResult,
+  TaskEvent,
+  TaskListResult,
+  TaskResult,
+  TelegramLink,
+  TrainingInput,
+  UndoTarget,
+  UpdateTaskOptions,
 };
-
-export type PersonaIntensity = MemberContext['member']['persona_intensity'];
-export type GuidanceMode = MemberContext['member']['guidance_mode'];
 
 export class ApiError extends Error {
   constructor(
@@ -41,105 +64,6 @@ export class ApiError extends Error {
   ) {
     super(code);
   }
-}
-
-export interface ListParams {
-  view: 'open' | 'overdue' | 'due' | 'completed' | 'all';
-  assignee?: string;
-  shared?: boolean;
-  from?: string;
-  to?: string;
-  limit?: number;
-  offset?: number;
-  q?: string;
-  room?: string;
-  category?: string;
-  sort?: 'due' | 'priority' | 'recent';
-  /** `personal` lista só os itens privados de quem está logado; sem valor, a casa. */
-  module?: Task['module'];
-}
-
-export interface RecurrenceInput {
-  frequency: 'daily' | 'weekly' | 'monthly';
-  interval?: number;
-  byWeekday?: number[];
-  dayOfMonth?: number;
-  localTime: string;
-}
-
-export interface UpdateTaskOptions {
-  recurrence?: RecurrenceInput;
-  recurrenceScope?: 'this' | 'following';
-  stopRecurrence?: boolean;
-}
-
-export interface CreateTaskInput {
-  title: string;
-  description?: string;
-  assignedToMemberId?: string | null;
-  dueAt?: string;
-  priority?: Task['priority'];
-  effort?: number;
-  category?: string;
-  room?: string;
-  recurrence?: RecurrenceInput;
-  remindBeforeMinutes?: number[];
-  reminderMode?: Task['reminder_mode'];
-  remindAtDue?: boolean;
-  module?: Task['module'];
-  location?: string;
-  preparation?: string;
-}
-
-export interface TaskChanges {
-  title?: string;
-  description?: string | null;
-  assignedToMemberId?: string | null;
-  dueAt?: string | null;
-  priority?: Task['priority'];
-  effort?: number | null;
-  category?: string | null;
-  room?: string | null;
-  remindBeforeMinutes?: number[];
-  reminderMode?: Task['reminder_mode'];
-  remindAtDue?: boolean;
-  location?: string | null;
-  preparation?: string | null;
-}
-
-export type TaskAction = 'complete' | 'reopen' | 'cancel';
-
-export interface PreferencesInput {
-  personaIntensity?: PersonaIntensity;
-  guidanceMode?: GuidanceMode;
-  reminders?: { before24h?: boolean; due?: boolean; overdue?: boolean };
-  summaries?: {
-    dailyEnabled?: boolean;
-    dailyTime?: string;
-    weeklyEnabled?: boolean;
-    weeklyDay?: number;
-    weeklyTime?: string;
-    agendaEnabled?: boolean;
-    agendaTime?: string;
-  };
-}
-
-export interface HouseholdSettingsInput {
-  quietStart?: string;
-  quietEnd?: string;
-  overdueReminderTime?: string;
-  overdueReminderDays?: number;
-}
-
-export type TrainingInput =
-  | { action: 'start' | 'pause' | 'resume' | 'finish' }
-  | { action: 'step'; step: number }
-  | { action: 'tip'; tip: string };
-
-export interface UndoTarget {
-  taskId?: string;
-  batchId?: string;
-  expectedUpdatedAt?: string;
 }
 
 export interface Api {
@@ -166,25 +90,9 @@ export interface Api {
   undo(key: string, target?: UndoTarget): Promise<TaskResult>;
   uploadPhoto(taskId: string, file: Blob, caption: string, key: string): Promise<PhotoResult>;
   deletePhoto(photoId: string, key: string): Promise<PhotoResult>;
-  assistant(
-    text: string,
-    key: string,
-  ): Promise<{ ok: true; reply: string; changed: boolean; actions?: AssistantQuickAction[][] }>;
+  assistant(text: string, key: string): Promise<AssistantResponse>;
   createTelegramLink(): Promise<TelegramLink>;
   unlinkTelegram(): Promise<unknown>;
-}
-
-export interface AssistantQuickAction {
-  label: string;
-  text: string;
-}
-
-export interface TelegramLink {
-  ok: true;
-  code: string;
-  expires_in_minutes: number;
-  /** Presente só quando o nome do bot está configurado no Worker. */
-  link?: string;
 }
 
 export function createApi(

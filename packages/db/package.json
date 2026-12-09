@@ -10,6 +10,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
     "test:migrations": "vitest run src/migrations.test.ts"
   },
   "devDependencies": {

@@ -60,6 +60,7 @@ export {
   createReminderService,
   type HealthAlert,
   type HealthAlertType,
+  type OrphanPhotoCandidate,
   type ReminderAction,
   type ReminderActionResult,
   type ReminderJob,
@@ -72,4 +73,5 @@ export {
   type SummaryTodayItem,
   type SummaryType,
   type SystemHealth,
+  type TransientCleanupResult,
 } from './reminders.ts';

@@ -13,6 +13,7 @@
   "vars": {
     "APP_ENV": "development",
     "PHOTO_MAX_BYTES": "5242880",
+    "CLEANUP_DRY_RUN": "false",
     "TELEGRAM_BOT_USERNAME": "camarada_ho_chi_miau_bot",
     "PANEL_URL": "https://camarada-ho-chi-miau.gibapacce.workers.dev",
   },

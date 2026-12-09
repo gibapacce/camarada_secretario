@@ -2,7 +2,8 @@ import type { PGlite } from '@electric-sql/pglite';
 import { createReminderService, type ReminderService } from '@camarada/db';
 import { PgliteDbClient, createFixture, createTestDb, type Fixture } from '@camarada/db/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { runHealthAlerts, runReminders, runSummaries } from './reminders.ts';
+import { runDailyCleanup, runHealthAlerts, runReminders, runSummaries } from './reminders.ts';
+import type { PhotoStorage } from './storage.ts';
 import { TelegramSendError, type InlineKeyboard, type TelegramPort } from './telegram.ts';
 
 const PANEL = 'https://camarada.example.dev';
@@ -247,5 +248,121 @@ describe('runSummaries', () => {
     expect(msg.text).toContain('<b>AGENDA</b>');
     expect(msg.text).toContain('Ir ao dentista');
     expect(msg.keyboard).toEqual([[{ text: 'Abrir agenda', url: `${PANEL}/agenda` }]]);
+  });
+});
+
+describe('runDailyCleanup', () => {
+  async function seedCleanupData(now: Date) {
+    await pg.query('delete from assistant_state');
+    await pg.query('delete from telegram_link_codes');
+    await pg.query('delete from processed_messages');
+    await pg.query('delete from task_photos');
+
+    const old = new Date(now.getTime() - 40 * 86_400_000).toISOString();
+    const recent = new Date(now.getTime() - 2 * 86_400_000).toISOString();
+    const expired = new Date(now.getTime() - 3600_000).toISOString();
+    const valid = new Date(now.getTime() + 3600_000).toISOString();
+    const deletedOld = new Date(now.getTime() - 10 * 86_400_000).toISOString();
+
+    await pg.query(
+      `insert into assistant_state (member_id, household_id, payload, expires_at)
+       values ($1, $2, '{"x":1}'::jsonb, $3), ($4, $2, '{"x":2}'::jsonb, $5)`,
+      [f.ownerId, f.householdId, expired, f.memberId, valid],
+    );
+    await pg.query(
+      `insert into telegram_link_codes (code_hash, household_id, member_id, expires_at)
+       values ('hash_expired', $1, $2, $3), ('hash_valid', $1, $2, $4)`,
+      [f.householdId, f.ownerId, expired, valid],
+    );
+    await pg.query(
+      `insert into processed_messages (provider, provider_message_id, household_id, received_at, processing_status)
+       values ('web', 'old-1', $1, $2, 'done'), ('web', 'recent-1', $1, $3, 'done')`,
+      [f.householdId, old, recent],
+    );
+    await pg.query(
+      `insert into task_photos (
+         household_id, task_id, storage_path, content_type, size_bytes,
+         uploaded_by_member_id, deleted_at, deleted_by_member_id
+       )
+       values
+         ($1, $2, 'h/t/old-deleted.jpg', 'image/jpeg', 100, $3, $4, $3),
+         ($1, $2, 'h/t/recent-deleted.jpg', 'image/jpeg', 100, $3, $5, $3),
+         ($1, $2, 'h/t/active.jpg', 'image/jpeg', 100, $3, null, null)`,
+      [f.householdId, taskId, f.ownerId, deletedOld, recent],
+    );
+  }
+
+  function makeStorage(shouldFail = false) {
+    const removed: string[][] = [];
+    const storage: PhotoStorage = {
+      async upload() {},
+      async remove(paths) {
+        if (shouldFail) throw new Error('storage down');
+        removed.push(paths);
+      },
+      async sign() {
+        return new Map();
+      },
+    };
+    return { storage, removed };
+  }
+
+  it('em modo simulação (padrão), apenas conta candidatos sem apagar dados nem fotos', async () => {
+    const now = at('2026-12-09 03:00');
+    await seedCleanupData(now);
+    const { storage, removed } = makeStorage();
+
+    const res = await runDailyCleanup({ reminders, storage }, now);
+    expect(res.dryRun).toBe(true);
+    expect(res.transient).toEqual({
+      assistantState: 1,
+      telegramLinkCodes: 1,
+      processedMessages: 1,
+    });
+    expect(res.orphanPhotos).toEqual({ found: 1, removed: 0, marked: 0, failed: 0 });
+    expect(removed).toEqual([]);
+
+    const stateCount = await pg.query<{ n: string }>('select count(*) as n from assistant_state');
+    const msgCount = await pg.query<{ n: string }>('select count(*) as n from processed_messages');
+    expect(Number(stateCount.rows[0]?.n)).toBe(2);
+    expect(Number(msgCount.rows[0]?.n)).toBe(2);
+  });
+
+  it('com dryRun=false, remove dados transitórios vencidos e fotos órfãs fora da retenção', async () => {
+    const now = at('2026-12-09 03:00');
+    await seedCleanupData(now);
+    const { storage, removed } = makeStorage();
+
+    const res = await runDailyCleanup({ reminders, storage, dryRun: false }, now);
+    expect(res.dryRun).toBe(false);
+    expect(res.transient).toEqual({
+      assistantState: 1,
+      telegramLinkCodes: 1,
+      processedMessages: 1,
+    });
+    expect(res.orphanPhotos).toEqual({ found: 1, removed: 1, marked: 1, failed: 0 });
+    expect(removed).toEqual([['h/t/old-deleted.jpg']]);
+
+    // Execução seguinte não encontra nada pendente.
+    const second = await runDailyCleanup({ reminders, storage, dryRun: false }, now);
+    expect(second.transient).toEqual({
+      assistantState: 0,
+      telegramLinkCodes: 0,
+      processedMessages: 0,
+    });
+    expect(second.orphanPhotos).toEqual({ found: 0, removed: 0, marked: 0, failed: 0 });
+  });
+
+  it('falha no Storage contabiliza failed e não marca a foto como limpa para tentar depois', async () => {
+    const now = at('2026-12-09 03:00');
+    await seedCleanupData(now);
+    const { storage } = makeStorage(true);
+
+    const res = await runDailyCleanup({ reminders, storage, dryRun: false }, now);
+    expect(res.orphanPhotos).toEqual({ found: 1, removed: 0, marked: 0, failed: 1 });
+
+    const remaining = await reminders.listOrphanPhotos({ now });
+    expect(remaining).toHaveLength(1);
+    expect(remaining[0]?.storage_path).toBe('h/t/old-deleted.jpg');
   });
 });

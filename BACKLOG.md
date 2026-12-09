@@ -39,24 +39,9 @@ _(Nenhum item de alta prioridade pendente no momento.)_
 
 ### Backend & Arquitetura
 
-- [ ] 🟡 **[BACKEND] Limpar fotos órfãs e dados transitórios vencidos**
-  - **Solução:** Cron diário para limpar em lotes; começar em modo simulação; definir prazo de retenção
-  - **Esforço:** M
-  - **Arquivos:** `apps/worker/src/reminders.ts`
-
-- [ ] 🟡 **[BACKEND] Tipos compartilhados entre Worker e Painel** (ARQ-04)
-  - **Problema:** Nenhum `packages/shared/api-types.ts`; Worker pode quebrar painel sem erro de compilação
-  - **Solução:** Criar `packages/shared/src/api.ts` com tipos Request/Response
-  - **Esforço:** M (1 dia)
-  - **Arquivos:** Nova package `packages/shared/`
+_(Nenhum item pendente no momento.)_
 
 ### Testes
-
-- [ ] 🟡 **[TEST] Cobertura de código** (TEST-05)
-  - **Problema:** Cobertura não medida
-  - **Solução:** Adicionar script `test:coverage`; `vitest.config.ts` com provider v8; meta >80% em db e assistant
-  - **Esforço:** P (<1h)
-  - **Arquivos:** `package.json`, `vitest.config.ts`
 
 - [ ] 🟡 **[TEST] Testes de acessibilidade (WCAG AA)** (TEST-04)
   - **Problema:** Sem testes de contraste, navegação por teclado, ARIA, screen reader

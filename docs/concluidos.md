@@ -17,6 +17,42 @@ revogação de `EXECUTE` de `PUBLIC` e idempotência do `seed.sql`. Incluído o 
 `test/ci-pglite-migrations`.
 ([ci.yml](../.github/workflows/ci.yml), [migrations.test.ts](../packages/db/src/migrations.test.ts))
 
+## 09/12/2026 — Cobertura de código com Vitest v8 (`TEST-05`)
+
+Instalado `@vitest/coverage-v8`, adicionados os scripts `test:coverage` na raiz e em todos os
+workspaces, e configurados [vitest.config.ts](../vitest.config.ts),
+[packages/db/vitest.config.ts](../packages/db/vitest.config.ts) (90,96% linhas / 89,56% statements)
+e [packages/assistant/vitest.config.ts](../packages/assistant/vitest.config.ts) (91,01% linhas /
+88,41% statements) com meta mínima de 80% em linhas, statements e funções. Branch
+`test/code-coverage`.
+([vitest.config.ts](../vitest.config.ts), [db](../packages/db/vitest.config.ts),
+[assistant](../packages/assistant/vitest.config.ts))
+
+## 09/12/2026 — Limpeza diária de fotos órfãs e dados transitórios vencidos
+
+Adicionada a migração `20261209100000_cleanup_orphans_and_transient.sql` com `storage_cleaned_at` em
+`task_photos` e as funções em lotes `cleanup_transient_data` (estado da conversa e códigos Telegram
+vencidos, e `processed_messages` após 30 dias), `list_orphan_photos` (fotos removidas logicamente há
+mais de 7 dias e objetos órfãos em `storage.objects` após 24 h) e `mark_photos_cleaned`.
+`runDailyCleanup` ([reminders.ts](../apps/worker/src/reminders.ts)) e o Cron diário
+([index.ts](../apps/worker/src/index.ts)) passam a executar a limpeza em lotes (com suporte a modo
+simulação via `CLEANUP_DRY_RUN = "true"`, ativo em produção com `"false"` em
+[wrangler.jsonc](../apps/worker/wrangler.jsonc)). Branch `feat/daily-cleanup-orphans`. **Aplique a
+migração `20261209100000_cleanup_orphans_and_transient.sql` no Supabase antes do deploy do Worker.**
+([migration](../supabase/migrations/20261209100000_cleanup_orphans_and_transient.sql),
+[db](../packages/db/src/reminders.ts), [Worker](../apps/worker/src/reminders.ts),
+[wrangler.jsonc](../apps/worker/wrangler.jsonc))
+
+## 09/12/2026 — Tipos compartilhados entre Worker e Painel (`ARQ-04`)
+
+Criado [packages/shared/src/api.ts](../packages/shared/src/api.ts) com os contratos Request/Response
+da API HTTP (exportados por `@camarada/shared/api`). O Worker
+([api.ts](../apps/worker/src/api.ts)) passou a tipar `json<T>()` e os payloads recebidos com esses
+tipos, e o painel ([api.ts](../apps/web/src/lib/api.ts)) removeu as definições duplicadas passando a
+importá-las de `@camarada/shared/api`. Branch `chore/shared-api-types`.
+([shared/api.ts](../packages/shared/src/api.ts), [Worker](../apps/worker/src/api.ts),
+[Web](../apps/web/src/lib/api.ts))
+
 ## 08/12/2026 — Tela de "Primeiros passos" com tutorial integrado (`UX-02`)
 
 Adicionada a rota `POST /api/me/training` no Worker (`apps/worker/src/api.ts`) reutilizando
