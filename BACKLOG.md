@@ -48,12 +48,6 @@ _(Nenhum item pendente no momento.)_
   - **Esforço:** M
   - **Arquivos:** `.github/workflows/ci.yml`
 
-- [ ] 🟡 **[TEST] Cobertura de código** (TEST-05)
-  - **Problema:** Cobertura não medida
-  - **Solução:** Adicionar script `test:coverage`; `vitest.config.ts` com provider v8; meta >80% em db e assistant
-  - **Esforço:** P (<1h)
-  - **Arquivos:** `package.json`, `vitest.config.ts`
-
 - [ ] 🟡 **[TEST] Testes de acessibilidade (WCAG AA)** (TEST-04)
   - **Problema:** Sem testes de contraste, navegação por teclado, ARIA, screen reader
   - **Solução:** Testes manuais com NVDA/JAWS; adicionar `@axe-core/playwright` em CI

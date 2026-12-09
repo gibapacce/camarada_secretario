@@ -7,6 +7,17 @@ Registro do que já foi entregue, do mais novo para o mais antigo. O que ainda f
 branch (ou PR) e uma ou duas linhas do que mudou, mais links. O detalhe longo mora em
 [architecture.md](architecture.md), [persona.md](persona.md) e [telegram.md](telegram.md), não aqui.
 
+## 09/12/2026 — Cobertura de código com Vitest v8 (`TEST-05`)
+
+Instalado `@vitest/coverage-v8`, adicionados os scripts `test:coverage` na raiz e em todos os
+workspaces, e configurados [vitest.config.ts](../vitest.config.ts),
+[packages/db/vitest.config.ts](../packages/db/vitest.config.ts) (90,96% linhas / 89,56% statements)
+e [packages/assistant/vitest.config.ts](../packages/assistant/vitest.config.ts) (91,01% linhas /
+88,41% statements) com meta mínima de 80% em linhas, statements e funções. Branch
+`test/code-coverage`.
+([vitest.config.ts](../vitest.config.ts), [db](../packages/db/vitest.config.ts),
+[assistant](../packages/assistant/vitest.config.ts))
+
 ## 09/12/2026 — Limpeza diária de fotos órfãs e dados transitórios vencidos
 
 Adicionada a migração `20261209100000_cleanup_orphans_and_transient.sql` com `storage_cleaned_at` em
