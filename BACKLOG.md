@@ -37,17 +37,7 @@ _(Nenhum item de alta prioridade pendente no momento.)_
 
 ## 🟡 MÉDIA PRIORIDADE (Melhorias Importantes)
 
-### Backend & Arquitetura
-
-_(Nenhum item pendente no momento.)_
-
-### Testes
-
-- [ ] 🟡 **[TEST] Testes de acessibilidade (WCAG AA)** (TEST-04)
-  - **Problema:** Sem testes de contraste, navegação por teclado, ARIA, screen reader
-  - **Solução:** Testes manuais com NVDA/JAWS; adicionar `@axe-core/playwright` em CI
-  - **Esforço:** M
-  - **Arquivos:** Nova pasta `tests/e2e/`
+_(Nenhum item de média prioridade pendente no momento.)_
 
 ---
 
