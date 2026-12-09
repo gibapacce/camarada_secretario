@@ -1421,3 +1421,36 @@ describe('comandos "feito", "ver" e "cancelar" sem número', () => {
     expect(await openTitles()).toEqual([]);
   });
 });
+
+describe('tarefas recorrentes pela conversa', () => {
+  it('"toda segunda lavar o banheiro às 9h" mostra revisão com repetição e grava série recorrente', async () => {
+    const review = await say('toda segunda lavar o banheiro às 9h');
+    expect(review.changed).toBe(false);
+    expect(review.reply).toContain('Lavar o banheiro');
+    expect(review.reply).toContain('Repetição: toda segunda às 09:00');
+
+    const confirmed = await say('sim');
+    expect(confirmed.changed).toBe(true);
+    const list = await deps.tasks.listTasks({ householdId: f.householdId });
+    const created = list.tasks.find((t) => t.title === 'Lavar o banheiro');
+    expect(created).toBeDefined();
+    expect(created?.recurrence_rule_id).toBeTruthy();
+  });
+
+  it('"todo dia 5 pagar a internet" pergunta o horário e cria série mensal', async () => {
+    const ask = await say('todo dia 5 pagar a internet');
+    expect(ask.changed).toBe(false);
+    expect(ask.reply).toContain('Que horas');
+    expect(ask.reply).toContain('todo dia 5');
+
+    const review = await say('10h');
+    expect(review.reply).toContain('Repetição: todo dia 5 às 10:00');
+
+    const confirmed = await say('sim');
+    expect(confirmed.changed).toBe(true);
+    const list = await deps.tasks.listTasks({ householdId: f.householdId });
+    const created = list.tasks.find((t) => t.title === 'Pagar a internet');
+    expect(created).toBeDefined();
+    expect(created?.recurrence_rule_id).toBeTruthy();
+  });
+});

@@ -7,6 +7,18 @@ Registro do que já foi entregue, do mais novo para o mais antigo. O que ainda f
 branch (ou PR) e uma ou duas linhas do que mudou, mais links. O detalhe longo mora em
 [architecture.md](architecture.md), [persona.md](persona.md) e [telegram.md](telegram.md), não aqui.
 
+## 09/12/2026 — Criar tarefa recorrente pela conversa
+
+Adicionado `parseRecurrence` em [dates.ts](../packages/assistant/src/dates.ts) e suporte a
+`recurrence` em [intents.ts](../packages/assistant/src/intents.ts),
+[rules.ts](../packages/assistant/src/rules.ts), [replies.ts](../packages/assistant/src/replies.ts) e
+[engine.ts](../packages/assistant/src/engine.ts). Mensagens como `"toda segunda lavar o banheiro às 9h"`,
+`"todo dia 5 pagar a internet"`, `"toda segunda e quinta"` e `"a cada 2 semanas na sexta"` abrem o
+rascunho com a linha `Repetição:` no cartão de revisão e gravam a série recorrente via `createTask`
+ao confirmar. Branch `feat/recurrence-conversation`.
+([dates.ts](../packages/assistant/src/dates.ts), [rules.ts](../packages/assistant/src/rules.ts),
+[engine.ts](../packages/assistant/src/engine.ts), [replies.ts](../packages/assistant/src/replies.ts))
+
 ## 09/12/2026 — Vocabulário pt-BR expandido e fuzzy matching de datas (`TEST-03`)
 
 Criado [packages/assistant/src/vocabulary.ts](../packages/assistant/src/vocabulary.ts) com

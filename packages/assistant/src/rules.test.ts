@@ -337,6 +337,26 @@ describe('parseRules', () => {
       expect(parseRules('nunca concluí 1', ctx)).toBeNull();
       expect(parseRules('o lixo não tá pronto', ctx)).toBeNull();
     });
+
+    it('entende criação de tarefa recorrente direto pela conversa', () => {
+      expect(parseRules('toda segunda lavar o banheiro às 9h', ctx)).toEqual({
+        type: 'create_task',
+        title: 'Lavar o banheiro',
+        time: '09:00',
+        recurrence: { frequency: 'weekly', byWeekday: [1] },
+      });
+      expect(parseRules('todo dia 5 pagar a internet', ctx)).toEqual({
+        type: 'create_task',
+        title: 'Pagar a internet',
+        recurrence: { frequency: 'monthly', dayOfMonth: 5 },
+      });
+      expect(parseRules('todo dia às 8h regar plantas', ctx)).toEqual({
+        type: 'create_task',
+        title: 'Regar plantas',
+        time: '08:00',
+        recurrence: { frequency: 'daily' },
+      });
+    });
   });
 
   describe('Missão de Treino', () => {

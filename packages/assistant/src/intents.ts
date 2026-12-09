@@ -27,6 +27,17 @@ export const LIST_VIEWS = [
 
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 
+export const recurrenceIntentSchema = z
+  .object({
+    frequency: z.enum(['daily', 'weekly', 'monthly']),
+    interval: z.number().int().min(1).max(12).optional(),
+    byWeekday: z.array(z.number().int().min(0).max(6)).min(1).max(7).optional(),
+    dayOfMonth: z.number().int().min(1).max(31).optional(),
+  })
+  .refine((r) => r.frequency !== 'weekly' || r.byWeekday, 'weekly exige byWeekday')
+  .refine((r) => r.frequency !== 'monthly' || r.dayOfMonth, 'monthly exige dayOfMonth');
+export type RecurrenceIntent = z.infer<typeof recurrenceIntentSchema>;
+
 export const createIntentSchema = z.object({
   type: z.literal('create_task'),
   /** Ausente: o bot pergunta o que lembrar antes de mostrar o cartão. */
@@ -41,6 +52,8 @@ export const createIntentSchema = z.object({
   ask: z.boolean().optional(),
   /** Avisos antes do prazo, em minutos (5 a 10080, até 3). `[]` = sem aviso, por escolha. */
   remindBefore: z.array(z.number().int().min(5).max(10080)).max(3).optional(),
+  /** Regra de repetição ("toda segunda", "todo dia 5", "todo dia"). */
+  recurrence: recurrenceIntentSchema.optional(),
 });
 
 /** Máximo de itens num mesmo pedido ("me lembra de X às 9h, Y às 14h e Z de noite"). */

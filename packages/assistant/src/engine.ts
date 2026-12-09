@@ -977,7 +977,7 @@ export function createAssistant(deps: AssistantDeps) {
     if (!d.task.title) return 'title';
     if (d.allDay) return null;
     if (d.noTime && d.task.module !== 'personal') return null;
-    if (!d.task.date && !d.task.time) return 'when';
+    if (!d.task.date && !d.task.time && !d.task.recurrence) return 'when';
     if (!d.task.time) return 'time';
     // Agenda com horário e sem aviso escolhido: pergunta a antecedência (15 min, 30 min, 1 h ou dia todo).
     if (d.task.module === 'personal' && d.task.remindBefore === undefined) return 'remind';
@@ -1013,13 +1013,20 @@ export function createAssistant(deps: AssistantDeps) {
 
   function draftView(turn: Turn, d: DraftItem): DraftView {
     const personal = d.task.module === 'personal';
+    const recurrenceTime = d.task.recurrence
+      ? d.allDay
+        ? '23:59'
+        : (d.task.time ?? '09:00')
+      : undefined;
     return {
       title: d.task.title ?? '',
       personal,
-      dueAt: draftDue(turn, d),
+      dueAt: d.task.recurrence ? undefined : draftDue(turn, d),
       assignee: personal ? null : (assigneeId(turn, d.task.assignee) ?? null),
       remindBefore: draftRemind(d),
       priority: d.task.priority,
+      recurrence: d.task.recurrence,
+      recurrenceTime,
     };
   }
 
@@ -1029,7 +1036,12 @@ export function createAssistant(deps: AssistantDeps) {
     const personal = d.task.module === 'personal';
     const field = draftField(d);
     const body = field
-      ? draftQuestion(turn.rc, field, { title: d.task.title, personal, date: d.task.date })
+      ? draftQuestion(turn.rc, field, {
+          title: d.task.title,
+          personal,
+          date: d.task.date,
+          recurrence: d.task.recurrence,
+        })
       : draftCard(turn.rc, draftView(turn, d));
     return prefix ? `${prefix}\n\n${body}` : body;
   }
@@ -1369,17 +1381,27 @@ export function createAssistant(deps: AssistantDeps) {
   ): Promise<{ ok: boolean; reply: string }> {
     const personal = intent.module === 'personal';
     turn.subject = intent.module;
-    const due = allDay
-      ? dueAt(turn, intent.date ?? turn.today)
-      : dueAt(turn, intent.date, intent.time);
+    const recurrence = intent.recurrence
+      ? {
+          ...intent.recurrence,
+          localTime: allDay ? '23:59' : (intent.time ?? '09:00'),
+          ...(intent.date && { startsOn: intent.date }),
+        }
+      : undefined;
+    const due = recurrence
+      ? undefined
+      : allDay
+        ? dueAt(turn, intent.date ?? turn.today)
+        : dueAt(turn, intent.date, intent.time);
     const assignee = personal ? null : assigneeId(turn, intent.assignee);
-    const remind = due && remindBefore?.length ? remindBefore : undefined;
+    const remind = (due || recurrence) && remindBefore?.length ? remindBefore : undefined;
     const r = await write(turn, 'created', intent.title, () =>
       deps.tasks.createTask({
         ...scopeOf(turn),
         title: intent.title,
         assignedToMemberId: assignee ?? null,
         ...(due && { dueAt: due }),
+        ...(recurrence && { recurrence }),
         ...(intent.priority && { priority: intent.priority }),
         ...(personal && { module: 'personal' as const }),
         ...(remind && { remindBeforeMinutes: remind }),

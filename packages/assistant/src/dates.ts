@@ -1,4 +1,5 @@
 import { addDays, weekday } from '@camarada/shared';
+import type { RecurrenceIntent } from './intents.ts';
 import {
   EXACT_DATE_ALIASES,
   SHORT_WEEKDAY_ALIASES,
@@ -240,4 +241,146 @@ export function parseWhen(text: string, today: string): When {
     .trim();
 
   return { ...(date && { date }), ...(time && { time }), rest };
+}
+
+const RECURRENCE_WEEKDAYS: Record<string, number> = {
+  domingo: 0,
+  domingos: 0,
+  dom: 0,
+  segunda: 1,
+  segundas: 1,
+  seg: 1,
+  terca: 2,
+  tercas: 2,
+  ter: 2,
+  quarta: 3,
+  quartas: 3,
+  qua: 3,
+  quinta: 4,
+  quintas: 4,
+  qui: 4,
+  sexta: 5,
+  sextas: 5,
+  sex: 5,
+  sabado: 6,
+  sabados: 6,
+  sab: 6,
+};
+
+const WD_TOKEN = String.raw`(?:domingos?|segundas?|tercas?|quartas?|quintas?|sextas?|sabados?|dom|seg|ter|qua|qui|sex|sab)(?:[\s-]feiras?)?`;
+const WD_LIST = String.raw`(${WD_TOKEN}(?:\s*(?:,|e)\s*${WD_TOKEN})*)`;
+
+function extractWeekdays(list: string): number[] {
+  const days = new Set<number>();
+  for (const part of list.matchAll(new RegExp(WD_TOKEN, 'g'))) {
+    const base = part[0].replace(/[\s-]feiras?$/, '');
+    const d = RECURRENCE_WEEKDAYS[base];
+    if (d !== undefined) days.add(d);
+  }
+  return [...days].sort((a, b) => a - b);
+}
+
+function cutSpan(original: string, start: number, end: number): string {
+  return `${original.slice(0, start)} ${original.slice(end)}`
+    .replace(/\s+/g, ' ')
+    .replace(/\s+([,.;!?])/g, '$1')
+    .replace(/^[\s,;:-]+|[\s,;:-]+$/gu, '')
+    .trim();
+}
+
+/**
+ * Extrai regra de recorrência em português ("toda segunda", "todo dia 5", "todo dia",
+ * "a cada 2 semanas na sexta", "toda segunda e quinta") e devolve o texto sem a cláusula.
+ */
+export function parseRecurrence(text: string): {
+  recurrence?: RecurrenceIntent;
+  rest: string;
+} {
+  const original = text.normalize('NFC');
+  const f = fold(original);
+
+  // Mensal: "todo dia 5", "todo mes dia 10", "mensalmente dia 15", "a cada 2 meses dia 1".
+  const monthly =
+    /\b(?:(?:todo(?:s\s+os)?|toda)\s+(?:mes\s+)?dia|mensalmente\s+(?:no\s+)?dia|a\s+cada\s+(\d{1,2})\s+meses?\s+(?:no\s+)?dia)\s+(\d{1,2})\b/.exec(
+      f,
+    );
+  if (monthly) {
+    const interval = monthly[1] ? Number(monthly[1]) : undefined;
+    const dayOfMonth = Number(monthly[2]);
+    if (
+      dayOfMonth >= 1 &&
+      dayOfMonth <= 31 &&
+      (interval === undefined || (interval >= 1 && interval <= 12))
+    ) {
+      return {
+        recurrence: {
+          frequency: 'monthly',
+          dayOfMonth,
+          ...(interval && interval > 1 && { interval }),
+        },
+        rest: cutSpan(original, monthly.index, monthly.index + monthly[0].length),
+      };
+    }
+  }
+
+  // Semanal com intervalo: "a cada 2 semanas na segunda", "de 2 em 2 semanas na sexta e sabado".
+  const weeklyInterval = new RegExp(
+    String.raw`\b(?:a\s+cada\s+(\d{1,2})\s+semanas?|de\s+(\d{1,2})\s+em\s+\2\s+semanas?)\s+(?:(?:na|no|nas|nos|as|aos)\s+)?${WD_LIST}\b`,
+  ).exec(f);
+  if (weeklyInterval) {
+    const interval = Number(weeklyInterval[1] ?? weeklyInterval[2]);
+    const byWeekday = extractWeekdays(weeklyInterval[3] ?? '');
+    if (interval >= 1 && interval <= 12 && byWeekday.length > 0) {
+      return {
+        recurrence: {
+          frequency: 'weekly',
+          byWeekday,
+          ...(interval > 1 && { interval }),
+        },
+        rest: cutSpan(
+          original,
+          weeklyInterval.index,
+          weeklyInterval.index + weeklyInterval[0].length,
+        ),
+      };
+    }
+  }
+
+  // Semanal: "toda segunda", "todas as segundas e quintas", "todo sabado", "aos domingos".
+  const weekly = new RegExp(String.raw`\b(?:tod[ao]s?(?:\s+[ao]s)?|aos?|as)\s+${WD_LIST}\b`).exec(
+    f,
+  );
+  if (weekly) {
+    const byWeekday = extractWeekdays(weekly[1] ?? '');
+    if (byWeekday.length > 0) {
+      return {
+        recurrence: { frequency: 'weekly', byWeekday },
+        rest: cutSpan(original, weekly.index, weekly.index + weekly[0].length),
+      };
+    }
+  }
+
+  // Diária com intervalo: "a cada 2 dias", "de 3 em 3 dias".
+  const dailyInterval =
+    /\b(?:a\s+cada\s+(\d{1,2})\s+dias?|de\s+(\d{1,2})\s+em\s+\2\s+dias?)\b/.exec(f);
+  if (dailyInterval) {
+    const interval = Number(dailyInterval[1] ?? dailyInterval[2]);
+    if (interval >= 1 && interval <= 12) {
+      return {
+        recurrence: { frequency: 'daily', ...(interval > 1 && { interval }) },
+        rest: cutSpan(original, dailyInterval.index, dailyInterval.index + dailyInterval[0].length),
+      };
+    }
+  }
+
+  // Diária: "todo dia", "todos os dias", "diariamente".
+  const daily = /\b(?:todos\s+os\s+dias|todo\s+dia|diariamente)\b/.exec(f);
+  if (daily) {
+    return {
+      recurrence: { frequency: 'daily' },
+      rest: cutSpan(original, daily.index, daily.index + daily[0].length),
+    };
+  }
+
+  return { rest: original };
 }
