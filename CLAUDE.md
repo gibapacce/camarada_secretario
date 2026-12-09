@@ -211,6 +211,7 @@ Projeto Supabase de produção: `camarada_secretario_miau` (único; não há hom
 Sempre:
 
 - Trabalhar em branch `feat/|fix/|docs/|chore/<desc>` a partir do `main`; nunca commitar no `main`.
+- **Um PR e um deploy por vez:** nunca acumular PRs abertas. Antes de iniciar uma nova tarefa/branch, verificar se há PR aberta (`gh pr list --state open`); concluir merge e deploy (quando aplicável) da PR atual antes de abrir a próxima.
 - Toda alteração, modificação ou correção termina em commit, push e PR, sem esperar pedido (o PR descreve a mudança e a validação). Isso não inclui merge nem deploy (ver "Nunca").
 - Rodar `npm run check` antes de concluir (ou ao menos testes do pacote afetado + typecheck).
 - Commits `tipo(escopo): descricao` em pt-BR **sem acentos**.

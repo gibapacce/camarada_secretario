@@ -17,7 +17,7 @@
 
 **Revisão:** 1x por semana. Apague o que não faz mais sentido.
 
-**Branches:** Cada item vira uma branch própria (`feat/`, `fix/`, `docs/`, `chore/`) quando sair do backlog; nenhuma mudança vai direto no `main`.
+**Branches:** Cada item vira uma branch própria (`feat/`, `fix/`, `docs/`, `chore/`) quando sair do backlog; nenhuma mudança vai direto no `main`. Trabalhe **um PR e um deploy por vez**, sem acumular PRs abertas.
 
 **Conclusão:** Ao concluir, o item sai daqui e vai para [docs/concluidos.md](docs/concluidos.md), na mesma PR.
 
