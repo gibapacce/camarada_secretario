@@ -13,16 +13,65 @@ interface Message {
   retry?: { text: string; key: string };
 }
 
-/** Conversa de teste com o assistente. As mensagens ficam só nesta tela (não são gravadas). */
+const CHAT_STORAGE_PREFIX = 'camarada-chat:';
+const MAX_STORED_MESSAGES = 100;
+
+interface StoredChat {
+  messages: Message[];
+  draft: string;
+}
+
+function readChatSession(memberId: string): StoredChat {
+  try {
+    const raw = window.sessionStorage.getItem(`${CHAT_STORAGE_PREFIX}${memberId}`);
+    if (!raw) return { messages: [], draft: '' };
+    const parsed = JSON.parse(raw) as Partial<StoredChat>;
+    return {
+      messages: Array.isArray(parsed.messages) ? parsed.messages.slice(-MAX_STORED_MESSAGES) : [],
+      draft: typeof parsed.draft === 'string' ? parsed.draft : '',
+    };
+  } catch {
+    return { messages: [], draft: '' };
+  }
+}
+
+export function clearChatSessions(): void {
+  try {
+    for (let i = window.sessionStorage.length - 1; i >= 0; i--) {
+      const k = window.sessionStorage.key(i);
+      if (k?.startsWith(CHAT_STORAGE_PREFIX)) {
+        window.sessionStorage.removeItem(k);
+      }
+    }
+  } catch {
+    // sessionStorage indisponível
+  }
+}
+
+/** Conversa com o assistente. As mensagens ficam salvas na sessão do navegador ao trocar de aba. */
 export function ChatPage() {
-  const { api, text, intensity, refresh } = useApp();
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [draft, setDraft] = useState('');
+  const { api, me, text, intensity, refresh } = useApp();
+  const memberId = me.member.id;
+  const [initial] = useState<StoredChat>(() => readChatSession(memberId));
+  const [messages, setMessages] = useState<Message[]>(() => initial.messages);
+  const [draft, setDraft] = useState(() => initial.draft);
   const [busy, setBusy] = useState(false);
   const endRef = useRef<HTMLLIElement>(null);
-  const nextId = useRef(0);
+  const nextId = useRef(initial.messages.reduce((max, m) => Math.max(max, m.id), -1) + 1);
   const autoSent = useRef(false);
   const autoSend = useSearch().get('enviar');
+
+  useEffect(() => {
+    try {
+      const payload: StoredChat = {
+        messages: messages.slice(-MAX_STORED_MESSAGES),
+        draft,
+      };
+      window.sessionStorage.setItem(`${CHAT_STORAGE_PREFIX}${memberId}`, JSON.stringify(payload));
+    } catch {
+      // Sem persistência (quota ou modo privado restrito): mantém só em memória.
+    }
+  }, [memberId, messages, draft]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView?.({ block: 'nearest' });
@@ -85,9 +134,22 @@ export function ChatPage() {
     await sendText(msg);
   }
 
+  function clearChat() {
+    setMessages([]);
+    setDraft('');
+    clearChatSessions();
+  }
+
   return (
     <section aria-labelledby="chat-title" className="chat">
-      <h1 id="chat-title">{text.chatTitle}</h1>
+      <div className="page-head">
+        <h1 id="chat-title">{text.chatTitle}</h1>
+        {messages.length > 0 && (
+          <button type="button" className="btn btn-ghost" disabled={busy} onClick={clearChat}>
+            Limpar conversa
+          </button>
+        )}
+      </div>
       <p className="muted">{text.chatIntro}</p>
       <ol className="chat-log" aria-live="polite">
         {messages.length === 0 && (

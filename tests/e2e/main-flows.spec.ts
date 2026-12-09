@@ -31,6 +31,14 @@ test('conversa com rascunho e confirmação por botão', async ({ page }) => {
   await page.getByRole('button', { name: 'Enviar' }).click();
 
   await expect(page.getByText(/Rascunho · revisar/i)).toBeVisible();
+  // Troca de aba e volta: conversa, botão de confirmação e texto no campo continuam lá.
+  await input.fill('observação pendente');
+  await page.getByRole('link', { name: 'Tarefas', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Tarefas' })).toBeVisible();
+  await page.getByRole('link', { name: 'Conversar' }).click();
+
+  await expect(page.getByText(/Rascunho · revisar/i)).toBeVisible();
+  await expect(page.getByRole('textbox')).toHaveValue('observação pendente');
   await page.getByRole('button', { name: '✅ Criar' }).click();
 
   await expect(page.getByText('Tarefa criada: Comprar café.')).toBeVisible();
