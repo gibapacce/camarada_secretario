@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fold, parseWhen } from './dates.ts';
+import { fold, parseRecurrence, parseWhen } from './dates.ts';
 
 // 26/10/2026 é segunda-feira.
 const TODAY = '2026-10-26';
@@ -57,5 +57,44 @@ describe('parseWhen', () => {
     ['consertar a porta', { rest: 'consertar a porta' }],
   ])('%s', (text, expected) => {
     expect(parseWhen(text, TODAY)).toEqual(expected);
+  });
+});
+
+describe('parseRecurrence', () => {
+  it.each([
+    [
+      'toda segunda lavar o banheiro',
+      { recurrence: { frequency: 'weekly', byWeekday: [1] }, rest: 'lavar o banheiro' },
+    ],
+    [
+      'tirar o lixo toda segunda e quinta às 19h',
+      { recurrence: { frequency: 'weekly', byWeekday: [1, 4] }, rest: 'tirar o lixo às 19h' },
+    ],
+    [
+      'todo dia 5 pagar a internet',
+      { recurrence: { frequency: 'monthly', dayOfMonth: 5 }, rest: 'pagar a internet' },
+    ],
+    [
+      'a cada 2 meses dia 10 revisar filtro',
+      { recurrence: { frequency: 'monthly', dayOfMonth: 10, interval: 2 }, rest: 'revisar filtro' },
+    ],
+    [
+      'todo dia às 8h tomar remédio',
+      { recurrence: { frequency: 'daily' }, rest: 'às 8h tomar remédio' },
+    ],
+    [
+      'a cada 2 dias regar plantas',
+      { recurrence: { frequency: 'daily', interval: 2 }, rest: 'regar plantas' },
+    ],
+    [
+      'a cada 2 semanas na sexta trocar lençol',
+      {
+        recurrence: { frequency: 'weekly', byWeekday: [5], interval: 2 },
+        rest: 'trocar lençol',
+      },
+    ],
+    ['lavar a louça amanhã', { rest: 'lavar a louça amanhã' }],
+  ])('%s', (text, expected) => {
+    expect(parseRecurrence(text)).toEqual(expected);
   });
 });

@@ -78,8 +78,6 @@ _(Nenhum item de média prioridade pendente no momento.)_
 
 - [ ] 🟢 **[FEAT] Avisar a outra pessoa pelo Telegram** — quando tarefa for atribuída a ela, ou quando tarefa coletiva for concluída
 
-- [ ] 🟢 **[FEAT] Criar tarefa recorrente pela conversa** — "toda segunda lavar o banheiro", "todo dia 5 pagar a internet"
-
 - [ ] 🟢 **[FEAT] Fotos pelo Telegram** — anexar foto a tarefa direto na conversa; hoje só pelo painel
 
 - [ ] 🟢 **[IA] Mensagens de voz** — transcrever áudio (avaliar Whisper da Groq) e tratar como texto; verificar cota gratuita

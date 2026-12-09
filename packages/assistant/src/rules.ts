@@ -1,5 +1,5 @@
 import { normalizeText } from '@camarada/shared';
-import { fold, parseWhen } from './dates.ts';
+import { fold, parseRecurrence, parseWhen } from './dates.ts';
 import type { Intent, IntentOf, TaskRef } from './intents.ts';
 import {
   COMPLETE_PREFIXES,
@@ -139,9 +139,10 @@ export function buildCreate(
     priority = 'high';
     raw = `${raw.slice(0, urgent.index)}${raw.slice(urgent.index + urgent[0].length)}`;
   }
-  // Antes da data: "1 hora antes" seria lido como horário.
+  // Antes da data: "1 hora antes" seria lido como horário; recorrência antes de data avulsa.
   const remind = parseRemindBefore(raw);
-  const when = parseWhen(remind.rest, ctx.today);
+  const rec = parseRecurrence(remind.rest);
+  const when = parseWhen(rec.rest, ctx.today);
   const personal = mode === 'personal';
   const who = personal ? { rest: when.rest } : parseAssignee(when.rest, ctx);
   const title = tidyTitle(
@@ -151,8 +152,8 @@ export function buildCreate(
           .replace(/^(?:de|do|da|dos|das|que|sobre|para|pra)\s+/i, '')
       : who.rest,
   );
-  // Sem título, só vale como pedido se já disse quando ou se é da Agenda: o bot pergunta o resto.
-  if (!title && !personal && !when.date && !when.time) return null;
+  // Sem título, só vale como pedido se já disse quando, recorrência ou se é da Agenda.
+  if (!title && !personal && !when.date && !when.time && !rec.recurrence) return null;
   const assignee = personal ? undefined : (who as { assignee?: string }).assignee;
   const ask = mode === 'auto' && !assignee && !!title && looksLikeAppointment(title);
   return {
@@ -160,6 +161,7 @@ export function buildCreate(
     ...(title && { title: title.slice(0, 200) }),
     ...(when.date && { date: when.date }),
     ...(when.time && { time: when.time }),
+    ...(rec.recurrence && { recurrence: rec.recurrence }),
     ...(assignee && { assignee }),
     ...(priority && { priority }),
     ...(personal && { module: 'personal' }),
@@ -436,6 +438,10 @@ export function parseRules(text: string, ctx: RuleContext): Intent | null {
   if (create) {
     const mode = HOME_PREFIX_RE.test(create[0].trim()) ? 'home' : 'auto';
     return buildCreate(text.trim().slice(create[0].length), ctx, mode);
+  }
+  // Recorrência explícita sem verbo inicial ("toda segunda lavar o banheiro", "todo dia 5 pagar internet").
+  if (parseRecurrence(text.trim()).recurrence) {
+    return buildCreate(text.trim(), ctx, 'auto');
   }
 
   return null;

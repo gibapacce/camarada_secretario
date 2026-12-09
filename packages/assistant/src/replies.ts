@@ -22,7 +22,7 @@ import {
   TELEGRAM_MESSAGE_LIMIT,
   type AgendaFormat,
 } from './agenda-card.ts';
-import { MAX_BATCH, type Intent, type IntentOf } from './intents.ts';
+import { MAX_BATCH, type Intent, type IntentOf, type RecurrenceIntent } from './intents.ts';
 
 export interface ReplyContext {
   intensity: PersonaIntensity;
@@ -544,17 +544,47 @@ const REMIND_ASK = 'Quanto tempo antes devo avisar? 15 min, 30 min ou 1 h?';
 const REMIND_ALL_DAY =
   'Se for coisa do dia todo, sem horário certo, diga "dia todo": aviso à meia-noite e às 8h.';
 
+const REC_DAY_NAMES = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+
+export function formatRecurrence(r: RecurrenceIntent, time?: string): string {
+  const interval = r.interval ?? 1;
+  let base: string;
+  if (r.frequency === 'daily') {
+    base = interval > 1 ? `a cada ${interval} dias` : 'todo dia';
+  } else if (r.frequency === 'monthly') {
+    base =
+      interval > 1
+        ? `a cada ${interval} meses (dia ${r.dayOfMonth ?? 1})`
+        : `todo dia ${r.dayOfMonth ?? 1}`;
+  } else {
+    const days = (r.byWeekday ?? []).map((d) => REC_DAY_NAMES[d] ?? '');
+    const joined =
+      days.length <= 1 ? (days[0] ?? '') : `${days.slice(0, -1).join(', ')} e ${days.at(-1)}`;
+    if (interval > 1) {
+      base = `a cada ${interval} semanas (${joined})`;
+    } else if (days.length === 1 && (r.byWeekday?.[0] === 0 || r.byWeekday?.[0] === 6)) {
+      base = `todo ${joined}`;
+    } else {
+      base = `toda ${joined}`;
+    }
+  }
+  return time && time !== '23:59' ? `${base} às ${time}` : base;
+}
+
 interface DraftAsk {
   title?: string | undefined;
   personal: boolean;
   date?: string | undefined;
+  recurrence?: RecurrenceIntent | undefined;
 }
 
 function draftAsk(field: DraftField, d: DraftAsk): string {
   const q = d.title ? `"${d.title}"` : '';
   const day = d.date
     ? formatDayLabel(d.date, { weekday: 'short', day: '2-digit', month: '2-digit' })
-    : '';
+    : d.recurrence
+      ? formatRecurrence(d.recurrence)
+      : '';
   if (field === 'title') {
     return d.personal
       ? 'O que devo te lembrar? (ex.: "dentista")'
@@ -589,6 +619,8 @@ export interface DraftView {
   assignee: string | null;
   remindBefore: number[];
   priority?: string | undefined;
+  recurrence?: RecurrenceIntent | undefined;
+  recurrenceTime?: string | undefined;
 }
 
 export function draftCard(ctx: ReplyContext, d: DraftView): string {
@@ -607,6 +639,7 @@ export function draftCard(ctx: ReplyContext, d: DraftView): string {
   const lines = [
     `"${d.title}"`,
     ...facts,
+    ...(d.recurrence ? [`Repetição: ${formatRecurrence(d.recurrence, d.recurrenceTime)}`] : []),
     // A Agenda já mostra os avisos nas linhas de fatos.
     ...(!d.personal && alerts ? [`Avisos: ${alerts}`] : []),
     ...(d.dueAt && !alerts ? ['Sem aviso antes'] : []),
