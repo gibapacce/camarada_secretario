@@ -14,9 +14,9 @@ Adicionada a migração `20261209100000_cleanup_orphans_and_transient.sql` com `
 vencidos, e `processed_messages` após 30 dias), `list_orphan_photos` (fotos removidas logicamente há
 mais de 7 dias e objetos órfãos em `storage.objects` após 24 h) e `mark_photos_cleaned`.
 `runDailyCleanup` ([reminders.ts](../apps/worker/src/reminders.ts)) e o Cron diário
-([index.ts](../apps/worker/src/index.ts)) passam a executar a limpeza em lotes começando em modo
-simulação (`CLEANUP_DRY_RUN = "true"` em [wrangler.jsonc](../apps/worker/wrangler.jsonc)). Branch
-`feat/daily-cleanup-orphans`. **Aplique a migração `20261209100000_cleanup_orphans_and_transient.sql`
+([index.ts](../apps/worker/src/index.ts)) passam a executar a limpeza em lotes (com suporte a modo
+simulação via `CLEANUP_DRY_RUN = "true"`, ativo em produção com `"false"` em
+[wrangler.jsonc](../apps/worker/wrangler.jsonc)). Branch `feat/daily-cleanup-orphans`. **Aplique a migração `20261209100000_cleanup_orphans_and_transient.sql`
 no Supabase antes do deploy do Worker.**
 ([migration](../supabase/migrations/20261209100000_cleanup_orphans_and_transient.sql),
 [db](../packages/db/src/reminders.ts), [Worker](../apps/worker/src/reminders.ts),
