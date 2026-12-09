@@ -1,6 +1,15 @@
 import { normalizeText } from '@camarada/shared';
 import { fold, parseWhen } from './dates.ts';
 import type { Intent, IntentOf, TaskRef } from './intents.ts';
+import {
+  COMPLETE_PREFIXES,
+  CONFIRM_NO_WORDS,
+  CONFIRM_YES_WORDS,
+  CREATE_VERBS,
+  NEGATION_PREFIX_RE,
+  POSTPONE_VERBS,
+  UNDO_WORDS,
+} from './vocabulary.ts';
 
 export interface RuleContext {
   today: string;
@@ -9,8 +18,14 @@ export interface RuleContext {
   training?: 'active' | 'paused' | undefined;
 }
 
-const CREATE_RE =
-  /^(?:\/nova|criar(?:\s+(?:uma\s+)?tarefa)?|crie|cria|nova\s+tarefa|tarefa|adicionar|adiciona|add|anotar?|preciso|precisamos|temos\s+que|tenho\s+que)\s*:?\s+/;
+const CREATE_RE = new RegExp(`^(?:${CREATE_VERBS.join('|')})\\s*:?\\s+`);
+const CONFIRM_YES_RE = new RegExp(`^(?:${CONFIRM_YES_WORDS.join('|')})$`);
+const CONFIRM_NO_RE = new RegExp(`^(?:${CONFIRM_NO_WORDS.join('|')})$`);
+const UNDO_RE = new RegExp(`^\\/?(?:${UNDO_WORDS.join('|')})$`);
+const COMPLETE_PREFIX_RE = new RegExp(`^(?:${COMPLETE_PREFIXES.join('|')})\\s+(.+)$`);
+const POSTPONE_RE = new RegExp(
+  `^(?:${POSTPONE_VERBS.join('|')})\\s+(.+?)\\s+(?:para|pra)\\s+(.+)$`,
+);
 
 // Prefixos que já dizem "tarefa da casa": nunca perguntam o módulo.
 const HOME_PREFIX_RE =
@@ -276,10 +291,10 @@ export function parseRules(text: string, ctx: RuleContext): Intent | null {
   if (!n) return null;
 
   if (/^\d{1,2}$/.test(n)) return { type: 'choose', index: Number(n) };
-  if (/^(?:sim|s|isso|confirmo|confirma|pode|pode sim|ok|claro|bora)$/.test(n)) {
+  if (CONFIRM_YES_RE.test(n)) {
     return { type: 'confirm', yes: true };
   }
-  if (/^(?:nao|n|deixa|deixa pra la|esquece|cancela|nao precisa)$/.test(n)) {
+  if (CONFIRM_NO_RE.test(n)) {
     return { type: 'confirm', yes: false };
   }
 
@@ -305,29 +320,45 @@ export function parseRules(text: string, ctx: RuleContext): Intent | null {
   if (/^modo aprendiz$/.test(n)) return { type: 'set_guidance', mode: 'guided' };
   if (/^modo normal$/.test(n)) return { type: 'set_guidance', mode: 'normal' };
 
-  if (/^(?:\/?desfazer|desfaz|errei|volta|voltar)$/.test(n)) return { type: 'undo' };
+  if (UNDO_RE.test(n)) return { type: 'undo' };
   const summaryPref = parseSummaryPreference(n);
   if (summaryPref) return summaryPref;
   if (/^(?:\/?resumo|balanco|assembleia)(?: da semana)?$/.test(n))
     return { type: 'weekly_summary' };
 
-  if (/^(?:\/?agenda|\/?compromissos|minha agenda|meus compromissos)$/.test(n)) {
+  if (
+    /^(?:\/?agenda|\/?compromissos|minha agenda|meus compromissos|meus eventos|ver agenda|abrir agenda|o que tenho na agenda)$/.test(
+      n,
+    )
+  ) {
     return { type: 'list_tasks', view: 'agenda' };
   }
-  if (/^(?:\/?hoje|o que (?:tem|vence) hoje|(?:pra|para) hoje)$/.test(n)) {
+  if (
+    /^(?:\/?hoje|hj|o que (?:tem|temos|vence) (?:pra |para )?(?:hoje|hj)|(?:tem )?o que (?:pra |para )?(?:hoje|hj)|(?:pra|para) (?:hoje|hj)|tarefas de hoje|compromissos de hoje)$/.test(
+      n,
+    )
+  ) {
     return { type: 'list_tasks', view: 'today' };
   }
   if (
-    /^(?:\/?pendentes|o que falta(?: fazer)?|o que tem (?:pra|para) fazer|\/?tarefas|lista|plano|missoes|\/lista)$/.test(
+    /^(?:\/?pendentes|pendencias|o que falta(?: fazer)?|o que (?:tem|temos|ha) (?:pra|para) fazer|tem o que (?:pra|para) fazer|\/?tarefas|lista|minha lista|ver (?:tarefas|lista)|mostrar tarefas|quais sao as tarefas|plano|missoes|\/lista)$/.test(
       n,
     )
   ) {
     return { type: 'list_tasks', view: 'open' };
   }
-  if (/^(?:\/?atrasadas?|o que (?:esta|ta) atrasado|tem algo atrasado)$/.test(n)) {
+  if (
+    /^(?:\/?atrasadas?|atrasos|vencidas|o que (?:esta|ta) atrasado|o que venceu|tem (?:algo|tarefa) atrasad[oa]|quais estao atrasadas)$/.test(
+      n,
+    )
+  ) {
     return { type: 'list_tasks', view: 'overdue' };
   }
-  if (/^(?:o que )?vence (?:essa|esta|nesta|na) semana$|^(?:da|na) semana$|^\/semana$/.test(n)) {
+  if (
+    /^(?:o que (?:vence|tem) )?(?:essa|esta|nesta|nessa|na|da) semana$|^tarefas da semana$|^\/semana$/.test(
+      n,
+    )
+  ) {
     return { type: 'list_tasks', view: 'due_week' };
   }
   if (
@@ -338,7 +369,7 @@ export function parseRules(text: string, ctx: RuleContext): Intent | null {
     return { type: 'list_tasks', view: 'completed_week' };
   }
   if (
-    /^(?:\/?minhas(?: tarefas)?|o que (?:esta|ta) comigo|quais tarefas estao comigo|comigo)$/.test(
+    /^(?:\/?minhas(?: tarefas| pendencias)?|tarefas minhas|o que (?:esta|ta) comigo|o que e meu|quais tarefas estao comigo|comigo)$/.test(
       n,
     )
   ) {
@@ -362,13 +393,14 @@ export function parseRules(text: string, ctx: RuleContext): Intent | null {
     if (m) return { type: 'list_tasks', view: 'member', memberId: m.id };
   }
 
-  const done =
-    /^(?:\/?feito|feita|fiz|conclui|concluir|concluida|concluido|terminei|terminar|pronto|check)\s+(.+)$/.exec(
-      n,
-    );
-  if (done?.[1]) return { type: 'complete_task', ref: refFrom(done[1]) };
-  const doneAfter = /^(.+?)\s+(?:feita|feito|concluida|concluido|pronta|pronto|ok)$/.exec(n);
-  if (doneAfter?.[1]) return { type: 'complete_task', ref: refFrom(doneAfter[1]) };
+  if (!NEGATION_PREFIX_RE.test(n)) {
+    const done = COMPLETE_PREFIX_RE.exec(n);
+    if (done?.[1]) return { type: 'complete_task', ref: refFrom(done[1]) };
+    const doneAfter = /^(.+?)\s+(?:feita|feito|concluida|concluido|pronta|pronto|ok)$/.exec(n);
+    if (doneAfter?.[1] && !/\b(?:nao|nem|nunca)\s*(?:esta|ta)?$/.test(doneAfter[1])) {
+      return { type: 'complete_task', ref: refFrom(doneAfter[1]) };
+    }
+  }
 
   const reopen = /^(?:\/?reabrir|reabre|reabra)\s+(.+)$/.exec(n);
   if (reopen?.[1]) return { type: 'reopen_task', ref: refFrom(reopen[1]) };
@@ -378,7 +410,7 @@ export function parseRules(text: string, ctx: RuleContext): Intent | null {
   const details = /^\/?(?:detalhes|ver|mostrar|mostra|abrir|abre)\s+(.+)$/.exec(n);
   if (details?.[1]) return { type: 'task_details', ref: refFrom(details[1]) };
 
-  const postpone = /^(?:adiar|adia|passar|passa|mudar|muda)\s+(.+?)\s+(?:para|pra)\s+(.+)$/.exec(n);
+  const postpone = POSTPONE_RE.exec(n);
   if (postpone?.[1] && postpone[2]) {
     const when = parseWhen(postpone[2], ctx.today);
     if (when.date || when.time) {

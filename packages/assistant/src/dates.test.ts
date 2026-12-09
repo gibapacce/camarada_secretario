@@ -29,6 +29,32 @@ describe('parseWhen', () => {
     ['comprar 2 pacotes de arroz', { rest: 'comprar 2 pacotes de arroz' }],
     ['ligar às 25h', { rest: 'ligar às 25h' }],
     ['data 31/02', { rest: 'data 31/02' }],
+    // Abreviações e expressões coloquiais
+    ['lavar louça hj', { date: '2026-10-26', rest: 'lavar louça' }],
+    ['faxina no fds', { date: '2026-10-31', rest: 'faxina' }],
+    ['limpar quintal fim de semana', { date: '2026-10-31', rest: 'limpar quintal' }],
+    ['revisar contas semana que vem', { date: '2026-11-02', rest: 'revisar contas' }],
+    ['trocar filtro daqui a 3 dias', { date: '2026-10-29', rest: 'trocar filtro' }],
+    ['pagar boleto em 5 dias', { date: '2026-10-31', rest: 'pagar boleto' }],
+    ['reunião na qua às 14h', { date: '2026-10-28', time: '14:00', rest: 'reunião' }],
+    ['dentista pra sex', { date: '2026-10-30', rest: 'dentista' }],
+    ['sab', { date: '2026-10-31', rest: '' }],
+    ['backup à meia-noite', { time: '00:00', rest: 'backup' }],
+    // Fuzzy matching para erros de digitação (TEST-03)
+    ['pagar internet amanh', { date: '2026-10-27', rest: 'pagar internet' }],
+    ['comprar pão amnha às 8h', { date: '2026-10-27', time: '08:00', rest: 'comprar pão' }],
+    ['dentista segnda', { date: '2026-10-26', rest: 'dentista' }],
+    ['faxina no sbaado', { date: '2026-10-31', rest: 'faxina' }],
+    ['reunião qurta', { date: '2026-10-28', rest: 'reunião' }],
+    ['levar lixo hojr', { date: '2026-10-26', rest: 'levar lixo' }],
+    // Proteção contra falsos positivos (palavras comuns parecidas com datas)
+    ['lavar o quintal', { rest: 'lavar o quintal' }],
+    ['arrumar o quarto', { rest: 'arrumar o quarto' }],
+    ['comprar sabão em pó', { rest: 'comprar sabão em pó' }],
+    ['preciso ter cuidado', { rest: 'preciso ter cuidado' }],
+    ['varrer a terra da varanda', { rest: 'varrer a terra da varanda' }],
+    ['fazer seguro do carro', { rest: 'fazer seguro do carro' }],
+    ['consertar a porta', { rest: 'consertar a porta' }],
   ])('%s', (text, expected) => {
     expect(parseWhen(text, TODAY)).toEqual(expected);
   });
