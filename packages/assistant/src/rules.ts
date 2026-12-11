@@ -14,6 +14,8 @@ import {
 export interface RuleContext {
   today: string;
   members: { id: string; display_name: string }[];
+  /** Membro que enviou a mensagem (usado para resolver opções de responsável). */
+  meId?: string | undefined;
   /** Estado da Missão de Treino; comandos curtos como "depois" só valem durante o treino. */
   training?: 'active' | 'paused' | undefined;
 }
@@ -27,22 +29,15 @@ const POSTPONE_RE = new RegExp(
   `^(?:${POSTPONE_VERBS.join('|')})\\s+(.+?)\\s+(?:para|pra)\\s+(.+)$`,
 );
 
-// Prefixos que já dizem "tarefa da casa": nunca perguntam o módulo.
+// Prefixos e sufixos que já dizem "tarefa da casa": nunca perguntam o módulo.
 const HOME_PREFIX_RE =
-  /^(?:\/nova|nova\s+tarefa|criar\s+(?:uma\s+)?tarefa|tarefa|precisamos|temos\s+que)\b/;
+  /^(?:\/nova|nova\s+tarefa|cri(?:ar|e|a)\s+(?:uma\s+)?tarefa|tarefa|precisamos|temos\s+que)\b/;
+const HOME_SUFFIX_RE = /\s*\b(?:como\s+)?(?:uma\s+)?tarefa\s+da\s+casa\b/;
 
 // Pedidos para o secretário ("me lembra de...", "criar um lembrete...") e comandos da Agenda criam item pessoal.
 const PERSONAL_RE =
   /^(?:me\s+(?:lembr(?:a|e|ar)|avis(?:a|e|ar))(?!\s*(?:\d|um\b|uma\b|meia\b))|lembra-me|lembrar\s+de|agend(?:ar|a|e)|(?:(?:criar?|crie|adicionar?|add|anotar?|colocar?|marcar?|botar?|fazer|novo)\s+(?:um\s+)?)?(?:compromisso|lembrete)|pessoal)\b\s*[:,]?\s*(?:(?:de|do|da|dos|das|que|sobre)\s+)?/;
 const AGENDA_SUFFIX_RE = /\s*\b(?:na|pra|para|a)\s+minha\s+agenda\b/;
-
-// Assuntos que costumam ser compromissos pessoais: sem dizer o módulo, o bot pergunta.
-const APPOINTMENT_RE =
-  /\b(?:consultas?|dentista|medic[oa]s?|exames?|reuniao|reunioes|entrevista|voo|aniversario|cabeleireir[oa]|barbeiro|psicolog[oa]|terapia|fisioterapia|dermatologista|oculista|vacina|retorno|cirurgia|casamento|batizado|formatura|aulas?|curso|academia|pilates|danca|show|palestra|workshop|jantar|almoco|festa|missa|culto)\b/;
-
-export function looksLikeAppointment(title: string): boolean {
-  return APPOINTMENT_RE.test(fold(title));
-}
 
 const UNIT_MINUTES = (unit: string) =>
   unit.startsWith('min') ? 1 : unit.startsWith('h') ? 60 : 1440;
@@ -100,7 +95,7 @@ export function parseAssignee(text: string, ctx: RuleContext): { assignee?: stri
   const me = /\b(?:(?:pra|para)\s+mim|comigo)\b/.exec(f);
   if (me) return { assignee: 'me', rest: cut(me) };
   const shared =
-    /\b(?:(?:pra|para|pros|pras|com|entre)\s+(?:os\s+|as\s+|nos\s+)?(?:dois|duas|todos|ambos|casal)|compartilhad[ao])\b/.exec(
+    /\b(?:(?:pra|para|pros|pras|com|entre)\s+(?:os\s+|as\s+|nos\s+)?(?:dois|duas|todos|ambos|casal)|compartilhad[ao]|coletiv[ao])\b/.exec(
       f,
     );
   if (shared) return { assignee: 'shared', rest: cut(shared) };
@@ -124,8 +119,8 @@ function tidyTitle(text: string): string {
 
 /**
  * Monta uma criação a partir de texto livre (título, data, hora, responsável, avisos).
- * `personal` cria na Agenda (sem responsável); `auto` pergunta o módulo se o assunto parece
- * compromisso; `home` (padrão) é tarefa da casa.
+ * `personal` cria na Agenda (sem responsável); `auto` pergunta se é lembrete (Agenda) ou tarefa
+ * (Casa) sempre que não houver responsável; `home` (padrão) é tarefa da casa.
  */
 export function buildCreate(
   text: string,
@@ -155,7 +150,7 @@ export function buildCreate(
   // Sem título, só vale como pedido se já disse quando, recorrência ou se é da Agenda.
   if (!title && !personal && !when.date && !when.time && !rec.recurrence) return null;
   const assignee = personal ? undefined : (who as { assignee?: string }).assignee;
-  const ask = mode === 'auto' && !assignee && !!title && looksLikeAppointment(title);
+  const ask = mode === 'auto' && !assignee;
   return {
     type: 'create_task',
     ...(title && { title: title.slice(0, 200) }),
@@ -434,6 +429,12 @@ export function parseRules(text: string, ctx: RuleContext): Intent | null {
     const rest = `${t.slice(0, agendaSuffix.index)} ${t.slice(agendaSuffix.index + agendaSuffix[0].length)}`;
     return buildCreate(rest.trim(), ctx, 'personal');
   }
+  const homeSuffix = HOME_SUFFIX_RE.exec(folded);
+  if (homeSuffix) {
+    const t = text.trim();
+    const rest = `${t.slice(0, homeSuffix.index)} ${t.slice(homeSuffix.index + homeSuffix[0].length)}`;
+    return buildCreate(rest.trim(), ctx, 'home');
+  }
   const create = CREATE_RE.exec(folded);
   if (create) {
     const mode = HOME_PREFIX_RE.test(create[0].trim()) ? 'home' : 'auto';
@@ -508,19 +509,43 @@ const BARE_AMOUNT_RE =
 export function parseDraftAnswer(
   text: string,
   ctx: RuleContext,
-  asking: 'title' | 'when' | 'time' | 'remind' | 'review',
+  asking: 'title' | 'when' | 'time' | 'remind' | 'assignee' | 'review',
   home: boolean,
 ): DraftAnswer {
   const n = normalizeText(text);
   if (DRAFT_CANCEL_RE.test(n)) return { cancel: true };
+  if (asking === 'assignee' && home) {
+    const others = ctx.members.filter((m) => m.id !== ctx.meId);
+    if (/^(?:1|eu|mim|(?:pra|para) mim|comigo|minha|meu)$/.test(n)) return { assignee: 'me' };
+    if (
+      /^(?:2|coletiv[ao]|compartilhad[ao]|(?:dos|pros|para os|pra os) dois|(?:das|pras|para as) duas|todos|ambos|casal|casa)$/.test(
+        n,
+      )
+    ) {
+      return { assignee: 'shared' };
+    }
+    const digit = /^([3-9])$/.exec(n);
+    if (digit?.[1]) {
+      const target = others[Number(digit[1]) - 3];
+      if (target) return { assignee: target.id };
+    }
+    const byName = memberByName(n.replace(/^(?:pra|para|pro|com)\s+(?:a\s+|o\s+)?/, ''), ctx);
+    if (byName) return { assignee: byName.id === ctx.meId ? 'me' : byName.id };
+  }
   let input = text;
   if (asking === 'remind') {
     if (NO_REMIND_SHORT_RE.test(n)) return { remindBefore: [] };
     input = text.replace(BARE_AMOUNT_RE, '$1 antes');
   }
-  if (asking !== 'title' && asking !== 'remind' && NO_TIME_RE.test(n)) return { noTime: true };
+  if (asking !== 'title' && asking !== 'remind' && asking !== 'assignee' && NO_TIME_RE.test(n))
+    return { noTime: true };
   // Na casa, "dia todo" continua sendo "sem horário"; na Agenda vira avisos às 8h, 12h e 16h.
-  if (home && asking !== 'title' && /^(?:o )?dia (?:todo|inteiro)$/.test(n))
+  if (
+    home &&
+    asking !== 'title' &&
+    asking !== 'assignee' &&
+    /^(?:o )?dia (?:todo|inteiro)$/.test(n)
+  )
     return { noTime: true };
   if (asking === 'time') {
     const bare = /^(?:as |a )?(\d{1,2})(?: (\d{2}))?$/.exec(n);

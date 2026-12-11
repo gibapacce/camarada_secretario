@@ -531,14 +531,16 @@ export function describeOption(ctx: ReplyContext, intent: Intent): string {
   }
 }
 
-/** Em dúvida entre Agenda e casa: pergunta curta antes de gravar (botões oferecem as duas opções). */
+/** Sem módulo explícito: pergunta curta com botões antes de abrir o rascunho. */
 export function moduleQuestion(ctx: ReplyContext, title: string): string {
-  const q = `"${title}" vai para a Agenda pessoal ou para a casa?`;
+  const q = title
+    ? `Você quer criar "${title}" como lembrete (Agenda) ou como tarefa (Casa)?`
+    : 'Você quer criar um lembrete (Agenda) ou uma tarefa (Casa)?';
   return ctx.intensity === 'full' ? `Miau? ${q}` : q;
 }
 
 /** O que falta no rascunho: o bot pergunta um campo por vez. */
-export type DraftField = 'title' | 'when' | 'time' | 'remind';
+export type DraftField = 'title' | 'when' | 'time' | 'remind' | 'assignee';
 
 const REMIND_ASK = 'Quanto tempo antes devo avisar? 15 min, 30 min ou 1 h?';
 const REMIND_ALL_DAY =
@@ -597,6 +599,9 @@ function draftAsk(field: DraftField, d: DraftAsk): string {
   }
   if (field === 'remind') {
     return `${q ? `${q}\n` : ''}${REMIND_ASK}\n${REMIND_ALL_DAY}`;
+  }
+  if (field === 'assignee') {
+    return `Para quem é ${q}?`;
   }
   return `Que horas é ${q} (${day})? (ex.: 15h ou 9h30${d.personal ? ', ou "dia todo"' : ''})`;
 }
@@ -667,10 +672,11 @@ export function batchQuestion(
     ? ` (${formatDayLabel(d.date, { weekday: 'short', day: '2-digit', month: '2-digit' })})`
     : '';
   const header = `Item ${position} de ${total}${title}${field === 'time' ? day : ''}`;
-  if (field === 'module') return `${header}\nAgenda pessoal ou tarefa da casa?`;
+  if (field === 'module') return `${header}\nCriar como lembrete (Agenda) ou tarefa (Casa)?`;
   if (field === 'title') return `${header}\nO que devo anotar?`;
   if (field === 'when') return `${header}\nQuando? (ex.: "amanhã às 15h")`;
   if (field === 'remind') return `${header}\n${REMIND_ASK}\n${REMIND_ALL_DAY}`;
+  if (field === 'assignee') return `${header}\nPara quem é?`;
   return `${header}\nQue horas? (ex.: 15h ou 9h30${d.personal ? ', ou "dia todo"' : ''})`;
 }
 

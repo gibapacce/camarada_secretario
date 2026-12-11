@@ -189,8 +189,9 @@ describe('quem pode falar com o bot', () => {
     expect(sent[1]?.text).toContain('Quando é "Varrer a sala"?');
     expect(sent[1]?.keyboard?.flat().map((b) => b.text)).toEqual(['Sem prazo', '❌ Cancelar']);
     await post(update('sem prazo'));
+    await post(update('coletiva'));
     await post(update('sim'));
-    expect(sent[3]?.text).toContain('"Varrer a sala"');
+    expect(sent[4]?.text).toContain('"Varrer a sala"');
     expect((await tasks.listTasks({ householdId: f.householdId })).tasks).toHaveLength(1);
   });
 
@@ -231,6 +232,7 @@ describe('conversa', () => {
     await post(body);
     expect(sent[0]?.text).toBe(sent[1]?.text);
     await post(update('sem prazo'));
+    await post(update('coletiva'));
     const yes = update('sim');
     await post(yes);
     await post(yes);
@@ -240,9 +242,10 @@ describe('conversa', () => {
   it('comandos com @bot funcionam', async () => {
     await post(update('tarefa: A'));
     await post(update('sem prazo'));
+    await post(update('coletiva'));
     await post(update('sim'));
     await post(update('/pendentes@camarada_bot'));
-    expect(sent[3]?.text).toContain('<code>1  --:--</code> 📌 A');
+    expect(sent[4]?.text).toContain('<code>1  --:--</code> 📌 A');
   });
 
   it('/agenda e "me lembra de..." usam a Agenda pessoal em HTML escapado pelo Telegram', async () => {
@@ -669,38 +672,44 @@ describe('botões da conversa', () => {
     expect(sent[1]?.text).toContain('Avisos: à meia-noite, às 8h');
   });
 
-  it('botões Sem prazo → Criar → Desfazer funcionam ponta a ponta e removem o teclado anterior', async () => {
+  it('botões Sem prazo → Coletiva → Criar → Desfazer funcionam ponta a ponta e removem o teclado anterior', async () => {
     await post(update('tarefa: passar pano'));
     const noDateData = dataOf(sent[0]?.keyboard, 'Sem prazo');
     expect(noDateData).toMatch(/^a:t:[0-9a-f]{8}$/);
 
     await post(tap(noDateData, 101));
     expect(keyboards[0]).toEqual({ chatId: ANA_TG, messageId: 101 });
-    expect(sent[1]?.text).toContain('📋 TAREFA · revisar');
-    const createData = dataOf(sent[1]?.keyboard, '✅ Criar');
+    expect(sent[1]?.text).toBe('Para quem é "Passar pano"?');
+    const sharedData = dataOf(sent[1]?.keyboard, '👥 Coletiva');
+    expect(sharedData).toMatch(/^a:2:[0-9a-f]{8}$/);
+
+    await post(tap(sharedData, 102));
+    expect(keyboards[1]).toEqual({ chatId: ANA_TG, messageId: 102 });
+    expect(sent[2]?.text).toContain('📋 TAREFA · revisar');
+    const createData = dataOf(sent[2]?.keyboard, '✅ Criar');
     expect(createData).toMatch(/^a:y:[0-9a-f]{8}$/);
 
-    await post(tap(createData, 102));
-    expect(keyboards[1]).toEqual({ chatId: ANA_TG, messageId: 102 });
-    expect(sent[2]?.text).toContain('📋 TAREFA · criada');
+    await post(tap(createData, 103));
+    expect(keyboards[2]).toEqual({ chatId: ANA_TG, messageId: 103 });
+    expect(sent[3]?.text).toContain('📋 TAREFA · criada');
     expect((await tasks.listTasks({ householdId: f.householdId })).tasks).toHaveLength(1);
 
-    const undoData = dataOf(sent[2]?.keyboard, '↩️ Desfazer');
+    const undoData = dataOf(sent[3]?.keyboard, '↩️ Desfazer');
     expect(undoData).toMatch(/^a:u:[0-9a-f]{8}$/);
 
-    await post(tap(undoData, 103));
-    expect(keyboards[2]).toEqual({ chatId: ANA_TG, messageId: 103 });
-    expect(sent[3]?.text).toContain('ação desfeita');
+    await post(tap(undoData, 104));
+    expect(keyboards[3]).toEqual({ chatId: ANA_TG, messageId: 104 });
+    expect(sent[4]?.text).toContain('ação desfeita');
     expect((await tasks.listTasks({ householdId: f.householdId })).tasks).toEqual([]);
   });
 
   it('botão de cartão antigo ou já usado avisa que não vale mais, limpa teclado e não altera nada', async () => {
-    await post(update('tarefa: lavar a louça amanhã às 20h'));
+    await post(update('tarefa: lavar a louça amanhã às 20h pra Pedro'));
     const oldCreate = dataOf(sent[0]?.keyboard, '✅ Criar');
     expect(oldCreate).toMatch(/^a:y:[0-9a-f]{8}$/);
 
     // Outro pedido substitui o rascunho.
-    await post(update('tarefa: varrer a sala amanhã às 10h'));
+    await post(update('tarefa: varrer a sala amanhã às 10h pra Pedro'));
     const sentBefore = sent.length;
 
     await post(tap(oldCreate, 201));

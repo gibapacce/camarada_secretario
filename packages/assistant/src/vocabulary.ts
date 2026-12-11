@@ -212,9 +212,7 @@ export const UNDO_WORDS = [
 
 export const CREATE_VERBS = [
   '\\/nova',
-  'criar(?:\\s+(?:uma\\s+)?tarefa)?',
-  'crie',
-  'cria',
+  'cri(?:ar|e|a)(?:\\s+(?:uma\\s+)?tarefa)?',
   'nova\\s+tarefa',
   'tarefa',
   'adicionar',
