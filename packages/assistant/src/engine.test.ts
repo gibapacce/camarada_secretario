@@ -106,7 +106,7 @@ describe('assistente sem IA', () => {
   });
 
   it('sem data pergunta o prazo e aceita "sem prazo", sem inventar data', async () => {
-    const ask = await say('anota: trocar o filtro');
+    const ask = await say('tarefa: trocar o filtro');
     expect(ask).toMatchObject({ changed: false });
     expect(ask.reply).toContain('Quando é "Trocar o filtro"?');
     expect(ask.actions?.flat().map((a) => a.label)).toEqual(['Sem prazo', '❌ Cancelar']);
@@ -254,12 +254,13 @@ describe('assistente sem IA', () => {
     expect(await openTitles()).toEqual([]);
   });
 
-  it('frase não reconhecida vira sugestões numeradas; "1" cria', async () => {
+  it('frase não reconhecida vira sugestões numeradas; escolher a opção abre o rascunho', async () => {
     const r = await say('lavar o quintal sábado');
-    expect(r.reply).toContain('1) Criar a tarefa "Lavar o quintal"');
-    expect(r.reply).toContain('2) Ver as tarefas pendentes');
+    expect(r.reply).toContain('1) Criar o compromisso "Lavar o quintal" na sua Agenda');
+    expect(r.reply).toContain('2) Criar a tarefa "Lavar o quintal"');
+    expect(r.reply).toContain('3) Ver as tarefas pendentes');
     expect(r.changed).toBe(false);
-    const picked = await say('1');
+    const picked = await say('2');
     expect(picked).toMatchObject({ intent: 'choose', changed: false });
     expect(picked.reply).toMatch(/Que horas é "Lavar o quintal" \(sáb\., \d\d\/\d\d\)\?/);
     await say('sem horário');
@@ -731,18 +732,27 @@ describe('Agenda pessoal pelo bot', () => {
     expect((await personalOf(f.ownerId))[0]?.status).toBe('pending');
   });
 
-  it('em dúvida, pergunta o módulo sem gravar nada e cria o que a pessoa escolher', async () => {
+  it('sem módulo explícito, pergunta com botões se é lembrete ou tarefa e segue o rascunho escolhido', async () => {
     const ask = await say('tenho que ir ao dentista quinta às 15h');
     expect(ask).toMatchObject({ intent: 'create_task', changed: false });
-    expect(ask.reply).toContain('"Ir ao dentista" vai para a Agenda pessoal ou para a casa?');
+    expect(ask.reply).toContain(
+      'Você quer criar "Ir ao dentista" como lembrete (Agenda) ou como tarefa (Casa)?',
+    );
     expect(ask.actions?.flat().map((a) => a.label)).toEqual([
-      '📅 Agenda (só você)',
-      '🏠 Tarefa da casa',
+      '📅 Lembrete (Agenda)',
+      '🏠 Tarefa (Casa)',
     ]);
     expect(await personalOf(f.ownerId)).toEqual([]);
     expect(await openTitles()).toEqual([]);
 
-    const chosen = await say('1');
+    const lembreteBtn = ask.actions?.flat()[0];
+    if (!lembreteBtn) throw new Error('expected lembrete button');
+    const chosen = await createAssistant(deps).handleAction({
+      member: ana,
+      code: lembreteBtn.code,
+      token: lembreteBtn.token,
+      key: `web:${crypto.randomUUID()}`,
+    });
     expect(chosen.changed).toBe(false);
     expect(chosen.reply).toContain('Quanto tempo antes devo avisar?');
     expect((await say('30 min')).reply).toContain('📅 COMPROMISSO · revisar');
@@ -751,12 +761,33 @@ describe('Agenda pessoal pelo bot', () => {
     expect(saved.reply).toContain('📅 COMPROMISSO · criado');
     expect(await openTitles()).toEqual([]);
 
-    await say('tenho que ir ao dentista quinta às 15h');
-    await say('2');
+    const ask2 = await say('anota: trocar o filtro');
+    expect(ask2.reply).toContain(
+      'Você quer criar "Trocar o filtro" como lembrete (Agenda) ou como tarefa (Casa)?',
+    );
+    expect(ask2.actions?.flat().map((a) => a.label)).toEqual([
+      '📅 Lembrete (Agenda)',
+      '🏠 Tarefa (Casa)',
+    ]);
+    const tarefaBtn = ask2.actions?.flat()[1];
+    if (!tarefaBtn) throw new Error('expected tarefa button');
+    const chosenTask = await createAssistant(deps).handleAction({
+      member: ana,
+      code: tarefaBtn.code,
+      token: tarefaBtn.token,
+      key: `web:${crypto.randomUUID()}`,
+    });
+    expect(chosenTask.reply).toContain('Quando é "Trocar o filtro"?');
+    await say('sem prazo');
     const created = (await say('sim')).reply;
-    expect(created).toContain('"Ir ao dentista"');
+    expect(created).toContain('"Trocar o filtro"');
     expect(created).not.toContain('Agenda');
-    expect(await openTitles()).toEqual(['Ir ao dentista']);
+    expect(await openTitles()).toEqual(['Trocar o filtro']);
+
+    // Também aceita resposta por texto ("lembrete" ou "tarefa")
+    await say('preciso comprar remédio amanhã às 10h');
+    expect((await say('lembrete')).reply).toContain('Quanto tempo antes devo avisar?');
+    await say('cancelar');
   });
 
   it('texto livre com cara de compromisso oferece as duas opções', async () => {
@@ -786,11 +817,11 @@ describe('Agenda pessoal pelo bot', () => {
     });
     const r = await say('consulta com a dra ana', { model: unsure });
     expect(r.reply).toContain(
-      '"Consulta com a Dra. Ana" vai para a Agenda pessoal ou para a casa?',
+      'Você quer criar "Consulta com a Dra. Ana" como lembrete (Agenda) ou como tarefa (Casa)?',
     );
     expect(r.actions?.flat().map((a) => a.label)).toEqual([
-      '📅 Agenda (só você)',
-      '🏠 Tarefa da casa',
+      '📅 Lembrete (Agenda)',
+      '🏠 Tarefa (Casa)',
     ]);
     expect(await openTitles()).toEqual([]);
   });
@@ -1026,9 +1057,11 @@ describe('vários itens numa mensagem', () => {
     const askReply = await say('consulta amanhã às 10h, lavar o carro às 16h e varrer às 18h', {
       model,
     });
-    expect(askReply.reply).toBe('Item 1 de 3 — "Consulta"\nAgenda pessoal ou tarefa da casa?');
+    expect(askReply.reply).toBe(
+      'Item 1 de 3 — "Consulta"\nCriar como lembrete (Agenda) ou tarefa (Casa)?',
+    );
     expect(askReply.actions?.map((row) => row.map((a) => a.label))).toEqual([
-      ['📅 Agenda', '🏠 Casa'],
+      ['📅 Lembrete (Agenda)', '🏠 Tarefa (Casa)'],
       ['⏭️ Pular item', '❌ Cancelar'],
     ]);
     expect((await say('agenda')).reply).toMatch(/^Item 1 de 3 — "Consulta"\nQuanto tempo/);
@@ -1423,8 +1456,15 @@ describe('comandos "feito", "ver" e "cancelar" sem número', () => {
 });
 
 describe('tarefas recorrentes pela conversa', () => {
-  it('"toda segunda lavar o banheiro às 9h" mostra revisão com repetição e grava série recorrente', async () => {
-    const review = await say('toda segunda lavar o banheiro às 9h');
+  it('"toda segunda lavar o banheiro às 9h" pergunta o tipo, mostra revisão com repetição e grava série recorrente', async () => {
+    const askType = await say('toda segunda lavar o banheiro às 9h');
+    expect(askType.changed).toBe(false);
+    expect(askType.actions?.flat().map((a) => a.label)).toEqual([
+      '📅 Lembrete (Agenda)',
+      '🏠 Tarefa (Casa)',
+    ]);
+
+    const review = await say('2');
     expect(review.changed).toBe(false);
     expect(review.reply).toContain('Lavar o banheiro');
     expect(review.reply).toContain('Repetição: toda segunda às 09:00');
@@ -1437,8 +1477,15 @@ describe('tarefas recorrentes pela conversa', () => {
     expect(created?.recurrence_rule_id).toBeTruthy();
   });
 
-  it('"todo dia 5 pagar a internet" pergunta o horário e cria série mensal', async () => {
-    const ask = await say('todo dia 5 pagar a internet');
+  it('"todo dia 5 pagar a internet" pergunta o tipo, o horário e cria série mensal', async () => {
+    const askType = await say('todo dia 5 pagar a internet');
+    expect(askType.changed).toBe(false);
+    expect(askType.actions?.flat().map((a) => a.label)).toEqual([
+      '📅 Lembrete (Agenda)',
+      '🏠 Tarefa (Casa)',
+    ]);
+
+    const ask = await say('2');
     expect(ask.changed).toBe(false);
     expect(ask.reply).toContain('Que horas');
     expect(ask.reply).toContain('todo dia 5');

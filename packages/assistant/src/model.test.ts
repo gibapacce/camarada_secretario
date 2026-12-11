@@ -72,6 +72,17 @@ describe('toIntent', () => {
       title: 'Consulta com a Dra. Ana',
       ask: true,
     });
+    expect(toIntent({ intent: 'create_task', title: 'Comprar leite' }, input)).toEqual({
+      type: 'create_task',
+      title: 'Comprar leite',
+      ask: true,
+    });
+    expect(
+      toIntent({ intent: 'create_task', title: 'Comprar leite', module: 'home' }, input),
+    ).toEqual({
+      type: 'create_task',
+      title: 'Comprar leite',
+    });
     expect(
       toIntent({ intent: 'create_task', title: 'Consulta do gato', assignee: 'Deise' }, input),
     ).not.toHaveProperty('ask');
@@ -152,6 +163,7 @@ describe('toIntent', () => {
     expect(toIntent({ intent: 'create_task', items: [{ title: 'Varrer' }, {}] }, input)).toEqual({
       type: 'create_task',
       title: 'Varrer',
+      ask: true,
     });
     const many = Array.from({ length: 12 }, (_, i) => ({ title: `Item ${i + 1}` }));
     const r = toIntent({ intent: 'create_task', items: many }, input);

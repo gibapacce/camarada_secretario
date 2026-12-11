@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { parseWhen } from './dates.ts';
 import { createIntentSchema, intentSchema, LIST_VIEWS, MAX_BATCH, type Intent } from './intents.ts';
-import { looksLikeAppointment, parseAssignee } from './rules.ts';
+import { parseAssignee } from './rules.ts';
 
 export interface InterpretInput {
   text: string;
@@ -114,8 +114,11 @@ export function systemPrompt(input: InterpretInput): string {
     '- assignee: "me" se for para quem escreve; "shared" se for para os dois; ou o nome do membro.',
     '- task: para tarefas existentes, o número da lista ou palavras que identificam a tarefa.',
     '- view (list_tasks): open, overdue, due_week, completed_week, mine, shared, with_photos, agenda, today.',
-    '- module (create_task): personal para compromissos e lembretes só do usuário (consulta, reunião,',
-    '  "me lembra de..."); home para tarefas da casa. Omita se estiver em dúvida.',
+    '- module (create_task): use "personal" SOMENTE se o usuário pediu explicitamente lembrete,',
+    '  compromisso ou agenda (ex.: "me lembra", "lembrete", "na minha agenda", "compromisso",',
+    '  "agendar"); use "home" SOMENTE se pediu explicitamente tarefa da casa (ex.: "tarefa",',
+    '  "nova tarefa", "da casa", "precisamos", "temos que") ou indicou responsável. Em todos os',
+    '  outros casos, OMITA module para o app perguntar ao usuário.',
     '- priority: high só se o usuário disser que é urgente/importante.',
     '- clear_due (update_task): true se pedir para tirar o prazo.',
     `- items (create_task): se a mensagem pede para criar MAIS DE UM item (ex.: "me lembra de X às 9h,`,
@@ -155,8 +158,8 @@ function createCandidate(o: AiItem, input: InterpretInput): Record<string, unkno
     ...(who && module !== 'personal' && { assignee: who }),
     ...(o.priority && { priority: o.priority }),
     ...(module === 'personal' && { module }),
-    // Sem módulo e com cara de compromisso: o motor pergunta antes de gravar.
-    ...(!module && !who && title && looksLikeAppointment(title) && { ask: true }),
+    // Sem módulo explícito nem responsável: o motor pergunta se é lembrete (Agenda) ou tarefa (Casa).
+    ...(!module && !who && { ask: true }),
   };
 }
 

@@ -188,7 +188,7 @@ const EDIT_RE = /^(?:item\s+)?(\d{1,2})\s*[:.)-]?\s+(\S[\s\S]*)$/;
 const ITEM_SPLIT_RE = /\s*(?:[,;\n]|\s+e\s+)\s*(?=(?:item\s+)?\d{1,2}(?!\d))/iu;
 const ITEM_FILLER_RE = /^(?:é|e|eh|=|fica|vai ser|será|sera)\s+/iu;
 const MODULE_RE =
-  /^(?:(?:na|no|pra|para|a|e)\s+)?(?:minha\s+)?(agenda|pessoal|compromisso|casa|tarefa(?: da casa)?)$/;
+  /^(?:(?:na|no|pra|para|a|e)\s+)?(?:minha\s+)?(agenda|pessoal|compromisso|lembrete|casa|tarefa(?: da casa)?)$/;
 
 /** Aviso usado quando a antecedência não foi perguntada (ex.: pedido completo da IA). */
 const DEFAULT_REMIND_MINUTES = 60;
@@ -406,7 +406,9 @@ export function createAssistant(deps: AssistantDeps) {
           return [[btn(n > 1 ? `✅ Criar ${n}` : '✅ Criar', 'y'), btn('❌ Descartar', 'n')]];
         }
         const controls = [btn('⏭️ Pular item', 'k'), btn('❌ Cancelar', 'c')];
-        if (field === 'module') return [[btn('📅 Agenda', 'p'), btn('🏠 Casa', 'm')], controls];
+        if (field === 'module') {
+          return [[btn('📅 Lembrete (Agenda)', 'p'), btn('🏠 Tarefa (Casa)', 'm')], controls];
+        }
         if (item.task.module !== 'personal' && field === 'when') {
           return [[btn('Sem prazo', 't')], controls];
         }
@@ -429,7 +431,7 @@ export function createAssistant(deps: AssistantDeps) {
         return [[btn('✅ Desligar dicas', 'y'), btn('❌ Manter', 'n')]];
       case 'suggest':
         if (isModuleSuggest(p.options)) {
-          return [[btn('📅 Agenda (só você)', '1'), btn('🏠 Tarefa da casa', '2')]];
+          return [[btn('📅 Lembrete (Agenda)', '1'), btn('🏠 Tarefa (Casa)', '2')]];
         }
         return [
           p.options
@@ -560,6 +562,24 @@ export function createAssistant(deps: AssistantDeps) {
         const type = pending.kind === 'draft' ? 'create_task' : 'create_batch';
         draftReply += await afterReply(turn, type);
         return finalize(turn, draftReply, type, false);
+      }
+    }
+
+    if (pending?.kind === 'suggest' && isModuleSuggest(pending.options) && text) {
+      const m = MODULE_RE.exec(normalizeText(text));
+      if (m?.[1]) {
+        const chosen = !/^(?:casa|tarefa)/.test(m[1]) ? pending.options[0] : pending.options[1];
+        if (chosen) {
+          turn.next = { ...(turn.state.list && { list: turn.state.list }) };
+          let chosenReply: string;
+          try {
+            chosenReply = await dispatch(turn, chosen);
+            chosenReply += await afterReply(turn, chosen.type);
+          } catch (error) {
+            chosenReply = failureReply(turn, error);
+          }
+          return finalize(turn, chosenReply, chosen.type, false);
+        }
       }
     }
 

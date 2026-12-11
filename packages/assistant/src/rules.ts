@@ -27,22 +27,15 @@ const POSTPONE_RE = new RegExp(
   `^(?:${POSTPONE_VERBS.join('|')})\\s+(.+?)\\s+(?:para|pra)\\s+(.+)$`,
 );
 
-// Prefixos que já dizem "tarefa da casa": nunca perguntam o módulo.
+// Prefixos e sufixos que já dizem "tarefa da casa": nunca perguntam o módulo.
 const HOME_PREFIX_RE =
-  /^(?:\/nova|nova\s+tarefa|criar\s+(?:uma\s+)?tarefa|tarefa|precisamos|temos\s+que)\b/;
+  /^(?:\/nova|nova\s+tarefa|cri(?:ar|e|a)\s+(?:uma\s+)?tarefa|tarefa|precisamos|temos\s+que)\b/;
+const HOME_SUFFIX_RE = /\s*\b(?:como\s+)?(?:uma\s+)?tarefa\s+da\s+casa\b/;
 
 // Pedidos para o secretário ("me lembra de...", "criar um lembrete...") e comandos da Agenda criam item pessoal.
 const PERSONAL_RE =
   /^(?:me\s+(?:lembr(?:a|e|ar)|avis(?:a|e|ar))(?!\s*(?:\d|um\b|uma\b|meia\b))|lembra-me|lembrar\s+de|agend(?:ar|a|e)|(?:(?:criar?|crie|adicionar?|add|anotar?|colocar?|marcar?|botar?|fazer|novo)\s+(?:um\s+)?)?(?:compromisso|lembrete)|pessoal)\b\s*[:,]?\s*(?:(?:de|do|da|dos|das|que|sobre)\s+)?/;
 const AGENDA_SUFFIX_RE = /\s*\b(?:na|pra|para|a)\s+minha\s+agenda\b/;
-
-// Assuntos que costumam ser compromissos pessoais: sem dizer o módulo, o bot pergunta.
-const APPOINTMENT_RE =
-  /\b(?:consultas?|dentista|medic[oa]s?|exames?|reuniao|reunioes|entrevista|voo|aniversario|cabeleireir[oa]|barbeiro|psicolog[oa]|terapia|fisioterapia|dermatologista|oculista|vacina|retorno|cirurgia|casamento|batizado|formatura|aulas?|curso|academia|pilates|danca|show|palestra|workshop|jantar|almoco|festa|missa|culto)\b/;
-
-export function looksLikeAppointment(title: string): boolean {
-  return APPOINTMENT_RE.test(fold(title));
-}
 
 const UNIT_MINUTES = (unit: string) =>
   unit.startsWith('min') ? 1 : unit.startsWith('h') ? 60 : 1440;
@@ -124,8 +117,8 @@ function tidyTitle(text: string): string {
 
 /**
  * Monta uma criação a partir de texto livre (título, data, hora, responsável, avisos).
- * `personal` cria na Agenda (sem responsável); `auto` pergunta o módulo se o assunto parece
- * compromisso; `home` (padrão) é tarefa da casa.
+ * `personal` cria na Agenda (sem responsável); `auto` pergunta se é lembrete (Agenda) ou tarefa
+ * (Casa) sempre que não houver responsável; `home` (padrão) é tarefa da casa.
  */
 export function buildCreate(
   text: string,
@@ -155,7 +148,7 @@ export function buildCreate(
   // Sem título, só vale como pedido se já disse quando, recorrência ou se é da Agenda.
   if (!title && !personal && !when.date && !when.time && !rec.recurrence) return null;
   const assignee = personal ? undefined : (who as { assignee?: string }).assignee;
-  const ask = mode === 'auto' && !assignee && !!title && looksLikeAppointment(title);
+  const ask = mode === 'auto' && !assignee;
   return {
     type: 'create_task',
     ...(title && { title: title.slice(0, 200) }),
@@ -433,6 +426,12 @@ export function parseRules(text: string, ctx: RuleContext): Intent | null {
     const t = text.trim();
     const rest = `${t.slice(0, agendaSuffix.index)} ${t.slice(agendaSuffix.index + agendaSuffix[0].length)}`;
     return buildCreate(rest.trim(), ctx, 'personal');
+  }
+  const homeSuffix = HOME_SUFFIX_RE.exec(folded);
+  if (homeSuffix) {
+    const t = text.trim();
+    const rest = `${t.slice(0, homeSuffix.index)} ${t.slice(homeSuffix.index + homeSuffix[0].length)}`;
+    return buildCreate(rest.trim(), ctx, 'home');
   }
   const create = CREATE_RE.exec(folded);
   if (create) {

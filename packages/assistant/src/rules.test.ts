@@ -247,7 +247,7 @@ describe('parseRules', () => {
       expect(parseRules('tarefa: marcar consulta da Deise', ctx)).not.toHaveProperty('ask');
     });
 
-    it('em dúvida (assunto de compromisso sem módulo dito), pede para perguntar', () => {
+    it('sem módulo explícito nem responsável, pede para perguntar se é lembrete ou tarefa', () => {
       expect(parseRules('tenho que ir ao dentista quinta às 15h', ctx)).toEqual({
         type: 'create_task',
         title: 'Ir ao dentista',
@@ -255,18 +255,28 @@ describe('parseRules', () => {
         time: '15:00',
         ask: true,
       });
-      // Com responsável, é claramente tarefa da casa.
       expect(parseRules('tenho que ir na aula de dança sexta às 20h30', ctx)).toMatchObject({
         title: 'Ir na aula de dança',
         ask: true,
       });
+      // Com responsável, é claramente tarefa da casa.
       expect(parseRules('anota: levar o carro pra Deise na consulta', ctx)).not.toHaveProperty(
         'ask',
       );
-      // Sem assunto de compromisso, segue como antes: casa.
+      // Mesmo sem assunto de compromisso, sem módulo explícito pergunta.
       expect(parseRules('preciso trocar o filtro', ctx)).toEqual({
         type: 'create_task',
         title: 'Trocar o filtro',
+        ask: true,
+      });
+      // Sufixo ou verbo explícito de tarefa da casa não pergunta.
+      expect(parseRules('lavar a louça tarefa da casa', ctx)).toEqual({
+        type: 'create_task',
+        title: 'Lavar a louça',
+      });
+      expect(parseRules('crie uma tarefa: lavar a louça', ctx)).toEqual({
+        type: 'create_task',
+        title: 'Lavar a louça',
       });
     });
 
@@ -318,16 +328,18 @@ describe('parseRules', () => {
         date: '2026-10-27',
       });
 
-      // Criação coloquial
+      // Criação coloquial (sem módulo explícito → pergunta)
       expect(parseRules('bota comprar leite amanh', ctx)).toEqual({
         type: 'create_task',
         title: 'Comprar leite',
         date: '2026-10-27',
+        ask: true,
       });
       expect(parseRules('não posso esquecer de pagar internet hj', ctx)).toEqual({
         type: 'create_task',
         title: 'Pagar internet',
         date: '2026-10-26',
+        ask: true,
       });
     });
 
@@ -344,17 +356,20 @@ describe('parseRules', () => {
         title: 'Lavar o banheiro',
         time: '09:00',
         recurrence: { frequency: 'weekly', byWeekday: [1] },
+        ask: true,
       });
       expect(parseRules('todo dia 5 pagar a internet', ctx)).toEqual({
         type: 'create_task',
         title: 'Pagar a internet',
         recurrence: { frequency: 'monthly', dayOfMonth: 5 },
+        ask: true,
       });
       expect(parseRules('todo dia às 8h regar plantas', ctx)).toEqual({
         type: 'create_task',
         title: 'Regar plantas',
         time: '08:00',
         recurrence: { frequency: 'daily' },
+        ask: true,
       });
     });
   });
