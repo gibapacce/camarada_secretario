@@ -370,7 +370,21 @@ export function createAssistant(deps: AssistantDeps) {
     );
   }
 
-  function actionsForPending(p: Pending, token: string): QuickAction[][] {
+  function assigneeButtons(member: MemberContext, token: string): QuickAction[] {
+    const others = member.members.filter((m) => m.id !== member.member.id);
+    const row: QuickAction[] = [
+      { label: '👤 Pra mim', text: 'pra mim', code: '1', token },
+      { label: '👥 Coletiva', text: 'coletiva', code: '2', token },
+    ];
+    others.slice(0, 3).forEach((m, i) => {
+      const code = DIGIT_CODES[i + 2] ?? '3';
+      const name = m.display_name.split(' ')[0] ?? m.display_name;
+      row.push({ label: `👤 ${name}`, text: name, code, token });
+    });
+    return row;
+  }
+
+  function actionsForPending(p: Pending, token: string, member: MemberContext): QuickAction[][] {
     const btn = (label: string, code: QuickActionCode): QuickAction => ({
       label,
       text: actionText(code),
@@ -394,6 +408,9 @@ export function createAssistant(deps: AssistantDeps) {
             [btn('🌞 Dia todo (meia-noite e 8h)', 'a')],
             [btn('❌ Cancelar', 'c')],
           ];
+        }
+        if (field === 'assignee') {
+          return [assigneeButtons(member, token), [btn('❌ Cancelar', 'c')]];
         }
         return [[btn('❌ Cancelar', 'c')]];
       }
@@ -422,6 +439,9 @@ export function createAssistant(deps: AssistantDeps) {
             [btn('🌞 Dia todo (meia-noite e 8h)', 'a')],
             controls,
           ];
+        }
+        if (field === 'assignee') {
+          return [assigneeButtons(member, token), controls];
         }
         return [controls];
       }
@@ -466,7 +486,7 @@ export function createAssistant(deps: AssistantDeps) {
     if (pending) {
       const token = newToken();
       turn.next = { ...turn.next, token };
-      actions.push(...actionsForPending(pending, token));
+      actions.push(...actionsForPending(pending, token, turn.member));
     }
     if (turn.undoable) {
       const undoToken = newToken();
@@ -538,7 +558,12 @@ export function createAssistant(deps: AssistantDeps) {
       training: trainingOf(member.member),
     };
     const text = input.text.trim().slice(0, MAX_TEXT);
-    const ruleCtx = { today: turn.today, members: member.members, training: turn.training };
+    const ruleCtx = {
+      today: turn.today,
+      members: member.members,
+      meId: member.member.id,
+      training: turn.training,
+    };
 
     const waiting = turn.state.pending;
     if (waiting?.kind === 'pick' && Date.parse(waiting.expiresAt) <= now().getTime()) {
@@ -995,12 +1020,15 @@ export function createAssistant(deps: AssistantDeps) {
   /** O que ainda falta perguntar; `null` = pronto para o cartão de revisão. */
   function draftField(d: DraftItem): DraftField | null {
     if (!d.task.title) return 'title';
-    if (d.allDay) return null;
-    if (d.noTime && d.task.module !== 'personal') return null;
-    if (!d.task.date && !d.task.time && !d.task.recurrence) return 'when';
-    if (!d.task.time) return 'time';
+    const personal = d.task.module === 'personal';
+    if (!d.allDay && !(d.noTime && !personal)) {
+      if (!d.task.date && !d.task.time && !d.task.recurrence) return 'when';
+      if (!d.task.time) return 'time';
+    }
     // Agenda com horário e sem aviso escolhido: pergunta a antecedência (15 min, 30 min, 1 h ou dia todo).
-    if (d.task.module === 'personal' && d.task.remindBefore === undefined) return 'remind';
+    if (personal && !d.allDay && d.task.remindBefore === undefined) return 'remind';
+    // Tarefa da casa sem responsável definido: passo final antes do cartão de revisão.
+    if (!personal && d.task.assignee === undefined) return 'assignee';
     return null;
   }
 

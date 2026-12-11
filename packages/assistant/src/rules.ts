@@ -14,6 +14,8 @@ import {
 export interface RuleContext {
   today: string;
   members: { id: string; display_name: string }[];
+  /** Membro que enviou a mensagem (usado para resolver opções de responsável). */
+  meId?: string | undefined;
   /** Estado da Missão de Treino; comandos curtos como "depois" só valem durante o treino. */
   training?: 'active' | 'paused' | undefined;
 }
@@ -93,7 +95,7 @@ export function parseAssignee(text: string, ctx: RuleContext): { assignee?: stri
   const me = /\b(?:(?:pra|para)\s+mim|comigo)\b/.exec(f);
   if (me) return { assignee: 'me', rest: cut(me) };
   const shared =
-    /\b(?:(?:pra|para|pros|pras|com|entre)\s+(?:os\s+|as\s+|nos\s+)?(?:dois|duas|todos|ambos|casal)|compartilhad[ao])\b/.exec(
+    /\b(?:(?:pra|para|pros|pras|com|entre)\s+(?:os\s+|as\s+|nos\s+)?(?:dois|duas|todos|ambos|casal)|compartilhad[ao]|coletiv[ao])\b/.exec(
       f,
     );
   if (shared) return { assignee: 'shared', rest: cut(shared) };
@@ -507,19 +509,43 @@ const BARE_AMOUNT_RE =
 export function parseDraftAnswer(
   text: string,
   ctx: RuleContext,
-  asking: 'title' | 'when' | 'time' | 'remind' | 'review',
+  asking: 'title' | 'when' | 'time' | 'remind' | 'assignee' | 'review',
   home: boolean,
 ): DraftAnswer {
   const n = normalizeText(text);
   if (DRAFT_CANCEL_RE.test(n)) return { cancel: true };
+  if (asking === 'assignee' && home) {
+    const others = ctx.members.filter((m) => m.id !== ctx.meId);
+    if (/^(?:1|eu|mim|(?:pra|para) mim|comigo|minha|meu)$/.test(n)) return { assignee: 'me' };
+    if (
+      /^(?:2|coletiv[ao]|compartilhad[ao]|(?:dos|pros|para os|pra os) dois|(?:das|pras|para as) duas|todos|ambos|casal|casa)$/.test(
+        n,
+      )
+    ) {
+      return { assignee: 'shared' };
+    }
+    const digit = /^([3-9])$/.exec(n);
+    if (digit?.[1]) {
+      const target = others[Number(digit[1]) - 3];
+      if (target) return { assignee: target.id };
+    }
+    const byName = memberByName(n.replace(/^(?:pra|para|pro|com)\s+(?:a\s+|o\s+)?/, ''), ctx);
+    if (byName) return { assignee: byName.id === ctx.meId ? 'me' : byName.id };
+  }
   let input = text;
   if (asking === 'remind') {
     if (NO_REMIND_SHORT_RE.test(n)) return { remindBefore: [] };
     input = text.replace(BARE_AMOUNT_RE, '$1 antes');
   }
-  if (asking !== 'title' && asking !== 'remind' && NO_TIME_RE.test(n)) return { noTime: true };
+  if (asking !== 'title' && asking !== 'remind' && asking !== 'assignee' && NO_TIME_RE.test(n))
+    return { noTime: true };
   // Na casa, "dia todo" continua sendo "sem horário"; na Agenda vira avisos às 8h, 12h e 16h.
-  if (home && asking !== 'title' && /^(?:o )?dia (?:todo|inteiro)$/.test(n))
+  if (
+    home &&
+    asking !== 'title' &&
+    asking !== 'assignee' &&
+    /^(?:o )?dia (?:todo|inteiro)$/.test(n)
+  )
     return { noTime: true };
   if (asking === 'time') {
     const bare = /^(?:as |a )?(\d{1,2})(?: (\d{2}))?$/.exec(n);

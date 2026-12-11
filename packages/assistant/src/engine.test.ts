@@ -81,8 +81,8 @@ async function create(text: string, ...answers: string[]) {
   return say('sim');
 }
 
-/** Tarefa da casa sem prazo. */
-const addTask = (title: string) => create(`tarefa: ${title}`, 'sem prazo');
+/** Tarefa da casa sem prazo (coletiva). */
+const addTask = (title: string) => create(`tarefa: ${title}`, 'sem prazo', 'coletiva');
 
 async function refreshAna() {
   const res = await pg.query<{ auth_user_id: string }>(
@@ -105,12 +105,18 @@ describe('assistente sem IA', () => {
     );
   });
 
-  it('sem data pergunta o prazo e aceita "sem prazo", sem inventar data', async () => {
+  it('sem data pergunta o prazo e aceita "sem prazo", depois pergunta o responsável, sem inventar data', async () => {
     const ask = await say('tarefa: trocar o filtro');
     expect(ask).toMatchObject({ changed: false });
     expect(ask.reply).toContain('Quando é "Trocar o filtro"?');
     expect(ask.actions?.flat().map((a) => a.label)).toEqual(['Sem prazo', '❌ Cancelar']);
-    const card = await say('sem prazo');
+    const who = await say('sem prazo');
+    expect(who.reply).toBe('Para quem é "Trocar o filtro"?');
+    expect(who.actions?.map((row) => row.map((a) => a.label))).toEqual([
+      ['👤 Pra mim', '👥 Coletiva', '👤 Pedro'],
+      ['❌ Cancelar'],
+    ]);
+    const card = await say('coletiva');
     expect(card.reply).toContain('📋 TAREFA · revisar');
     expect(card.reply).toContain('Prazo: sem prazo');
     expect(await openTitles()).toEqual([]);
@@ -151,6 +157,7 @@ describe('assistente sem IA', () => {
     const again = await say('tarefa: varrer a sala', {}, key);
     expect(again.reply).toBe(first.reply);
     await say('sem prazo');
+    await say('coletiva');
     const confirm = `web:${crypto.randomUUID()}`;
     await say('sim', {}, confirm);
     await say('sim', {}, confirm);
@@ -160,6 +167,7 @@ describe('assistente sem IA', () => {
   it('dois "sim" para o mesmo rascunho gravam uma vez só', async () => {
     await say('tarefa: varrer a sala');
     await say('sem prazo');
+    await say('coletiva');
     const scope = { householdId: f.householdId, memberId: f.ownerId };
     const stale = await deps.state.get(scope);
     await say('sim');
@@ -201,7 +209,7 @@ describe('assistente sem IA', () => {
   });
 
   it('adiar diz qual tarefa mudou e o novo prazo', async () => {
-    await create('tarefa: lavar a louça amanhã às 20h');
+    await create('tarefa: lavar a louça amanhã às 20h', 'coletiva');
     const r = await say('adiar louça para sexta às 18h');
     expect(r.changed).toBe(true);
     expect(r.reply).toMatch(
@@ -264,6 +272,7 @@ describe('assistente sem IA', () => {
     expect(picked).toMatchObject({ intent: 'choose', changed: false });
     expect(picked.reply).toMatch(/Que horas é "Lavar o quintal" \(sáb\., \d\d\/\d\d\)\?/);
     await say('sem horário');
+    await say('coletiva');
     expect((await say('sim')).changed).toBe(true);
     expect(await openTitles()).toEqual(['Lavar o quintal']);
   });
@@ -317,6 +326,7 @@ describe('assistente sem IA', () => {
     };
     await say('tarefa: varrer');
     await say('sem prazo');
+    await say('coletiva');
     const r = await say('sim', { tasks: broken });
     expect(r.reply).toContain('Não consegui confirmar se a tarefa "Varrer" foi criada.');
     expect(r.reply).toContain('Diga "pendentes" para conferir antes de repetir');
@@ -336,6 +346,7 @@ describe('assistente sem IA', () => {
     };
     await say('tarefa: varrer');
     await say('sem prazo');
+    await say('coletiva');
     const r = await say('sim', { tasks: broken });
     expect(r.reply).toBe(
       '😿 Não consegui criar a tarefa "Varrer". Nada foi alterado; pode tentar de novo.',
@@ -534,7 +545,7 @@ describe('Agenda pessoal pelo bot', () => {
   });
 
   it('/agenda lista só os itens da pessoa; casa e resumo não os incluem', async () => {
-    await create('tarefa: lavar a louça hoje', 'sem horário');
+    await create('tarefa: lavar a louça hoje', 'sem horário', 'coletiva');
     await create('me lembra de ir ao dentista hoje às 23h', '1 h');
     await addTask('varrer a sala');
 
@@ -560,7 +571,7 @@ describe('Agenda pessoal pelo bot', () => {
   it('"tarefas" abre com a próxima pendência em cartão e "agenda" mostra a semana agrupada por dia', async () => {
     const monday = { now: () => new Date('2030-01-07T08:00:00-03:00') };
     await addTask('varrer a sala');
-    await create('tarefa: lavar a louça hoje', 'sem horário');
+    await create('tarefa: lavar a louça hoje', 'sem horário', 'coletiva');
     await tasks.createTask({
       householdId: f.householdId,
       actorMemberId: f.ownerId,
@@ -778,7 +789,14 @@ describe('Agenda pessoal pelo bot', () => {
       key: `web:${crypto.randomUUID()}`,
     });
     expect(chosenTask.reply).toContain('Quando é "Trocar o filtro"?');
-    await say('sem prazo');
+    const askWho = await say('sem prazo');
+    expect(askWho.reply).toBe('Para quem é "Trocar o filtro"?');
+    expect(askWho.actions?.[0]?.map((a) => a.label)).toEqual([
+      '👤 Pra mim',
+      '👥 Coletiva',
+      '👤 Pedro',
+    ]);
+    await say('coletiva');
     const created = (await say('sim')).reply;
     expect(created).toContain('"Trocar o filtro"');
     expect(created).not.toContain('Agenda');
@@ -1065,7 +1083,9 @@ describe('vários itens numa mensagem', () => {
       ['⏭️ Pular item', '❌ Cancelar'],
     ]);
     expect((await say('agenda')).reply).toMatch(/^Item 1 de 3 — "Consulta"\nQuanto tempo/);
-    const card = (await say('30 min')).reply;
+    expect((await say('30 min')).reply).toBe('Item 2 de 3 — "Lavar o carro"\nPara quem é?');
+    expect((await say('coletiva')).reply).toBe('Item 3 de 3 — "Varrer a sala"\nPara quem é?');
+    const card = (await say('coletiva')).reply;
     expect(card).toContain('🗂️ 3 ITENS · revisar');
     expect(card).toMatch(/1\) "Consulta"\n {3}Agenda/);
     expect(card).toMatch(/2\) "Lavar o carro"\n {3}Compartilhada/);
@@ -1082,7 +1102,9 @@ describe('vários itens numa mensagem', () => {
     await say('consulta amanhã às 10h, lavar o carro às 16h e varrer às 18h', { model });
     const skipped = (await say('pula')).reply;
     expect(skipped).toMatch(/^Ok, tirei "Consulta"\.\n\n/);
-    expect(skipped).toContain('📋 2 ITENS · Casa · revisar');
+    expect(skipped).toContain('Item 1 de 2 — "Lavar o carro"\nPara quem é?');
+    await say('coletiva');
+    expect((await say('coletiva')).reply).toContain('📋 2 ITENS · Casa · revisar');
   });
 
   it('responde vários itens numa mensagem ("item 3 às 15h e item 4 às 20h") sem perder o lote', async () => {
@@ -1260,7 +1282,13 @@ describe('botões de ação rápida', () => {
     const noDate = ask.actions?.flat().find((a) => a.code === 't');
     expect(noDate).toBeDefined();
 
-    const review1 = await tap('t', noDate?.token ?? '');
+    const askWho = await tap('t', noDate?.token ?? '');
+    expect(askWho.stale).toBeUndefined();
+    expect(askWho.reply).toBe('Para quem é "Lavar o quintal"?');
+    const sharedBtn = askWho.actions?.flat().find((a) => a.code === '2');
+    expect(sharedBtn?.label).toBe('👥 Coletiva');
+
+    const review1 = await tap('2', sharedBtn?.token ?? '');
     expect(review1.stale).toBeUndefined();
     expect(review1.reply).toContain('📋 TAREFA · revisar');
     const oldCreate = review1.actions?.flat().find((a) => a.code === 'y');
@@ -1464,7 +1492,11 @@ describe('tarefas recorrentes pela conversa', () => {
       '🏠 Tarefa (Casa)',
     ]);
 
-    const review = await say('2');
+    const askWho = await say('2');
+    expect(askWho.changed).toBe(false);
+    expect(askWho.reply).toBe('Para quem é "Lavar o banheiro"?');
+
+    const review = await say('coletiva');
     expect(review.changed).toBe(false);
     expect(review.reply).toContain('Lavar o banheiro');
     expect(review.reply).toContain('Repetição: toda segunda às 09:00');
@@ -1490,7 +1522,10 @@ describe('tarefas recorrentes pela conversa', () => {
     expect(ask.reply).toContain('Que horas');
     expect(ask.reply).toContain('todo dia 5');
 
-    const review = await say('10h');
+    const askWho = await say('10h');
+    expect(askWho.reply).toBe('Para quem é "Pagar a internet"?');
+
+    const review = await say('coletiva');
     expect(review.reply).toContain('Repetição: todo dia 5 às 10:00');
 
     const confirmed = await say('sim');
@@ -1499,5 +1534,71 @@ describe('tarefas recorrentes pela conversa', () => {
     const created = list.tasks.find((t) => t.title === 'Pagar a internet');
     expect(created).toBeDefined();
     expect(created?.recurrence_rule_id).toBeTruthy();
+  });
+});
+
+describe('escolha de responsável antes da confirmação', () => {
+  it('pergunta se é pra mim, coletiva ou pro outro usuário quando não foi informado', async () => {
+    // 1) Pra mim (Ana)
+    const askMe = await say('tarefa: regar plantas amanhã às 10h');
+    expect(askMe.changed).toBe(false);
+    expect(askMe.reply).toBe('Para quem é "Regar plantas"?');
+    expect(askMe.actions?.map((row) => row.map((a) => a.label))).toEqual([
+      ['👤 Pra mim', '👥 Coletiva', '👤 Pedro'],
+      ['❌ Cancelar'],
+    ]);
+    const meBtn = askMe.actions?.[0]?.[0];
+    if (!meBtn) throw new Error('expected Pra mim button');
+    const revMe = await createAssistant(deps).handleAction({
+      member: ana,
+      code: meBtn.code,
+      token: meBtn.token,
+      key: `web:${crypto.randomUUID()}`,
+    });
+    expect(revMe.reply).toContain('📋 TAREFA · revisar');
+    expect(revMe.reply).toContain('Responsável: Ana');
+    await say('sim');
+
+    // 2) Coletiva
+    const askShared = await say('tarefa: comprar gás amanhã às 11h');
+    const sharedBtn = askShared.actions?.[0]?.[1];
+    if (!sharedBtn) throw new Error('expected Coletiva button');
+    const revShared = await createAssistant(deps).handleAction({
+      member: ana,
+      code: sharedBtn.code,
+      token: sharedBtn.token,
+      key: `web:${crypto.randomUUID()}`,
+    });
+    expect(revShared.reply).toContain('📋 TAREFA · revisar');
+    expect(revShared.reply).toContain('Compartilhada');
+    await say('sim');
+
+    // 3) Outro usuário (Pedro)
+    const askOther = await say('tarefa: consertar torneira amanhã às 14h');
+    const otherBtn = askOther.actions?.[0]?.[2];
+    if (!otherBtn) throw new Error('expected Pedro button');
+    const revOther = await createAssistant(deps).handleAction({
+      member: ana,
+      code: otherBtn.code,
+      token: otherBtn.token,
+      key: `web:${crypto.randomUUID()}`,
+    });
+    expect(revOther.reply).toContain('📋 TAREFA · revisar');
+    expect(revOther.reply).toContain('Responsável: Pedro');
+    await say('sim');
+
+    const { tasks: saved } = await deps.tasks.listTasks({ householdId: f.householdId });
+    expect(saved.find((t) => t.title === 'Regar plantas')?.assigned_to_member_id).toBe(f.ownerId);
+    expect(saved.find((t) => t.title === 'Comprar gás')?.assigned_to_member_id).toBeNull();
+    expect(saved.find((t) => t.title === 'Consertar torneira')?.assigned_to_member_id).toBe(
+      f.memberId,
+    );
+  });
+
+  it('não pergunta responsável quando já foi informado na criação', async () => {
+    const rev = await say('tarefa: lavar a louça amanhã às 20h pra Pedro');
+    expect(rev.reply).toContain('📋 TAREFA · revisar');
+    expect(rev.reply).toContain('Responsável: Pedro');
+    await say('não');
   });
 });

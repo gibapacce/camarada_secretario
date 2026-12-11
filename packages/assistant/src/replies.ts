@@ -540,7 +540,7 @@ export function moduleQuestion(ctx: ReplyContext, title: string): string {
 }
 
 /** O que falta no rascunho: o bot pergunta um campo por vez. */
-export type DraftField = 'title' | 'when' | 'time' | 'remind';
+export type DraftField = 'title' | 'when' | 'time' | 'remind' | 'assignee';
 
 const REMIND_ASK = 'Quanto tempo antes devo avisar? 15 min, 30 min ou 1 h?';
 const REMIND_ALL_DAY =
@@ -599,6 +599,9 @@ function draftAsk(field: DraftField, d: DraftAsk): string {
   }
   if (field === 'remind') {
     return `${q ? `${q}\n` : ''}${REMIND_ASK}\n${REMIND_ALL_DAY}`;
+  }
+  if (field === 'assignee') {
+    return `Para quem é ${q}?`;
   }
   return `Que horas é ${q} (${day})? (ex.: 15h ou 9h30${d.personal ? ', ou "dia todo"' : ''})`;
 }
@@ -673,6 +676,7 @@ export function batchQuestion(
   if (field === 'title') return `${header}\nO que devo anotar?`;
   if (field === 'when') return `${header}\nQuando? (ex.: "amanhã às 15h")`;
   if (field === 'remind') return `${header}\n${REMIND_ASK}\n${REMIND_ALL_DAY}`;
+  if (field === 'assignee') return `${header}\nPara quem é?`;
   return `${header}\nQue horas? (ex.: 15h ou 9h30${d.personal ? ', ou "dia todo"' : ''})`;
 }
 
